@@ -8,7 +8,7 @@
     "full_recovery/api_gateway.py": 498,
     "full_recovery/compose.py": 703,
     "full_recovery/handoff.py": 1297,
-    "full_recovery/image_assets.py": 1448,
+    "full_recovery/image_assets.py": 1290,
     "full_recovery/merge_existing.py": 765,
     "full_recovery/pipeline.py": 512,
     "full_recovery/prepare.py": 468,
@@ -37,14 +37,6 @@
     "src/shape_integration/styling/occlusion.py": 562
   },
   "full_recovery_mutual_imports": [
-    [
-      "image_assets",
-      "image_edit"
-    ],
-    [
-      "image_assets",
-      "texture_fallback"
-    ],
     [
       "line_group_choice",
       "quality_choice"

@@ -362,7 +362,7 @@ class Editor:
 
 def replace_objects(base, output, assets):
     """Compatibility entry; all image placement uses the same owner commit."""
-    from .image_assets import commit
+    from .image_commit import commit
 
     rows = [{**a, 'id': a.get('id', 'EDIT ' + a['owner']), 'role': a.get('role', 'texture')} for a in assets]
     commit(base, output, rows, rows[0]['source_size'])

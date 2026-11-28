@@ -14,8 +14,8 @@ from shapely.geometry import Polygon, LineString, box as rectangle
 from shapely.ops import unary_union
 
 from .handoff import strokes, json_part_id
+from .texture_patterns import PATTERNS, polygon, texture_candidates  # noqa: F401  older modules import them from here
 
-PATTERNS = ('smCheck', 'smGrid', 'diagCross', 'ltDnDiag', 'ltUpDiag', 'pct25', 'pct50')
 A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
 
 
@@ -53,35 +53,6 @@ def apply_patterns(source, output, decisions):
         for name, data in package.items():
             archive.writestr(name, data)
     return output
-
-
-def texture_candidates(scene, edit_enabled=False):
-    out = []
-    for oid, obj in scene['objects'].items():
-        evidence = ' '.join(
-            [
-                obj.get('candidate', {}).get('label', ''),
-                *[h.get('observation', {}).get('reason', '') for h in obj.get('history', [])],
-                *[str(scene['parts'][k].get('id', '')) for k in obj.get('part_keys', []) if k in scene['parts']],
-            ]
-        )
-        expression = r'hatch|textur|pattern|\bgrid\b|网格|纹理|填充图案'
-        if edit_enabled:
-            expression += r'|cloud|backdrop|image.stack|image.plane|mosaic|云朵|背景图案'
-        if re.search(expression, evidence, re.I):
-            out.append(oid)
-    return out
-
-
-def polygon(part):
-    cs = part.get('commands', [])
-    if not cs or cs[-1][0] != 'Z':
-        return None
-    paths = strokes(cs, samples=48)
-    if len(paths) != 1:
-        return None
-    value = Polygon(paths[0])
-    return value if value.is_valid and value.area > 4 else None
 
 
 def safe_surface(scene, styles, arrows, texts, surface_key, replace_keys, images=()):
