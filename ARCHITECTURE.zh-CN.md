@@ -68,7 +68,7 @@ deploy/standalone/run_job.sh
 
 ## 4. `full_recovery/` 内部
 
-153 个模块平铺在一层，文件名前缀就是模块边界。新模块按下表取前缀；
+154 个模块平铺在一层，文件名前缀就是模块边界。新模块按下表取前缀；
 `tests/test_module_groups.py` 读的就是这张表：每个模块必须恰好属于一组（写出全名的条目优先于通配），
 表里的每个条目也必须还对得上模块。
 
@@ -99,13 +99,12 @@ deploy/standalone/run_job.sh
 结构欠账（记在 `tests/architecture_allowances.json`，只许减少）：
 
 - **循环导入：0 对**（治理开始时 12 对）。`tests/test_architecture.py` 不允许出现新的。
-- **超过 400 行的文件：7 个**（治理开始时 35 个）。
+- **超过 400 行的文件：6 个**（治理开始时 35 个）。
   `full_recovery/` 里已经没有。剩下的：
 
   | 文件 | 行数 | 最大的定义 |
   | --- | --- | --- |
   | `png2pptx/full_pipeline.py` | 874 | 类 `FullImageRunner` 510 行 |
-  | `src/shape_integration/fitting/control.py` | 477 | `_process_object` 385 行 |
   | `experiment/shape_sam_guided/test_forward.py` | 513 | `EvidenceTests` 372 行 |
   | `experiment/style_line_sam/evaluate.py` | 478 | `main` 87 行 |
   | `experiment/shape_sam_guided/legacy_geometry.py` | 434 | `sam_geometry` 120 行 |
@@ -115,9 +114,6 @@ deploy/standalone/run_job.sh
   为什么这些还在：
   - `png2pptx/full_pipeline.py`：项目里没有任何代码、脚本或测试引用它（`full_prompts.py` 只被它引用）。
     它是一个可以单独运行的旧入口。没有调用方也就没有办法验证改动，所以没有动；删不删由项目负责人定。
-  - `fitting/control._process_object`：剩下的是修订循环本身，循环体里有一处 `return`（只做准备时提前返回），
-    `lift.py loop` 因此拒绝。要拆得先把这个提前返回挪到循环外。另外有测试直接替换这个模块里的名字
-    （`control.check_object`、`control.context_crop`），搬函数时要把测试里的替换目标一起改。
   - `experiment/` 下五个（其中两个是测试）：以脚本方式运行，导入写法各不相同，未动。
 
   已经拆开的几个大块，拆法可以照着做：
@@ -127,6 +123,8 @@ deploy/standalone/run_job.sh
   - `run_shapes.py`（735 → 325 行）：拆成同目录的 `run_shapes_prepare`、`run_shapes_case`、`run_shapes_io`。
     它以脚本方式运行，拆出去的模块不能反过来导入它；按文件名复制它的两处（续跑、重放）
     改为调用 `full_recovery/shape_entry.shape_entry_files`，新增 `run_shapes_*.py` 会自动带上。
+  - `fitting/control._process_object`（600 → 136 行）：循环前、循环后各抽成函数；循环体里那处提前返回留在循环里，
+    其后的部分用 `lift.py loop --from 行号` 抽成 `control_revision.run_revision`（每轮一个函数）。
   - `styling/native_stroke.py`（983 → 387 行）：测量和线型分类搬到 `native_stroke_profiles`、`native_stroke_pattern`，
     `NativeFitter.fit` 的分支抽到 `native_stroke_fit`。
 
@@ -138,10 +136,12 @@ deploy/standalone/run_job.sh
   2. **有没有代码按文件名单独复制它。** `run_shapes.py` 及其 `run_shapes_*.py` 由 `full_recovery/shape_entry.py` 统一列出；
      `full_recovery/arrow_reply_repair.py` 和 `text_recovery_policy.py` 会把自己的源码写进任务目录单独执行，
      只能导入标准库，不能拆（`tests/test_self_contained_modules.py` 守着）。
+  另外，**不要对被拆的原模块跑 `ruff --fix` 清理未用导入**：别的模块和测试经由它导入的名字会被一起删掉。
+  `tests/test_imports_resolve.py` 会静态检查项目内每个 `from X import 名字` 是否还找得到。
   3. **有没有测试用 `patch('模块.名字')` 替换它调用的函数。** 调用点搬走后，替换要指向新的模块，
      否则替换悄悄失效（测试可能照样通过）。搬之前 `grep -rn "模块名\." tests/`。
-- **长函数**：150 行以上的函数（含方法和内层函数）还有 81 个，逐个记在允许清单里，不许新增、不许变长。`python scripts/lift.py` 的四个命令可以不改函数体地拆它们（见 AGENTS.md）。
-- **类型注解**：1535 个函数缺完整注解。总数记在允许清单里，只许减少，所以新写的函数必须带注解。旧函数还没有补。
+- **长函数**：150 行以上的函数（含方法和内层函数）还有 78 个，逐个记在允许清单里，不许新增、不许变长。`python scripts/lift.py` 的四个命令可以不改函数体地拆它们（见 AGENTS.md）。
+- **类型注解**：1489 个函数缺完整注解。总数记在允许清单里，只许减少，所以新写的函数必须带注解。旧函数还没有补。
 - **一处潜伏的未定义名字**：`src/shape_integration/pipeline.py` 的 `run_case` 在第二轮补漏时引用 `scene`，
   而它只在一个内层函数里赋值过（`ruff check --select F821` 报出）。已完成的任务日志里都没有触发，
   说明这条路径实际没走到。修它会改变图形分支的行为，要配一次完整任务验证，没有改。
