@@ -184,7 +184,8 @@ def first_use_in(statement: ast.stmt, name: str) -> str:
     if isinstance(statement, ast.Try):
         body = first_use(statement.body, name)
         # A handler can run with the body cut short anywhere, so what the body assigned is not certain there.
-        rest = [first_use(h.body, name) for h in statement.handlers]
+        # A handler binds its own name on entry and unbinds it on exit.
+        rest = [UNTOUCHED if h.name == name else first_use(h.body, name) for h in statement.handlers]
         rest += [first_use(statement.orelse, name), first_use(statement.finalbody, name)]
         if READ in (body, *rest):
             return READ

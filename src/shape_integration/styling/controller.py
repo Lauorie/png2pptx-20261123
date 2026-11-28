@@ -28,8 +28,10 @@ from .width_limit import limit as limit_width
 from .stroke_fit import fit as fit_stroke
 import functools
 from .controller_steps import apply_style, fit_style_key, observed_order, render_style  # noqa: F401  older modules import them from here
+from .controller_rules import rule_styles  # noqa: F401  older modules import them from here
+from .controller_overlaps import resolve_overlaps  # noqa: F401  older modules import them from here
+from .controller_report import SCHEDULING_PROTOCOL, write_case_report  # noqa: F401  older modules import them from here
 
-SCHEDULING_PROTOCOL = 'semantic_then_native_fit_reviewed_commit.21'
 LINE_PROTOCOL = NATIVE_PROTOCOL
 # Rule reasons that a reliable contour measurement answers without the model.
 LINE_REASONS = {'no_separate_stroke_evidence', 'partial_boundary_support', 'width_ambiguous', 'dash_needs_visual_check'}
@@ -391,87 +393,20 @@ def run_case(
     overlap = [
         p for p in relations['pending'] if p['kind'] == 'partial_overlap' and ({p['a'], p['b']} & selected_components)
     ]
-    if model_enabled:
-        futures = {}
-        for index, batch in enumerate(occlusion.relation_batches(overlap, options['relation_batch_pairs'])):
-            keys = list(dict.fromkeys(k for p in batch for k in (p['a'], p['b'])))
-            mapping = {f'C{i}': k for i, k in enumerate(keys)}
-            aliases = {k: a for a, k in mapping.items()}
-            root = folder / 'relations' / f'batch_{index:03d}'
-            try:
-                images, units, _ = views.prepare(
-                    source,
-                    table,
-                    mapping,
-                    root / 'input',
-                    options,
-                    assets=assets,
-                    component_members=relations['component_parts'],
-                )
-            except Exception as exc:
-                save(root / 'input_error.json', {'mapping': mapping, 'error': str(exc)})
-                for pair in batch:
-                    pair['reason'] = 'input_error: ' + str(exc)
-                continue
-            pair_table = {f'R{i}': [aliases[p['a']], aliases[p['b']]] for i, p in enumerate(batch)}
-            p = model.prompt(
-                'relations',
-                [
-                    {
-                        'id': a,
-                        'object_id': oid,
-                        'identity': scene['objects'][oid]
-                        .get('candidate', {})
-                        .get('label', scene['objects'][oid].get('label', '')),
-                        'part_count': len(relations['component_parts'][oid]),
-                    }
-                    for a, oid in mapping.items()
-                ],
-                units,
-                pairs=[{'id': a, 'parts': v} for a, v in pair_table.items()],
-            )
-            futures[
-                pool.submit(
-                    model.ask,
-                    runtime,
-                    root / 'calls',
-                    'relations',
-                    p,
-                    images,
-                    list(pair_table),
-                    {},
-                    options,
-                    pairs=pair_table,
-                )
-            ] = (batch, mapping)
-        calls['relations'] = len(futures)
-        for f in as_completed(futures):
-            batch, mapping = futures[f]
-            try:
-                result = f.result()
-            except Exception as exc:
-                result = {'valid': {}, 'errors': {'batch': str(exc)}}
-            for i, pair in enumerate(batch):
-                row = result['valid'].get(f'R{i}')
-                if row and row['front'] is not None:
-                    front = mapping[row['front']]
-                    back = pair['b'] if front == pair['a'] else pair['a']
-                    relations['edges'].append(
-                        {
-                            'back': back,
-                            'front': front,
-                            'origin': 'model',
-                            'front_paint': row.get('front_paint', 'unknown'),
-                            'evidence': row['evidence'],
-                        }
-                    )
-                    relations['pending'].remove(pair)
-                else:
-                    pair['reason'] = (
-                        row['evidence']
-                        if row
-                        else result['errors'].get(f'R{i}', result['errors'].get('batch', 'no_relation'))
-                    )
+    resolve_overlaps(
+        assets=assets,
+        calls=calls,
+        folder=folder,
+        model_enabled=model_enabled,
+        options=options,
+        overlap=overlap,
+        pool=pool,
+        relations=relations,
+        runtime=runtime,
+        scene=scene,
+        source=source,
+        table=table,
+    )
     # Uncertain visual order remains unknown; smaller area is not occlusion evidence.
     relations = occlusion.order(scene, table, relations)
     save(folder / 'occlusion.json', relations)
@@ -515,48 +450,20 @@ def run_case(
     styles = {}
     evidence = {}
     records = {}
-    for index, key in enumerate(reversed(relations['flat_order'])):
-        state = scene['objects'][table[key]['object_id']]['state']
-        try:
-            with pixel_slots or nullcontext():
-                ex = excluded(key, styles)
-                e = rules.estimate(image, table[key], ex, options)
-                line = {'measured': False, 'numeric_owner': NATIVE_PROTOCOL}
-            e['line'] = line
-            e['remaining_reasons'] = list(e['reasons'])
-            e['needs_model'] = bool(e['remaining_reasons'])
-            style = dict(e['style'])
-            # Let the visual role choose colour before fitting any width. Gray
-            # shadow pixels must never be converted into a wide coloured border.
-            e['needs_model'] = bool(e['needs_model'] or style.get('stroke'))
-            styles[key] = style
-            evidence[key] = e
-            records[key] = {
-                'origin': 'rules_then_native_fit',
-                'history': [{'stage': 'rules', 'style': copy.deepcopy(styles[key])}],
-                'selected_for_model': key in selected,
-                'geometry_state': state,
-            }
-        except Exception as exc:
-            styles[key] = {'fill': None, 'stroke': '#D000C0', 'width_px': 1.2, 'dash': 'solid'}
-            evidence[key] = {
-                'style': styles[key],
-                'closed': closed(table[key]),
-                'needs_model': True,
-                'reasons': ['rule_error: ' + str(exc)],
-                'remaining_reasons': ['rule_error: ' + str(exc)],
-                'rule_error': str(exc),
-                'line': {'measured': False, 'error': str(exc)},
-                'candidates': {'fills': [None], 'strokes': [None]},
-            }
-            records[key] = {
-                'origin': 'diagnostic_fallback',
-                'history': [{'stage': 'rules', 'error': str(exc)}],
-                'selected_for_model': key in selected,
-                'geometry_state': state,
-            }
-        if index % 10 == 0:
-            progress('rules', index + 1, len(table))
+    rule_styles(
+        evidence=evidence,
+        excluded=excluded,
+        image=image,
+        options=options,
+        pixel_slots=pixel_slots,
+        progress=progress,
+        records=records,
+        relations=relations,
+        scene=scene,
+        selected=selected,
+        styles=styles,
+        table=table,
+    )
     for key, style in seeded.items():
         styles[key] = style
         records[key]['origin'] = 'unchanged_geometry_style_seed'
@@ -1285,117 +1192,26 @@ def run_case(
     if latest['styles'] != styles:
         raise AssertionError('Published snapshot does not hold the final styles')
 
-    for key, record in records.items():
-        value = checks.get(key, {}).get('value')
-        state = (
-            'context_only'
-            if key not in selected
-            else 'rules_only'
-            if not model_enabled
-            else 'styled_unreviewed'
-            if not options.get('critic_enabled', True)
-            else 'critic_' + value['verdict']
-            if value
-            else 'unresolved'
-        )
-        if (
-            state == 'critic_accept'
-            and not evidence[key]['line'].get('dash_reliable')
-            and record.get('pattern_observation', {}).get('source_pattern') == 'unknown'
-        ):
-            state = 'critic_uncertain'
-        record.update(
-            state=state,
-            style=copy.deepcopy(styles[key]),
-            critic=checks.get(key, {}),
-            line=copy.deepcopy(evidence[key]['line']),
-        )
-        record.setdefault('selected_style_revision', 'revision_00')
-        record['invisible_geometry'] = styles[key]['fill'] is None and styles[key]['stroke'] is None
-    final = str(latest['root'].relative_to(folder))
-    save(
-        folder / 'styles.json',
-        {
-            'schema_version': 'shape_integration.styles.2',
-            'input': identity,
-            'length_unit': 'original_source_pixels',
-            'minimum_stroke_width_px': options['minimum_stroke_width_px'],
-            'state': 'finished',
-            'maximum_stroke_width_pt': options.get('maximum_stroke_width_pt'),
-            'selected_revision': final,
-            'parts': records,
-            'style_groups': [{**g, 'style': styles[g['representative']]} for g in group_audit['groups']],
-            'visual_accuracy_verified': False,
-        },
+    summary = write_case_report(
+        calls=calls,
+        checks=checks,
+        evidence=evidence,
+        folder=folder,
+        group_audit=group_audit,
+        grouped=grouped,
+        identity=identity,
+        latest=latest,
+        model_enabled=model_enabled,
+        options=options,
+        records=records,
+        relations=relations,
+        scene=scene,
+        selected=selected,
+        snapshots=snapshots,
+        styles=styles,
+        supports=supports,
+        table=table,
+        work_units=work_units,
     )
-    unresolved = [k for k in selected if records[k]['state'] != 'critic_accept']
-    order_conflicts = (
-        relations['order_conflicts']
-        + relations.get('internal_style_conflicts', [])
-        + relations.get('order_feedback_conflicts', [])
-    )
-    summary = {
-        'state': 'rules_only'
-        if not model_enabled
-        else 'completed_with_unresolved'
-        if unresolved or relations['pending'] or order_conflicts
-        else 'completed',
-        'parts': len(table),
-        'targeted_parts': len(selected),
-        'critic_accepted': sum(records[k]['state'] == 'critic_accept' for k in selected),
-        'unresolved_parts': len(unresolved),
-        'relation_unresolved': len(relations['pending']),
-        'order_conflicts': len(order_conflicts),
-        'gradients': sum(isinstance(styles[k]['fill'], dict) for k in selected),
-        'line_measured_parts': sum(bool(evidence[k]['line'].get('present')) for k in table),
-        'line_fixed_width': 0,
-        'line_fixed_pattern': 0,
-        'native_fitted_strokes': sum(
-            bool(evidence[k]['line'].get('measured')) and styles[k]['stroke'] is not None for k in table
-        ),
-        'filled_compact_parts': sum(evidence[k]['line'].get('role') == 'filled_compact' for k in table),
-        'internal_paint_edges': len(relations.get('internal_style_edges', [])),
-        'source_colour_corrections': sum(
-            any(e.get('stage') == 'source_stroke_colour_validation' and e.get('changed') for e in records[k]['history'])
-            for k in table
-        ),
-        'sam_supported_parts': len(supports),
-        'model_calls': calls,
-        'renders': len(snapshots),
-        'component_style_groups': len(group_audit['groups']),
-        'grouped_components': len(grouped),
-        'grouping_errors': len(group_audit['errors']),
-        'scheduling_protocol': SCHEDULING_PROTOCOL,
-        'completed_units': len(work_units),
-        'selected_revision': final,
-        'styles_sha256': sha(folder / 'styles.json'),
-        'updated_utc': now(),
-        'visual_accuracy_verified': False,
-    }
-    if digest(scene) != identity['scene_sha256']:
-        raise AssertionError('Style recovery mutated geometry')
-    save(folder / 'summary.json', summary)
-    lines_md = [
-        '# 样式恢复结果',
-        '',
-        f'状态：`{summary["state"]}`。模型接受不等于视觉准确率。',
-        '',
-        f'目标部件 {len(selected)}，critic 接受 {summary["critic_accepted"]}，未决 {len(unresolved)}；几何状态不变。',
-        f'模型调用 {calls}；整图渲染 {len(snapshots)} 次。',
-        '',
-        '[样式与状态](styles.json) · [组件分组](component_groups/groups.json) · [遮挡关系](occlusion.json) · '
-        '[可编辑 PPTX](styled.pptx) · [SVG](styled.svg) · [矢量 PDF](native.pdf)',
-        '',
-        '![原图与实际 PPT 渲染](comparison.png)',
-        '',
-        '| 对象/部件 | 样式状态 | 来源 |',
-        '| --- | --- | --- |',
-    ]
-    for k in relations['flat_order']:
-        if k in selected:
-            lines_md.append(
-                f'| {table[k]["object_id"]}/{table[k]["id"]} | {records[k]["state"]} | {records[k]["origin"]} |'
-            )
-    (folder / 'REPORT.zh-CN.md').write_text('\n'.join(lines_md) + '\n')
     progress('completed', len(selected), len(selected))
     return summary

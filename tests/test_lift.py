@@ -262,3 +262,20 @@ def test_a_span_must_start_and_end_on_statements_of_the_function_body(tmp_path: 
     done = run('span', str(path), 'f', line_of(path, 'total += value'), line_of(path, 'count ='), 'f_tally')
     assert done.returncode != 0
     assert 'directly in the body' in done.stderr
+
+
+def test_the_name_of_an_exception_handler_is_not_an_input(tmp_path: Path) -> None:
+    path = tmp_path / 'handlers.py'
+    path.write_text(
+        'def f(a, b):\n'
+        '    notes = []\n'
+        '    try:\n        notes.append(1 // a)\n    except ZeroDivisionError as exc:\n        notes.append(type(exc).__name__)\n'
+        '    try:\n        notes.append(2 // b)\n    except ZeroDivisionError as exc:\n        notes.append(str(exc)[:3])\n'
+        '    return notes\n'
+    )
+    cases = [(1, 1), (0, 1), (1, 0), (0, 0)]
+    expected = [load(path).f(*case) for case in cases]
+    done = run('span', str(path), 'f', '7', '7', 'f_second')
+    assert done.returncode == 0, done.stderr
+    assert [load(path).f(*case) for case in cases] == expected
+    assert 'f_second(b=b, notes=notes)' in path.read_text()
