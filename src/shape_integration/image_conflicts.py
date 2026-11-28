@@ -91,7 +91,7 @@ def validate_response(raw: Dict[str, Any], prompt: Dict[str, Any]) -> Dict[str, 
     return raw
 
 
-def render_boxes(clean, rows, path):
+def render_boxes(clean: Image.Image, rows: List[Any], path: Path) -> None:
     canvas = clean.copy()
     draw = ImageDraw.Draw(canvas)
     font = ImageFont.truetype(FONT, 14)

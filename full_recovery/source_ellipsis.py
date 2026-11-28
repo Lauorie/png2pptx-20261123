@@ -1,6 +1,6 @@
 """Source-measured standalone punctuation, independent of font fallback metrics."""
 
-from typing import Any, List, Optional, Tuple
+from typing import Any, List, Optional, Sequence, Tuple
 
 from pathlib import Path
 from itertools import combinations
@@ -91,7 +91,7 @@ def visible_dot(
     return weighted, diameter, area
 
 
-def observe(source, rows, arrows=()):
+def observe(source: Image.Image, rows: Sequence[Any], arrows: Sequence[Any] = ()) -> List[Any]:
     rgb = np.asarray(source.convert('RGB'))
     result = []
     occurrences = {}
@@ -177,7 +177,7 @@ def observe(source, rows, arrows=()):
     return result
 
 
-def clear_image_copies(image, placement, marks):
+def clear_image_copies(image: Image.Image, placement: List[Any], marks: Sequence[Any]) -> Tuple[Any, ...]:
     """Retire raster copies of registered native dots on a flat local surface.
 
     Source occurrence registration authorizes the cleanup. An actual complete

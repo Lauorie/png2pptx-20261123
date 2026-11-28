@@ -4,7 +4,7 @@ The existing texture decision supplies the prompt. No new routing/critic loop.
 Native geometry is removed only after a nonempty, aligned RGBA is validated.
 """
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 import base64
 import hashlib
 import json
@@ -20,7 +20,9 @@ from scipy.ndimage import binary_propagation, label
 from .service_endpoints import IMAGE_EDIT_BASE_URL as DEFAULT_BASE_URL, image_edit_base
 
 
-def transparent_exterior(image, tolerance=18, *, content_box=None, adaptive=True):
+def transparent_exterior(
+    image: Image.Image, tolerance: int = 18, *, content_box: Optional[List[Any]] = None, adaptive: bool = True
+) -> Image.Image:
     """Remove border-connected white, preserving white interiors and source alpha."""
     rgba = np.asarray(image.convert('RGBA')).copy()
     # Only a white canvas is requested. Never guess transparency from a
@@ -59,7 +61,7 @@ def transparent_exterior(image, tolerance=18, *, content_box=None, adaptive=True
     return Image.fromarray(rgba, 'RGBA')
 
 
-def clear_padding_fragments(image, content_box):
+def clear_padding_fragments(image: Image.Image, content_box: List[Any]) -> Tuple[Any, ...]:
     """Remove isolated neutral rim noise wholly outside the supplied crop.
 
     Components reaching the actual content remain intact, including genuinely
@@ -79,7 +81,7 @@ def clear_padding_fragments(image, content_box):
     return Image.fromarray(rgba, 'RGBA'), removed
 
 
-def cleanup_mask(size, prompt):
+def cleanup_mask(size: Tuple[Any, ...], prompt: Dict[str, Any]) -> Image.Image:
     mask = Image.new('L', size, 0)
     draw = ImageDraw.Draw(mask)
     for label in prompt.get('native_labels', []):
@@ -103,7 +105,7 @@ LABEL_INK_DISTANCE = 60.0
 LABEL_LEFT_SHARE = 0.5
 
 
-def clear_labels_left(source, patch, prompt):
+def clear_labels_left(source: Image.Image, patch: Image.Image, prompt: Dict[str, Any]) -> Tuple[Any, ...]:
     """Remove from the edited picture every label the editor returned untouched.
 
     The slide adds these labels as text of its own. The editor is asked to take
@@ -154,7 +156,9 @@ def clear_labels_left(source, patch, prompt):
     return Image.fromarray(result, 'RGBA'), count
 
 
-def source_locked_icon(crop, edited, placement, prompt):
+def source_locked_icon(
+    crop: Image.Image, edited: Optional[Image.Image], placement: Sequence[Any], prompt: Dict[str, Any]
+) -> Tuple[Any, ...]:
     """Apply cleanup only to explicit labels/overlays, in original pixels.
 
     Registered illustrations are source assets, not requests to redraw faces,

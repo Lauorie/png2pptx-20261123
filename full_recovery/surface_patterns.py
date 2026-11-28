@@ -4,7 +4,7 @@ Source support AND actual native visibility are required. A container bbox or
 network prior cannot protect a pattern or delete an arrow on its own.
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, List
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -115,7 +115,9 @@ def resolve_part_pattern(
     )
 
 
-def resolve(scene, styles, rows, source, shape_pptx):
+def resolve(
+    scene: Dict[str, Any], styles: Dict[str, Any], rows: List[Any], source: Image.Image, shape_pptx: Path
+) -> Dict[str, Any]:
     if shape_pptx is None:
         return {'pattern_keys': [], 'drop_arrow_names': [], 'receipts': []}
     preview = Path(shape_pptx).parent / 'native.png'

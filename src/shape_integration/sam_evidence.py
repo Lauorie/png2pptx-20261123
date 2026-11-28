@@ -32,7 +32,7 @@ def local_box(box: List[Any], crop: List[Any], size: Sequence[Any]) -> List[Any]
             for i, v in enumerate(box)]
 
 
-def project_mask(prediction, crop, size):
+def project_mask(prediction: Dict[str, Any], crop: List[Any], size: Tuple[Any, ...]) -> Image.Image:
     """Pillow edge-coordinate affine mapping preserves pixel-center transport."""
     with Image.open(prediction['mask_path']) as im:
         mask = im.convert('L')

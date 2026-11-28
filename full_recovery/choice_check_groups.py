@@ -1,6 +1,6 @@
 """Put each group of overlapping candidates to the reviewer."""
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
@@ -24,7 +24,7 @@ def check_groups(
 ) -> List[Any]:
     """Put each group of overlapping candidates to the reviewer, several at a time; return the answers in order."""
 
-    def check(group):
+    def check(group: Tuple[Any, ...]) -> Tuple[Any, ...]:
         batch, nodes = group
         if batch[0]['id'] in whole_choices:
             return whole_choices[batch[0]['id']], None
@@ -63,7 +63,7 @@ def check_groups(
             'output': {'keep_ids': ['C1'], 'reason': '逐项说明同源重复或独立原图内容。'},
         }
 
-        def validate_subset(raw):
+        def validate_subset(raw: Dict[str, Any]) -> Dict[str, Any]:
             if isinstance(raw, dict) and 'keep_ids' not in raw and isinstance(raw.get('output'), dict):
                 raw = raw['output']
             result = validate_selection(raw, aliases, required=required)

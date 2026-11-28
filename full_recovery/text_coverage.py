@@ -5,7 +5,7 @@ actual missing text and rejects diagram marks. Geometry comes from original
 ink, and the existing native text metric fitter places every added glyph.
 """
 
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from pathlib import Path
 import math
 import unicodedata
@@ -27,7 +27,7 @@ def is_symbol(text: str) -> bool:
     )
 
 
-def candidates(source, rows, native=None):
+def candidates(source: Image.Image, rows: List[Any], native: Optional[Image.Image] = None) -> List[Any]:
     rgb = np.asarray(source.convert('RGB'))
     height, width = rgb.shape[:2]
     ink = (rgb.mean(2) < 160) & (np.ptp(rgb.astype(int), axis=2) < 80)

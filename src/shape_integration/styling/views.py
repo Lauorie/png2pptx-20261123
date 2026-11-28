@@ -56,7 +56,9 @@ def crop_transform(box: Sequence[Any], size: Sequence[Any]) -> Tuple[Any, ...]:
     return scale, offset
 
 
-def resample_crop(image, box, size, scale, offset):
+def resample_crop(
+    image: Image.Image, box: Sequence[Any], size: Sequence[Any], scale: float, offset: List[Any]
+) -> Image.Image:
     # Fractional resize bounds preserve one exact scale in both axes. A direct
     # resize to rounded width/height would introduce two different length units.
     pad = math.ceil(max(offset) / scale) + 3

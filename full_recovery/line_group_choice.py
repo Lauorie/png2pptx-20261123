@@ -33,7 +33,7 @@ def eligible(rows: List[Any], nominations: Sequence[Any] = ()) -> bool:
     )
 
 
-def aligned_view(clean, natives, rows, folder):
+def aligned_view(clean: Image.Image, natives: List[Any], rows: List[Any], folder: Path) -> Path:
     """The same display transform for SOURCE and both complete native glyphs."""
     import cv2
     from shape_integration.common import save

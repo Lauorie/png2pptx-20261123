@@ -33,7 +33,15 @@ def clip_source_edge(path: Path, placement: List[Any], canvas: Sequence[Any], so
     return [*(b[:2] + lo * scale), *(b[:2] + hi * scale)]
 
 
-def clip_owned_crop(rgba, source_box, scene, styles, keys, *, owned_box=None):
+def clip_owned_crop(
+    rgba: Image.Image,
+    source_box: List[Any],
+    scene: Dict[str, Any],
+    styles: Dict[str, Any],
+    keys: List[Any],
+    *,
+    owned_box: Optional[List[Any]] = None,
+) -> Tuple[Any, ...]:
     """Exclude crop padding beyond an existing complete enclosure.
 
     The crop decision retains source pixels inside an already fitted frame;
@@ -107,7 +115,16 @@ def native_frames(scene: Dict[str, Any], keys: List[Any]) -> List[Any]:
     return result
 
 
-def clip_asset_scope(rgba, placement, target_box, scene, styles, frames=(), foreground=(), owned_parts=()):
+def clip_asset_scope(
+    rgba: Image.Image,
+    placement: List[Any],
+    target_box: List[Any],
+    scene: Dict[str, Any],
+    styles: Dict[str, Any],
+    frames: Sequence[Any] = (),
+    foreground: Sequence[Any] = (),
+    owned_parts: Sequence[Any] = (),
+) -> Image.Image:
     """Clip pixels, never resize the editor's object or repaint native borders."""
     region = box(*target_box)
     enclosed = [(key, polygon(scene['parts'][key])) for key in frames]
@@ -205,7 +222,14 @@ def owner_matches(scene: Dict[str, Any], images: Sequence[Any]) -> Tuple[Any, ..
     return matches, unmatched
 
 
-def remove_frame_copies(rgba, placement, source, scene, frames, replaced=()):
+def remove_frame_copies(
+    rgba: Image.Image,
+    placement: List[Any],
+    source: Image.Image,
+    scene: Dict[str, Any],
+    frames: List[Any],
+    replaced: List[Any] = (),
+) -> Tuple[Any, ...]:
     """Remove measured source copies of retained native enclosure strokes."""
     from .source_enclosures import retained_rim, remove_retained_rim
 

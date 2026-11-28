@@ -4,7 +4,7 @@ Geometry only nominates candidates. Source evidence decides complete identity
 and which existing native object survives. No geometry or head edits occur.
 """
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import hashlib
@@ -164,7 +164,7 @@ def review(
     ]
     whole_ids = {batch[0]['id'] for batch, nodes in whole_groups}
 
-    def render(job):
+    def render(job: Tuple[Any, ...]) -> Tuple[Any, ...]:
         # Native subsets retain each candidate's transforms, heads and paint.
         batch, nodes, selection, label = job
         ident = (batch[0]['id'], label)
@@ -199,7 +199,7 @@ def review(
     with ThreadPoolExecutor(max_workers=4) as pool:
         native = dict(pool.map(render, jobs))
 
-    def evidence(batch, nodes, *, complete=False):
+    def evidence(batch: List[Any], nodes: List[Any], *, complete: bool = False) -> Tuple[Any, ...]:
         # Endpoint matches only locate context. An unresolved match is not a
         # missing connection, and must not become a branch-quality assertion.
         context, back_context, regions = contexts[batch[0]['id']]

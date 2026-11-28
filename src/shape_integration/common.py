@@ -73,7 +73,7 @@ def geometry(objects, size, uncertain=None):
     }
 
 
-def overlay(source, objects, path, color=None):
+def overlay(source: Image.Image, objects: List[Any], path: Path, color: Optional[str] = None) -> None:
     im = source.copy().convert('RGB')
     d = ImageDraw.Draw(im)
     f = ImageFont.truetype(FONT, max(12, round(max(im.size) / 130)))

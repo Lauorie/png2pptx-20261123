@@ -5,7 +5,7 @@ an equal-count one-to-one assignment and bounded displacement are required.
 Ambiguous groups retain their existing output and an explicit diagnostic.
 """
 
-from typing import Any, Callable, Dict, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from copy import deepcopy
 import cv2
@@ -70,7 +70,7 @@ def tight(rgb: np.ndarray, pigment: np.ndarray) -> Tuple[Any, ...]:
     return [int(xx.min()), int(yy.min()), int(xx.max() + 1), int(yy.max() + 1)], background
 
 
-def source_template(row, source):
+def source_template(row: Dict[str, Any], source: Image.Image) -> Optional[Dict[str, Any]]:
     from .source_text_direction import observe
 
     receipt = observe(row, source)
@@ -126,7 +126,7 @@ def complete_word(rgb: np.ndarray, bbox: np.ndarray, pigment: np.ndarray, backgr
     return True
 
 
-def source_matches(template, source, region):
+def source_matches(template: Dict[str, Any], source: Image.Image, region: np.ndarray) -> List[Any]:
     rgb = np.asarray(source.convert('RGB'))
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     kernel = cv2.cvtColor(template['rgb'], cv2.COLOR_RGB2GRAY)
@@ -175,7 +175,7 @@ def groups(rows):
                 yield group
 
 
-def ground(rows, source):
+def ground(rows: List[Any], source: Image.Image) -> Tuple[Any, ...]:
     """Return copied rows, changed IDs and source receipts; never fit glyphs here."""
     output = deepcopy(rows)
     table = {r['id']: r for r in output}
@@ -257,7 +257,7 @@ def ground(rows, source):
     return output, changed, audit
 
 
-def reconcile_recalls(rows, source):
+def reconcile_recalls(rows: List[Any], source: Image.Image) -> Tuple[Any, ...]:
     """Retire a recall only against a grounded owner of the SAME source ink."""
     output = []
     audit = []
