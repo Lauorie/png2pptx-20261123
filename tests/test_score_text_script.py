@@ -1,4 +1,5 @@
 """The text scoring script walks a run's figures and reports where slide and source text differ."""
+
 import importlib.util
 import json
 from pathlib import Path
@@ -38,7 +39,11 @@ def test_every_figure_is_scored_and_a_figure_without_slide_is_marked(tmp_path: P
     result = _script().score_run(_run(tmp_path), _reader)
     assert result['good'].overall == 1.0
     assert result['wrong'].overall < 0.9
-    assert [(d.source, d.slide) for d in result['wrong'].differences] == [('Val.Error', ''), ('', 'Valve:'), ('', 'Junior')]
+    assert [(d.source, d.slide) for d in result['wrong'].differences] == [
+        ('Val.Error', ''),
+        ('', 'Valve:'),
+        ('', 'Junior'),
+    ]
     assert result['lost'] is None
 
 

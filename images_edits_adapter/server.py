@@ -5,6 +5,7 @@ turns each call into an upstream ``/chat/completions`` request with image output
 credential read from a key file. Prompts, images and the credential are never logged; one
 usage line per call (token counts only) is appended to the usage log for cost accounting.
 """
+
 import argparse
 import json
 import logging
@@ -68,8 +69,16 @@ def _handler(config: AdapterConfig) -> Type[BaseHTTPRequestHandler]:
     def record(status: int, attempts: int, started: float, usage: Dict[str, int]) -> None:
         if not config.usage_log:
             return
-        line = json.dumps({"at": time.time(), "model": config.model, "status": status, "attempts": attempts,
-                           "elapsed_seconds": round(time.monotonic() - started, 3), "usage": usage})
+        line = json.dumps(
+            {
+                "at": time.time(),
+                "model": config.model,
+                "status": status,
+                "attempts": attempts,
+                "elapsed_seconds": round(time.monotonic() - started, 3),
+                "usage": usage,
+            }
+        )
         with log_lock, open(config.usage_log, "a", encoding="utf-8") as handle:
             handle.write(line + "\n")
 
@@ -77,8 +86,9 @@ def _handler(config: AdapterConfig) -> Type[BaseHTTPRequestHandler]:
         """Return (status, body, attempts) after retrying transient failures."""
         status, message = 502, "upstream call was not attempted"
         for attempt in range(1, config.attempts + 1):
-            request = urllib.request.Request(upstream_url, payload, {
-                "Content-Type": "application/json", "Authorization": "Bearer " + credential})
+            request = urllib.request.Request(
+                upstream_url, payload, {"Content-Type": "application/json", "Authorization": "Bearer " + credential}
+            )
             try:
                 with opener.open(request, timeout=config.upstream_timeout_seconds) as response:
                     reply = json.loads(response.read())
@@ -175,12 +185,23 @@ def main(argv: Optional[list] = None) -> None:
     parser.add_argument("--upstream-timeout-seconds", type=float, default=AdapterConfig.upstream_timeout_seconds)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    config = AdapterConfig(upstream_base_url=args.upstream_base_url, model=args.model,
-                           api_key_file=args.api_key_file, host=args.host, port=args.port,
-                           usage_log=args.usage_log, upstream_timeout_seconds=args.upstream_timeout_seconds)
+    config = AdapterConfig(
+        upstream_base_url=args.upstream_base_url,
+        model=args.model,
+        api_key_file=args.api_key_file,
+        host=args.host,
+        port=args.port,
+        usage_log=args.usage_log,
+        upstream_timeout_seconds=args.upstream_timeout_seconds,
+    )
     server = make_server(config)
-    logger.info("listening on http://%s:%s -> %s (%s)", config.host, server.server_port,
-                config.upstream_base_url.rstrip("/"), config.model)
+    logger.info(
+        "listening on http://%s:%s -> %s (%s)",
+        config.host,
+        server.server_port,
+        config.upstream_base_url.rstrip("/"),
+        config.model,
+    )
     try:
         server.serve_forever()
     except KeyboardInterrupt:

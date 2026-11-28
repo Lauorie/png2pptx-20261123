@@ -11,6 +11,7 @@ characters the source has (precision), and the number of words that differ;
 
 Uses PNG2PPTX_API_BASE_URL and PNG2PPTX_API_KEY_FILE, like a conversion job.
 """
+
 import argparse
 import dataclasses
 import json
@@ -55,9 +56,16 @@ def score_run(run: Path, read: Reader, workers: int = 8) -> Dict[str, Optional[T
 
 def save(table: Table, path: Path) -> None:
     """Write the scores and the differing places of every run as JSON."""
-    path.write_text(json.dumps({name: {case: None if value is None else dataclasses.asdict(value)
-                                       for case, value in cases.items()}
-                                for name, cases in table.items()}, indent=2, ensure_ascii=False))
+    path.write_text(
+        json.dumps(
+            {
+                name: {case: None if value is None else dataclasses.asdict(value) for case, value in cases.items()}
+                for name, cases in table.items()
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
 
 
 def report(table: Table, differences: bool) -> None:
@@ -69,15 +77,27 @@ def report(table: Table, differences: bool) -> None:
             if value is None:
                 logger.info('  %-18s no slide or no reading', case)
                 continue
-            logger.info('  %-18s recall %.3f  precision %.3f  text %.3f  differ %3d  characters %5d',
-                        case, value.recall, value.precision, value.overall, len(value.differences),
-                        value.source_characters)
+            logger.info(
+                '  %-18s recall %.3f  precision %.3f  text %.3f  differ %3d  characters %5d',
+                case,
+                value.recall,
+                value.precision,
+                value.overall,
+                len(value.differences),
+                value.source_characters,
+            )
             for item in value.differences if differences else ():
                 logger.info('      %-30s | %s', item.source[:30] or '(nothing)', item.slide[:30] or '(nothing)')
         if done:
-            logger.info('  %-18s slides %d/%d  mean text %.3f  worst %.3f  differ %d', 'TOTAL', len(done), len(cases),
-                        statistics.mean(v.overall for v in done), min(v.overall for v in done),
-                        sum(len(v.differences) for v in done))
+            logger.info(
+                '  %-18s slides %d/%d  mean text %.3f  worst %.3f  differ %d',
+                'TOTAL',
+                len(done),
+                len(cases),
+                statistics.mean(v.overall for v in done),
+                min(v.overall for v in done),
+                sum(len(v.differences) for v in done),
+            )
 
 
 def main() -> int:
@@ -89,8 +109,11 @@ def main() -> int:
     parser.add_argument('--model', default='openai/gpt-6-luna')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(message)s')
-    config = ReaderConfig(base_url=os.environ['PNG2PPTX_API_BASE_URL'], model=args.model,
-                          key=Path(os.environ['PNG2PPTX_API_KEY_FILE']).read_text().strip())
+    config = ReaderConfig(
+        base_url=os.environ['PNG2PPTX_API_BASE_URL'],
+        model=args.model,
+        key=Path(os.environ['PNG2PPTX_API_KEY_FILE']).read_text().strip(),
+    )
     read = consensus(make_reader(config))
     table: Table = {run.name: score_run(run, read) for run in args.runs}
     report(table, args.differences)

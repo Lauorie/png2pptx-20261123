@@ -1,4 +1,5 @@
 """A reply the model gets slightly wrong must not cost the whole figure."""
+
 import copy
 import sys
 from pathlib import Path
@@ -53,6 +54,7 @@ def test_validator_sees_the_repaired_reply() -> None:
         if len(ids) != len(set(ids)):
             raise ValueError('Duplicate object/text ID')
         return raw
+
     raw = {'objects': [_obj('token', [0, 0, 5, 5]), _obj('token', [10, 0, 15, 5])]}
     with pytest.raises(ValueError):
         strict(raw)

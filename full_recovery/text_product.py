@@ -1,4 +1,5 @@
 """Reuse native text glyphs; composition only selects labels and their backing."""
+
 from pathlib import Path
 import re
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -7,31 +8,33 @@ from lxml import etree
 P = 'http://schemas.openxmlformats.org/presentationml/2006/main'
 A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
 NS = {'p': P, 'a': A}
-FILLS = {f'{{{A}}}{name}' for name in
-         ('noFill', 'solidFill', 'gradFill', 'blipFill', 'pattFill', 'grpFill')}
+FILLS = {f'{{{A}}}{name}' for name in ('noFill', 'solidFill', 'gradFill', 'blipFill', 'pattFill', 'grpFill')}
 
 
 def remove_plain_text(source, output, ids):
     """Remove only named plain glyphs for replacement; preserve other objects."""
-    if Path(source).resolve()==Path(output).resolve():
+    if Path(source).resolve() == Path(output).resolve():
         raise ValueError('The source text product must remain read-only')
     with ZipFile(source) as archive:
-        package={n:archive.read(n)for n in archive.namelist()}
-    slide=etree.fromstring(package['ppt/slides/slide1.xml']);seen=set()
-    for node in slide.findall('.//p:sp',NS):
-        name=node.find('p:nvSpPr/p:cNvPr',NS)
-        ident=name.get('name','')[4:] if name is not None and name.get('name','').startswith('TXT ') else None
+        package = {n: archive.read(n) for n in archive.namelist()}
+    slide = etree.fromstring(package['ppt/slides/slide1.xml'])
+    seen = set()
+    for node in slide.findall('.//p:sp', NS):
+        name = node.find('p:nvSpPr/p:cNvPr', NS)
+        ident = name.get('name', '')[4:] if name is not None and name.get('name', '').startswith('TXT ') else None
         if ident not in ids:
             continue
-        if ident in seen or node.find('p:txBody',NS) is None or node.xpath('.//*[local-name()="oMath"]'):
-            raise ValueError('Plain-text replacement has ambiguous or formula identity: '+str(ident))
-        seen.add(ident);node.getparent().remove(node)
-    if seen!=set(ids):
-        raise ValueError('Replacement text IDs missing: '+','.join(sorted(set(ids)-seen)))
-    package['ppt/slides/slide1.xml']=etree.tostring(slide,xml_declaration=True,encoding='UTF-8',standalone=True)
-    Path(output).parent.mkdir(parents=True,exist_ok=True)
-    with ZipFile(output,'w',ZIP_DEFLATED)as archive:
-        for name,data in package.items():archive.writestr(name,data)
+        if ident in seen or node.find('p:txBody', NS) is None or node.xpath('.//*[local-name()="oMath"]'):
+            raise ValueError('Plain-text replacement has ambiguous or formula identity: ' + str(ident))
+        seen.add(ident)
+        node.getparent().remove(node)
+    if seen != set(ids):
+        raise ValueError('Replacement text IDs missing: ' + ','.join(sorted(set(ids) - seen)))
+    package['ppt/slides/slide1.xml'] = etree.tostring(slide, xml_declaration=True, encoding='UTF-8', standalone=True)
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
+        for name, data in package.items():
+            archive.writestr(name, data)
 
 
 def exact_audit_duplicates(rows):
@@ -60,11 +63,16 @@ def exact_audit_duplicates(rows):
             if recall['id'] == owner['id']:
                 continue
             dropped.append(recall['id'])
-            audit.append({'text_id': recall['id'], 'owner_text_id': owner['id'],
-                          'action': 'drop_exact_audit_duplicate',
-                          'source_bbox_2d': recall['bbox_2d'],
-                          'complete_literal_content_identical': True,
-                          'reason': 'Audit recall repeats the same complete localized source occurrence.'})
+            audit.append(
+                {
+                    'text_id': recall['id'],
+                    'owner_text_id': owner['id'],
+                    'action': 'drop_exact_audit_duplicate',
+                    'source_bbox_2d': recall['bbox_2d'],
+                    'complete_literal_content_identical': True,
+                    'reason': 'Audit recall repeats the same complete localized source occurrence.',
+                }
+            )
     return sorted(set(dropped)), audit
 
 
@@ -94,6 +102,7 @@ def select_native_text(source, output, rows):
             tree.remove(node)
             continue
         from .source_ellipsis import native_dot_identity
+
         dots = [native_dot_identity(name) for name in names]
         if any(dot is not None for dot in dots):
             if not all(dot is not None for dot in dots) or len({dot[0] for dot in dots}) != 1:
@@ -143,8 +152,7 @@ def select_native_text(source, output, rows):
     seen.update(dot_components)
     if set(selected) - seen:
         raise ValueError('Selected labels absent from text product: ' + ','.join(sorted(set(selected) - seen)))
-    package['ppt/slides/slide1.xml'] = etree.tostring(
-        slide, xml_declaration=True, encoding='UTF-8', standalone=True)
+    package['ppt/slides/slide1.xml'] = etree.tostring(slide, xml_declaration=True, encoding='UTF-8', standalone=True)
     output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
         for name, data in package.items():
@@ -176,8 +184,7 @@ def remove_plain_text(source, output, ids):
         raise ValueError('Plain labels absent: ' + ','.join(sorted(ids - matched.keys())))
     for node in matched.values():
         tree.remove(node)
-    package['ppt/slides/slide1.xml'] = etree.tostring(
-        slide, xml_declaration=True, encoding='UTF-8', standalone=True)
+    package['ppt/slides/slide1.xml'] = etree.tostring(slide, xml_declaration=True, encoding='UTF-8', standalone=True)
     output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
         for name, data in package.items():

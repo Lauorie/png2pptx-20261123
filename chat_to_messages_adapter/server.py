@@ -3,6 +3,7 @@
 The client's ``Authorization`` header is forwarded upstream unchanged, so this process holds
 no credential. Request bodies, prompts, images and credentials are never logged.
 """
+
 import argparse
 import json
 import logging
@@ -100,9 +101,16 @@ def _handler(config: AdapterConfig) -> Type[BaseHTTPRequestHandler]:
                 return
             streaming = payload["stream"]
             payload["stream"] = True
-            request = urllib.request.Request(upstream_url, json.dumps(payload).encode(), {
-                "Content-Type": "application/json", "Authorization": authorization,
-                "anthropic-version": config.anthropic_version, "Accept": "text/event-stream"})
+            request = urllib.request.Request(
+                upstream_url,
+                json.dumps(payload).encode(),
+                {
+                    "Content-Type": "application/json",
+                    "Authorization": authorization,
+                    "anthropic-version": config.anthropic_version,
+                    "Accept": "text/event-stream",
+                },
+            )
             try:
                 with opener.open(request, timeout=config.upstream_timeout_seconds) as response:
                     if "text/event-stream" not in response.headers.get("Content-Type", ""):
@@ -115,8 +123,9 @@ def _handler(config: AdapterConfig) -> Type[BaseHTTPRequestHandler]:
                 exc.close()
                 logger.warning("upstream HTTP %s for model %s", exc.code, payload.get("model"))
                 # The upstream body may echo credentials or prompts; never forward it.
-                self._error(exc.code, f"upstream HTTP {exc.code}",
-                            {"Retry-After": retry_after} if retry_after else None)
+                self._error(
+                    exc.code, f"upstream HTTP {exc.code}", {"Retry-After": retry_after} if retry_after else None
+                )
             except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
                 logger.warning("upstream network failure: %s", type(exc).__name__)
                 self._error(502, "upstream network failure: " + type(exc).__name__)
@@ -178,12 +187,20 @@ def main() -> None:
     parser.add_argument("--upstream-timeout-seconds", type=float, default=AdapterConfig.upstream_timeout_seconds)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    config = AdapterConfig(upstream_base_url=args.upstream_base_url, host=args.host, port=args.port,
-                           default_max_tokens=args.default_max_tokens,
-                           upstream_timeout_seconds=args.upstream_timeout_seconds)
+    config = AdapterConfig(
+        upstream_base_url=args.upstream_base_url,
+        host=args.host,
+        port=args.port,
+        default_max_tokens=args.default_max_tokens,
+        upstream_timeout_seconds=args.upstream_timeout_seconds,
+    )
     server = make_server(config)
-    logger.info("listening on http://%s:%s -> %s/messages", config.host, server.server_port,
-                config.upstream_base_url.rstrip("/"))
+    logger.info(
+        "listening on http://%s:%s -> %s/messages",
+        config.host,
+        server.server_port,
+        config.upstream_base_url.rstrip("/"),
+    )
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -1,4 +1,5 @@
 """Validate meaningful text fields; allow harmless additional output metadata."""
+
 import math
 import re
 from ..common import valid_box
@@ -8,7 +9,8 @@ from . import FONTS
 def recognition(raw, size, *, known=(), local=False, default_font=FONTS[0]):
     if not isinstance(raw, dict) or not isinstance(raw.get('texts'), list):
         raise ValueError('texts must be an array')
-    rows = []; replaced = set()
+    rows = []
+    replaced = set()
     for i, row in enumerate(raw['texts']):
         prefix = f'texts.{i}'
         if not isinstance(row, dict) or not isinstance(row.get('text'), str):
@@ -26,7 +28,7 @@ def recognition(raw, size, *, known=(), local=False, default_font=FONTS[0]):
         angle = row.get('rotation_deg', 0)
         if type(angle) not in (float, int) or not math.isfinite(angle):
             raise ValueError(prefix + '.rotation_deg must be a finite clockwise angle')
-        angle=(angle+180)%360-180
+        angle = (angle + 180) % 360 - 180
         for key in ('bold', 'italic'):
             if type(row.get(key, False)) is not bool:
                 raise ValueError(prefix + '.' + key + ' must be boolean')
@@ -34,8 +36,12 @@ def recognition(raw, size, *, known=(), local=False, default_font=FONTS[0]):
         if legibility not in ('clear', 'partial', 'unreadable') or (legibility == 'clear' and not row['text'].strip()):
             raise ValueError(prefix + ': invalid legibility or empty clear text')
         runs = row.get('runs') or [{'text': row['text'], 'script': 'normal'}]
-        if not isinstance(runs, list) or any(not isinstance(r, dict) or not isinstance(r.get('text'), str)
-                or r.get('script') not in ('normal', 'sub', 'super') for r in runs):
+        if not isinstance(runs, list) or any(
+            not isinstance(r, dict)
+            or not isinstance(r.get('text'), str)
+            or r.get('script') not in ('normal', 'sub', 'super')
+            for r in runs
+        ):
             raise ValueError(prefix + '.runs must contain text and normal/sub/super script')
         if ''.join(r['text'] for r in runs) != row['text']:
             raise ValueError(prefix + '.runs text concatenation must equal text')
@@ -47,15 +53,29 @@ def recognition(raw, size, *, known=(), local=False, default_font=FONTS[0]):
         if replaced.intersection(replaces):
             raise ValueError(prefix + ': an existing line cannot be replaced twice in one response')
         replaced.update(replaces)
-        rows.append(dict(text=row['text'], bbox_2d=list(row['bbox_2d']), font=font,
-                         color=color.upper(), bold=row.get('bold', False), italic=row.get('italic', False),
-                         rotation_deg=angle, legibility=legibility,
-                         runs=[{k:r[k] for k in ('text', 'script')} for r in runs], replaces=replaces))
+        rows.append(
+            dict(
+                text=row['text'],
+                bbox_2d=list(row['bbox_2d']),
+                font=font,
+                color=color.upper(),
+                bold=row.get('bold', False),
+                italic=row.get('italic', False),
+                rotation_deg=angle,
+                legibility=legibility,
+                runs=[{k: r[k] for k in ('text', 'script')} for r in runs],
+                replaces=replaces,
+            )
+        )
     regions = raw.get('regions', [])
     if not isinstance(regions, list):
         raise ValueError('regions must be an array')
     for region in regions:
-        if not isinstance(region, dict) or not valid_box(region.get('bbox_2d'), size) or not isinstance(region.get('reason'), str):
+        if (
+            not isinstance(region, dict)
+            or not valid_box(region.get('bbox_2d'), size)
+            or not isinstance(region.get('reason'), str)
+        ):
             raise ValueError('Each region needs a valid bbox_2d and reason')
     if local and regions:
         raise ValueError('Local review has no further region pass; return regions=[]')

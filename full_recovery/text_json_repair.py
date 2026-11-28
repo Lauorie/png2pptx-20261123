@@ -9,6 +9,7 @@ The repair is driven by the JSON decoder's own error position, so it never
 touches text that already parses and never rewrites anything inside a string.
 Every other defect is left alone and still fails as before.
 """
+
 import json
 import logging
 import re
@@ -89,8 +90,7 @@ def loads(text: str) -> Any:
         if not restored:
             raise
         value = json.loads(repaired)
-        logger.warning('Restored %d dropped run "text" key(s) in a text reply (%s)',
-                       restored, PROTOCOL)
+        logger.warning('Restored %d dropped run "text" key(s) in a text reply (%s)', restored, PROTOCOL)
         return value
 
 
@@ -107,6 +107,7 @@ def install() -> None:
     """Make the text stage's live and cached reply readers use ``loads``."""
     from shape_integration import transport
     from shape_integration.texts import inventory_recovery, staged_formula
+
     if getattr(transport, '_run_text_key_protocol', None) == PROTOCOL:
         return
 

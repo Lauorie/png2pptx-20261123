@@ -5,6 +5,7 @@ runs dozens of units side by side and then waits for one straggler (387 s,
 519 s and 148 s where the other units took under a minute), 29 of the run's
 32 minutes.
 """
+
 import queue
 import threading
 
@@ -50,6 +51,7 @@ def answers(text, finish='stop'):
         output.put(('event', text))
         output.put(('event', '[DONE]'))
         output.put(('complete', result(finish, text)))
+
     return behave
 
 
@@ -59,6 +61,7 @@ def hangs(then=None):
         cancelled.wait(10)
         if then is not None and not cancelled.is_set():
             then(output, cancelled)
+
     return behave
 
 
@@ -68,22 +71,19 @@ def fails(output, cancelled):
 
 def run(upstream, hedge_after=0.05, cancelled=None):
     output = queue.Queue()
-    request_hedge.relay(upstream, {'messages': []}, output, None,
-                        cancelled or threading.Event(), hedge_after)
+    request_hedge.relay(upstream, {'messages': []}, output, None, cancelled or threading.Event(), hedge_after)
     return drain(output)
 
 
 def test_a_request_that_answers_in_time_is_asked_once():
     upstream = Upstream(answers('fast'))
-    assert run(upstream, hedge_after=5) == [
-        ('event', 'fast'), ('event', '[DONE]'), ('complete', result(text='fast'))]
+    assert run(upstream, hedge_after=5) == [('event', 'fast'), ('event', '[DONE]'), ('complete', result(text='fast'))]
     assert len(upstream.started) == 1
 
 
 def test_a_straggler_is_asked_again_and_the_second_answer_is_delivered_alone():
     upstream = Upstream(hangs(), answers('second'))
-    assert run(upstream) == [
-        ('event', 'second'), ('event', '[DONE]'), ('complete', result(text='second'))]
+    assert run(upstream) == [('event', 'second'), ('event', '[DONE]'), ('complete', result(text='second'))]
     assert len(upstream.started) == 2
     assert upstream.started[0] == upstream.started[1]
 

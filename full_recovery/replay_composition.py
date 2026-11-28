@@ -9,6 +9,7 @@ differ only by that setting.
     python -m full_recovery.replay_composition FINISHED_RUN NEW_DIR [--set key=json ...]
     python NEW_DIR/code/full_recovery/api_worker.py --run-dir NEW_DIR
 """
+
 import argparse
 import hashlib
 import json
@@ -41,12 +42,15 @@ def _sha(path: Path) -> str:
 def _stage_code(project: Path, target: Path) -> None:
     """Freeze today's composition code, in the layout the worker verifies."""
     code = target / 'code'
-    shutil.copytree(project / 'full_recovery', code / 'full_recovery',
-                    ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    shutil.copytree(
+        project / 'full_recovery', code / 'full_recovery', ignore=shutil.ignore_patterns('__pycache__', '*.pyc')
+    )
     (code / 'merge_existing.py').write_text(ENTRY)
     shutil.copy2(project / 'scripts/lo_guard.py', code / 'lo_guard.py')
-    _save(target / 'code_manifest.json',
-          {str(p.relative_to(target)): _sha(p) for p in sorted(code.rglob('*')) if p.is_file()})
+    _save(
+        target / 'code_manifest.json',
+        {str(p.relative_to(target)): _sha(p) for p in sorted(code.rglob('*')) if p.is_file()},
+    )
 
 
 def _stage_shape_code(project: Path, source: Path, target: Path) -> None:
@@ -96,9 +100,17 @@ def stage(source: Path, target: Path, overrides: Mapping[str, Any]) -> Path:
     inputs = Path(str(source) + '.input')
     if inputs.exists():
         Path(str(target) + '.input').symlink_to(inputs, target_is_directory=True)
-    _save(target / 'settings.json', {
-        **settings, 'workflow_scope': 'composition', 'replay_of': str(source),
-        'reuse_request_roots': [str(source)], 'reuse_assets_from': str(source), **overrides})
+    _save(
+        target / 'settings.json',
+        {
+            **settings,
+            'workflow_scope': 'composition',
+            'replay_of': str(source),
+            'reuse_request_roots': [str(source)],
+            'reuse_assets_from': str(source),
+            **overrides,
+        },
+    )
     logger.info('Staged composition replay of %s at %s', source, target)
     return target
 
@@ -145,8 +157,12 @@ def main() -> None:
         report = reuse_report(args.source)
         for case, row in report.items():
             logger.info('%-18s reused %4d  fresh %4d', case, row['reused'], row['fresh'])
-        logger.info('%-18s reused %4d  fresh %4d', 'TOTAL', sum(r['reused'] for r in report.values()),
-                    sum(r['fresh'] for r in report.values()))
+        logger.info(
+            '%-18s reused %4d  fresh %4d',
+            'TOTAL',
+            sum(r['reused'] for r in report.values()),
+            sum(r['fresh'] for r in report.values()),
+        )
         return
     if args.target is None:
         parser.error('A new replay directory is required')

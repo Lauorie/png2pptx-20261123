@@ -1,4 +1,5 @@
 """The restyle stage rewrites arrow products with styles read from the source figure."""
+
 import json
 import subprocess
 import sys
@@ -9,14 +10,33 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 GEOMETRY = ROOT / 'third_party/arrow_geometry/geometry_code'
-STYLE = {'color': '#666666', 'width_px': 2.0, 'dash': {'type': 'solid', 'preset': 'solid'}, 'start': None,
-         'end': {'type': 'triangle', 'width': 'med', 'length': 'med'}, 'state': 'geometry_preview'}
+STYLE = {
+    'color': '#666666',
+    'width_px': 2.0,
+    'dash': {'type': 'solid', 'preset': 'solid'},
+    'start': None,
+    'end': {'type': 'triangle', 'width': 'med', 'length': 'med'},
+    'state': 'geometry_preview',
+}
 
 
 def _row(ident: str, y: float) -> dict:
-    return {'id': ident, 'parent_id': ident, 'label': 'A1', 'heads': ['none', 'triangle'], 'kind': 'straight',
-            'start': [40., y], 'via': [], 'end': [360., y], 'beziers': [], 'geometry_heads_reported': True,
-            'start_head': False, 'end_head': True, 'coordinate_source': 'glm_segmented_points', 'style': dict(STYLE)}
+    return {
+        'id': ident,
+        'parent_id': ident,
+        'label': 'A1',
+        'heads': ['none', 'triangle'],
+        'kind': 'straight',
+        'start': [40.0, y],
+        'via': [],
+        'end': [360.0, y],
+        'beziers': [],
+        'geometry_heads_reported': True,
+        'start_head': False,
+        'end_head': True,
+        'coordinate_source': 'glm_segmented_points',
+        'style': dict(STYLE),
+    }
 
 
 def _run(tmp_path: Path) -> Path:
@@ -26,10 +46,28 @@ def _run(tmp_path: Path) -> Path:
     for x in range(40, 360, 16):
         draw.line((x, 140, x + 9, 140), fill='#1F5FBF', width=2)
     image.save(tmp_path / 'source.png')
-    (tmp_path / 'scene.json').write_text(json.dumps({'size': [400, 200], 'arrows': [_row('R1', 60.), _row('R2', 140.)]}))
-    done = subprocess.run([sys.executable, '-B', '-m', 'full_recovery.arrow_restyle_stage', '--geometry-code', str(GEOMETRY),
-                           '--scene', str(tmp_path / 'scene.json'), '--source', str(tmp_path / 'source.png'),
-                           '--output', str(tmp_path / 'out')], cwd=ROOT, capture_output=True, text=True)
+    (tmp_path / 'scene.json').write_text(
+        json.dumps({'size': [400, 200], 'arrows': [_row('R1', 60.0), _row('R2', 140.0)]})
+    )
+    done = subprocess.run(
+        [
+            sys.executable,
+            '-B',
+            '-m',
+            'full_recovery.arrow_restyle_stage',
+            '--geometry-code',
+            str(GEOMETRY),
+            '--scene',
+            str(tmp_path / 'scene.json'),
+            '--source',
+            str(tmp_path / 'source.png'),
+            '--output',
+            str(tmp_path / 'out'),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
     assert done.returncode == 0, done.stderr[-2000:]
     return tmp_path / 'out'
 
@@ -38,7 +76,7 @@ def test_the_scene_carries_measured_styles(tmp_path: Path) -> None:
     rows = json.loads((_run(tmp_path) / 'scene.json').read_text())['arrows']
     assert rows[0]['style']['color'].startswith('#C') and abs(rows[0]['style']['width_px'] - 4) < 0.8
     assert rows[1]['style']['dash']['type'] == 'dashed'
-    assert rows[0]['start'] == [40., 60.] and rows[0]['style']['end'] == STYLE['end']
+    assert rows[0]['start'] == [40.0, 60.0] and rows[0]['style']['end'] == STYLE['end']
 
 
 def test_the_pptx_is_drawn_with_those_styles(tmp_path: Path) -> None:

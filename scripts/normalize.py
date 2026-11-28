@@ -9,6 +9,7 @@ running this can never alter what the code does.
     tools-venv/bin/python scripts/normalize.py --check full_recovery   # report only
     python scripts/normalize.py --same-as REVISION                     # prove a past reformat changed layout only
 """
+
 import argparse
 import ast
 import inspect
@@ -49,8 +50,12 @@ def python_files(targets: Iterable[Path]) -> List[Path]:
 
 def formatted(path: Path, ruff: str) -> str:
     """The file's text as ruff would lay it out, read from standard output."""
-    done = subprocess.run([ruff, 'format', '--config', str(ROOT/'pyproject.toml'), '--stdin-filename', str(path), '-'],
-                          input=path.read_text(), capture_output=True, text=True)
+    done = subprocess.run(
+        [ruff, 'format', '--config', str(ROOT / 'pyproject.toml'), '--stdin-filename', str(path), '-'],
+        input=path.read_text(),
+        capture_output=True,
+        text=True,
+    )
     if done.returncode:
         raise ValueError(done.stderr.strip().splitlines()[-1] if done.stderr.strip() else 'ruff failed')
     return done.stdout
@@ -62,12 +67,13 @@ def same_as(revision: str) -> int:
     Returns:
         The number of files whose tree differs, was added or was removed.
     """
-    names = subprocess.run(['git', 'diff', '--name-only', revision, '--', '*.py'], cwd=ROOT, capture_output=True,
-                           text=True, check=True).stdout.split()
+    names = subprocess.run(
+        ['git', 'diff', '--name-only', revision, '--', '*.py'], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.split()
     different = 0
     for name in names:
         old = subprocess.run(['git', 'show', f'{revision}:{name}'], cwd=ROOT, capture_output=True, text=True)
-        path = ROOT/name
+        path = ROOT / name
         if old.returncode or not path.is_file():
             different += 1
             logger.error('ADDED OR REMOVED %s', name)
@@ -81,7 +87,9 @@ def same_as(revision: str) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('targets', nargs='*', type=Path)
-    parser.add_argument('--same-as', metavar='REVISION', help='compare the working tree with a revision and write nothing')
+    parser.add_argument(
+        '--same-as', metavar='REVISION', help='compare the working tree with a revision and write nothing'
+    )
     parser.add_argument('--check', action='store_true', help='report what would change and write nothing')
     parser.add_argument('--ruff', default=str(Path(sys.executable).with_name('ruff')))
     args = parser.parse_args()

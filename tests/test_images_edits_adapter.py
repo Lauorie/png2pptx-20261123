@@ -1,4 +1,5 @@
 """Tests for the images/edits -> chat completions adapter."""
+
 import json
 import threading
 import urllib.error
@@ -9,28 +10,54 @@ from typing import Any, Dict, Iterator, List, Tuple
 
 import pytest
 
-from images_edits_adapter import (AdapterConfig, NoImageReturned, UnsupportedRequest, make_server,
-                                  to_chat_request, to_edits_response)
+from images_edits_adapter import (
+    AdapterConfig,
+    NoImageReturned,
+    UnsupportedRequest,
+    make_server,
+    to_chat_request,
+    to_edits_response,
+)
 
 DATA_URL = "data:image/png;base64,QUJD"
 EDIT_BODY: Dict[str, Any] = {
-    "model": "SenseNova-U1.5-8B-MoT", "prompt": "remove the label", "images": [{"image_url": DATA_URL}],
-    "size": "1024x1024", "output_format": "png", "response_format": "b64_json",
-    "img_config": {"width": 1024, "height": 1024, "seed": 0}}
+    "model": "SenseNova-U1.5-8B-MoT",
+    "prompt": "remove the label",
+    "images": [{"image_url": DATA_URL}],
+    "size": "1024x1024",
+    "output_format": "png",
+    "response_format": "b64_json",
+    "img_config": {"width": 1024, "height": 1024, "seed": 0},
+}
 CHAT_REPLY: Dict[str, Any] = {
-    "created": 7, "model": "vendor/image-model",
-    "choices": [{"message": {"role": "assistant", "content": None,
-                             "images": [{"type": "image_url", "image_url": {"url": DATA_URL}}]}}],
-    "usage": {"prompt_tokens": 1100, "completion_tokens": 1120, "total_tokens": 2220}}
+    "created": 7,
+    "model": "vendor/image-model",
+    "choices": [
+        {
+            "message": {
+                "role": "assistant",
+                "content": None,
+                "images": [{"type": "image_url", "image_url": {"url": DATA_URL}}],
+            }
+        }
+    ],
+    "usage": {"prompt_tokens": 1100, "completion_tokens": 1120, "total_tokens": 2220},
+}
 
 
 def test_request_uses_configured_model_and_asks_for_an_image() -> None:
     chat = to_chat_request(EDIT_BODY, "vendor/image-model")
     assert chat["model"] == "vendor/image-model"
     assert chat["modalities"] == ["image", "text"]
-    assert chat["messages"] == [{"role": "user", "content": [
-        {"type": "text", "text": "remove the label"},
-        {"type": "image_url", "image_url": {"url": DATA_URL}}]}]
+    assert chat["messages"] == [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "remove the label"},
+                {"type": "image_url", "image_url": {"url": DATA_URL}},
+            ],
+        }
+    ]
 
 
 def test_square_size_requests_square_output_and_other_sizes_do_not() -> None:
@@ -43,9 +70,16 @@ def test_image_url_may_be_given_as_object() -> None:
     assert to_chat_request(body, "m")["messages"][0]["content"][1]["image_url"]["url"] == DATA_URL
 
 
-@pytest.mark.parametrize("patch", [
-    {"prompt": ""}, {"prompt": 3}, {"images": []}, {"images": [{"image_url": "https://example.com/a.png"}]},
-    {"response_format": "url"}])
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"prompt": ""},
+        {"prompt": 3},
+        {"images": []},
+        {"images": [{"image_url": "https://example.com/a.png"}]},
+        {"response_format": "url"},
+    ],
+)
 def test_requests_the_upstream_cannot_honour_are_rejected(patch: Dict[str, Any]) -> None:
     with pytest.raises(UnsupportedRequest):
         to_chat_request({**EDIT_BODY, **patch}, "m")
@@ -78,8 +112,7 @@ class _Upstream:
 
             def do_POST(self) -> None:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                outer.seen.append({"path": self.path, "authorization": self.headers.get("Authorization"),
-                                   "body": body})
+                outer.seen.append({"path": self.path, "authorization": self.headers.get("Authorization"), "body": body})
                 status, reply = outer.replies.pop(0)
                 data = json.dumps(reply).encode()
                 self.send_response(status)
@@ -105,8 +138,15 @@ def stack(tmp_path: Path) -> Iterator[Any]:
         key_file = tmp_path / "key"
         key_file.write_text("test-credential\n")
         usage_log = tmp_path / "usage.jsonl"
-        server = make_server(AdapterConfig(upstream_base_url=upstream.base_url, model="vendor/image-model",
-                                           api_key_file=str(key_file), port=0, usage_log=str(usage_log)))
+        server = make_server(
+            AdapterConfig(
+                upstream_base_url=upstream.base_url,
+                model="vendor/image-model",
+                api_key_file=str(key_file),
+                port=0,
+                usage_log=str(usage_log),
+            )
+        )
         threading.Thread(target=server.serve_forever, daemon=True).start()
         started.extend([upstream.server, server])
         return upstream, f"http://127.0.0.1:{server.server_port}", usage_log

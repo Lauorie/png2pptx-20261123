@@ -1,4 +1,5 @@
 """Replaying only the composition of a finished run, on its frozen branch products."""
+
 import hashlib
 import json
 from pathlib import Path
@@ -25,16 +26,23 @@ def world(tmp_path: Path) -> dict:
     _write(project / 'scripts/lo_guard.py', '# guard\n')
     _write(project / 'src/shape.py', 'CURRENT = 1\n')
     source = tmp_path / 'jobs/done'
-    _write(source / 'settings.json', json.dumps({
-        'source_project': str(project), 'workflow_scope': 'fresh_full',
-        'case_workers': 6, 'reuse_request_roots': []}))
+    _write(
+        source / 'settings.json',
+        json.dumps(
+            {
+                'source_project': str(project),
+                'workflow_scope': 'fresh_full',
+                'case_workers': 6,
+                'reuse_request_roots': [],
+            }
+        ),
+    )
     _write(source / 'sources.json', json.dumps({'ready': [{'item': {'id': 'a'}}], 'missing': []}))
     _write(source / 'source_manifest.json', json.dumps({'images': [{'id': 'a'}]}))
     _write(source / 'shape/pipeline_config.json', '{"model": "m"}')
     old = _write(source / 'shape/code/src/shape.py', 'OLD = 1\n')
     only = _write(source / 'shape/code/config.json', '{}')
-    _write(source / 'shape/code_sha256.json', json.dumps(
-        {'src/shape.py': _sha(old), 'config.json': _sha(only)}))
+    _write(source / 'shape/code_sha256.json', json.dumps({'src/shape.py': _sha(old), 'config.json': _sha(only)}))
     _write(source / 'backends/text/config.json', '{}')
     _write(source / 'renderer_runtime/lo_cpu.py', '#\n')
     (tmp_path / 'jobs/done.input').mkdir()
@@ -103,4 +111,10 @@ def test_text_painting_is_told_where_earlier_decisions_live(tmp_path: Path) -> N
     assert reuse_arguments({}, tmp_path) == []
     assert reuse_arguments({'reuse_request_roots': []}, tmp_path) == []
     assert reuse_arguments({'reuse_request_roots': ['/r1', '/r2']}, tmp_path) == [
-        '--reuse-output-root', str(tmp_path), '--reuse-request-root', '/r1', '--reuse-request-root', '/r2']
+        '--reuse-output-root',
+        str(tmp_path),
+        '--reuse-request-root',
+        '/r1',
+        '--reuse-request-root',
+        '/r2',
+    ]

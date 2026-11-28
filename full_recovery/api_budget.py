@@ -5,6 +5,7 @@ selected account_balance mode follows the user's balance-monitor policy;
 it records usage without inventing a monetary estimate or claiming a hard
 upper bound on charges not yet reported by the provider.
 """
+
 from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal, ROUND_CEILING
@@ -40,8 +41,12 @@ def balance_snapshot(path):
     if not rows:
         raise ValueError('No valid recent balance record')
     stamp, key, remain, spent = rows[-1]
-    return {'timestamp': datetime.strptime(stamp, '%Y-%m-%d %H:%M:%S %z').timestamp(),
-            'key_id': key, 'remaining': remain, 'total_spent': spent}
+    return {
+        'timestamp': datetime.strptime(stamp, '%Y-%m-%d %H:%M:%S %z').timestamp(),
+        'key_id': key,
+        'remaining': remain,
+        'total_spent': spent,
+    }
 
 
 class BudgetGuard:
@@ -60,15 +65,18 @@ class BudgetGuard:
         if not self.prices and self.mode == 'priced_reservations':
             raise ValueError('Verified model prices required before generation')
         for p in self.prices.values():
-            money(p['input_cny_per_million']); money(p['output_cny_per_million'])
+            money(p['input_cny_per_million'])
+            money(p['output_cny_per_million'])
             if type(p['max_input_tokens']) is not int or p['max_input_tokens'] < 1:
                 raise ValueError('Model input-token upper bound required')
-        self.database = self.root/'ledger.sqlite3'
-        self.pause_path = self.root/'PAUSED.json'
+        self.database = self.root / 'ledger.sqlite3'
+        self.pause_path = self.root / 'PAUSED.json'
         with self.transaction() as db:
-            db.execute('CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY, '
-                       'created REAL, model TEXT, reserved INTEGER, charged INTEGER, '
-                       'state TEXT, usage TEXT, owner TEXT)')
+            db.execute(
+                'CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY, '
+                'created REAL, model TEXT, reserved INTEGER, charged INTEGER, '
+                'state TEXT, usage TEXT, owner TEXT)'
+            )
 
     @contextmanager
     def transaction(self):
@@ -87,8 +95,11 @@ class BudgetGuard:
         # Immutable first cause, shared by pilot, fallback, batch and evaluation.
         try:
             with self.pause_path.open('x') as f:
-                json.dump({'state': 'paused_budget', 'reason': reason, 'at': time.time(),
-                           'checkpoints_retained': True}, f, indent=2)
+                json.dump(
+                    {'state': 'paused_budget', 'reason': reason, 'at': time.time(), 'checkpoints_retained': True},
+                    f,
+                    indent=2,
+                )
         except FileExistsError:
             pass
         raise BudgetPaused(reason)
@@ -106,13 +117,17 @@ class BudgetGuard:
             return self.pause('Balance monitor stale; new requests disabled')
         if Decimal(old['remaining']) > 0 and Decimal(now['remaining']) <= 0:
             return self.pause('API key quota exhausted; new requests disabled')
-        delta = max(Decimal(now['total_spent'])-Decimal(old['total_spent']),
-                    Decimal(old['remaining'])-Decimal(now['remaining']), Decimal(0))
+        delta = max(
+            Decimal(now['total_spent']) - Decimal(old['total_spent']),
+            Decimal(old['remaining']) - Decimal(now['remaining']),
+            Decimal(0),
+        )
         return money(delta * self.conversion)
 
     def totals(self, db):
-        rows = db.execute('SELECT state, SUM(reserved), SUM(charged), COUNT(*) '
-                          'FROM requests GROUP BY state').fetchall()
+        rows = db.execute(
+            'SELECT state, SUM(reserved), SUM(charged), COUNT(*) ' 'FROM requests GROUP BY state'
+        ).fetchall()
         charged = sum((c or 0) for _, _, c, _ in rows)
         pending = sum((r or 0) for s, r, _, _ in rows if s == 'pending')
         return charged, pending, {s: n for s, _, _, n in rows}
@@ -124,14 +139,21 @@ class BudgetGuard:
         with self.transaction() as db:
             charged, pending, counts = self.totals(db)
         if max(account, charged) >= self.limit:
-            return self.pause('500 CNY task limit reached' if self.limit == money(500)
-                              else 'Configured task limit reached')
-        return {'mode':self.mode, 'limit_cny': self.limit/1e6, 'account_delta_cny': account/1e6,
-                'task_charge_upper_bound_cny': charged/1e6 if self.mode == 'priced_reservations' else None,
-                'pending_reservations_cny': pending/1e6, 'requests': counts,
-                'warning':account >= money(self.config.get('warning_cny',self.config['limit_cny'])),
-                'unreported_provider_charges_bounded':self.mode == 'priced_reservations',
-                'account_delta_includes_other_activity': True, 'at': time.time()}
+            return self.pause(
+                '500 CNY task limit reached' if self.limit == money(500) else 'Configured task limit reached'
+            )
+        return {
+            'mode': self.mode,
+            'limit_cny': self.limit / 1e6,
+            'account_delta_cny': account / 1e6,
+            'task_charge_upper_bound_cny': charged / 1e6 if self.mode == 'priced_reservations' else None,
+            'pending_reservations_cny': pending / 1e6,
+            'requests': counts,
+            'warning': account >= money(self.config.get('warning_cny', self.config['limit_cny'])),
+            'unreported_provider_charges_bounded': self.mode == 'priced_reservations',
+            'account_delta_includes_other_activity': True,
+            'at': time.time(),
+        }
 
     def reserve(self, payload, owner):
         if self.pause_path.exists():
@@ -145,8 +167,13 @@ class BudgetGuard:
         reserved = 0
         if self.mode == 'priced_reservations':
             price = self.prices[model]
-            reserved = money((Decimal(price['max_input_tokens'])*Decimal(str(price['input_cny_per_million']))
-                              + Decimal(output)*Decimal(str(price['output_cny_per_million'])))/1_000_000)
+            reserved = money(
+                (
+                    Decimal(price['max_input_tokens']) * Decimal(str(price['input_cny_per_million']))
+                    + Decimal(output) * Decimal(str(price['output_cny_per_million']))
+                )
+                / 1_000_000
+            )
         account = self.account_delta()
         ident = uuid.uuid4().hex
         with self.transaction() as db:
@@ -157,8 +184,10 @@ class BudgetGuard:
                 if pending:
                     raise BudgetBusy('Waiting for in-flight reservations to settle')
                 return self.pause('Insufficient remaining budget for a bounded request')
-            db.execute('INSERT INTO requests VALUES (?,?,?,?,?,?,?,?)',
-                       (ident, time.time(), model, reserved, 0, 'pending', None, str(owner)))
+            db.execute(
+                'INSERT INTO requests VALUES (?,?,?,?,?,?,?,?)',
+                (ident, time.time(), model, reserved, 0, 'pending', None, str(owner)),
+            )
         return ident
 
     def settle(self, ident, usage=None):
@@ -169,9 +198,10 @@ class BudgetGuard:
                 raise ValueError('Unknown or already settled reservation')
             model, reserved, _ = row
             if self.mode == 'account_balance':
-                db.execute('UPDATE requests SET state=?,usage=? WHERE id=?',
-                           ('usage_recorded' if usage else 'usage_unavailable',
-                            json.dumps(usage) if usage else None, ident))
+                db.execute(
+                    'UPDATE requests SET state=?,usage=? WHERE id=?',
+                    ('usage_recorded' if usage else 'usage_unavailable', json.dumps(usage) if usage else None, ident),
+                )
                 return
             p = self.prices[model]
             inp = (usage or {}).get('prompt_tokens')
@@ -179,12 +209,21 @@ class BudgetGuard:
             valid = all(type(v) is int and v >= 0 for v in (inp, out))
             # Prompt includes cached input; bill all at the full input price.
             # completion_tokens includes reasoning; never subtract reasoning.
-            charged = money((Decimal(inp)*Decimal(str(p['input_cny_per_million'])) +
-                             Decimal(out)*Decimal(str(p['output_cny_per_million'])))/1_000_000) if valid else reserved
+            charged = (
+                money(
+                    (
+                        Decimal(inp) * Decimal(str(p['input_cny_per_million']))
+                        + Decimal(out) * Decimal(str(p['output_cny_per_million']))
+                    )
+                    / 1_000_000
+                )
+                if valid
+                else reserved
+            )
             exceeded = charged > reserved or (valid and inp > p['max_input_tokens'])
-            db.execute('UPDATE requests SET charged=?,state=?,usage=? WHERE id=?',
-                       (charged, 'settled' if valid else 'unknown_charge',
-                        json.dumps(usage) if usage else None, ident))
+            db.execute(
+                'UPDATE requests SET charged=?,state=?,usage=? WHERE id=?',
+                (charged, 'settled' if valid else 'unknown_charge', json.dumps(usage) if usage else None, ident),
+            )
         if exceeded:
             self.pause('Observed usage exceeded configured price/token bound')
-

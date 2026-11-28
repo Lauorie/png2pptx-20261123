@@ -1,4 +1,5 @@
 """Single-attempt streaming transport with raw SSE evidence and assembled response."""
+
 import base64
 import hashlib
 import json
@@ -22,28 +23,62 @@ class StreamingRelayClient(RelayClient):
         for label, path in images:
             path = Path(path)
             binary = path.read_bytes()
-            content += [{'type': 'text', 'text': label}, {'type': 'image_url', 'image_url': {
-                'url': 'data:image/png;base64,' + base64.b64encode(binary).decode()}}]
+            content += [
+                {'type': 'text', 'text': label},
+                {
+                    'type': 'image_url',
+                    'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(binary).decode()},
+                },
+            ]
             records.append({'label': label, 'path': str(path.resolve()), 'sha256': hashlib.sha256(binary).hexdigest()})
         parameters = self.request_parameters()
         wire = {'stream': True, 'stream_options': {'include_usage': True}}
         payload = {**parameters, **wire, 'messages': self.request_messages(system, content)}
-        save(folder / 'request.json', {'system': system, 'prompt': prompt, 'images': records,
-             'parameters': parameters, 'wire_overrides': wire, 'base_url': self.base_url,
-             'transport': {'connect_timeout_seconds': 15, 'read_timeout_seconds': self.read_timeout, 'max_attempts': 1},
-             'auth': 'Bearer key supplied in memory; value deliberately omitted' if self._key else 'none; direct local endpoint'})
+        save(
+            folder / 'request.json',
+            {
+                'system': system,
+                'prompt': prompt,
+                'images': records,
+                'parameters': parameters,
+                'wire_overrides': wire,
+                'base_url': self.base_url,
+                'transport': {
+                    'connect_timeout_seconds': 15,
+                    'read_timeout_seconds': self.read_timeout,
+                    'max_attempts': 1,
+                },
+                'auth': 'Bearer key supplied in memory; value deliberately omitted'
+                if self._key
+                else 'none; direct local endpoint',
+            },
+        )
         save(folder / 'wire_request.json', payload)
         headers = {'Authorization': 'Bearer ' + self._key} if self._key else {}
         text_parts, reasoning_parts = [], []
-        timing = {'tag': tag, 'attempt': 0, 'first_output_s': None, 'first_content_s': None,
-                  'last_output_s': None, 'output_chunks': 0, 'sse_done': False}
+        timing = {
+            'tag': tag,
+            'attempt': 0,
+            'first_output_s': None,
+            'first_content_s': None,
+            'last_output_s': None,
+            'output_chunks': 0,
+            'sse_done': False,
+        }
         metadata, usage, finish_reason = {}, None, None
         start = time.monotonic()
         try:
-            with self.slots, httpx.Client(timeout=httpx.Timeout(self.read_timeout, connect=15, write=30, pool=15),
-                  trust_env=False, follow_redirects=False) as session, session.stream(
-                  'POST', self.base_url + '/chat/completions', headers=headers, json=payload) as response, (
-                  folder / 'http_0.txt').open('w') as raw_out, (folder / 'events_0.jsonl').open('w') as events:
+            with (
+                self.slots,
+                httpx.Client(
+                    timeout=httpx.Timeout(self.read_timeout, connect=15, write=30, pool=15),
+                    trust_env=False,
+                    follow_redirects=False,
+                ) as session,
+                session.stream('POST', self.base_url + '/chat/completions', headers=headers, json=payload) as response,
+                (folder / 'http_0.txt').open('w') as raw_out,
+                (folder / 'events_0.jsonl').open('w') as events,
+            ):
                 timing['headers_s'] = time.monotonic() - start
                 timing['http_status'] = response.status_code
                 if response.status_code != 200:
@@ -91,14 +126,39 @@ class StreamingRelayClient(RelayClient):
                     if time.monotonic() - last_status >= 10:
                         raw_out.flush()
                         events.flush()
-                        save(folder / 'stream_status.json', {**timing, 'elapsed_s': elapsed,
-                             'content_chars': sum(map(len, text_parts)), 'reasoning_chars': sum(map(len, reasoning_parts)), 'state': 'running'})
+                        save(
+                            folder / 'stream_status.json',
+                            {
+                                **timing,
+                                'elapsed_s': elapsed,
+                                'content_chars': sum(map(len, text_parts)),
+                                'reasoning_chars': sum(map(len, reasoning_parts)),
+                                'state': 'running',
+                            },
+                        )
                         last_status = time.monotonic()
             timing['seconds'] = time.monotonic() - start
-            raw = {**metadata, 'object': 'chat.completion', 'usage': usage,
-                   'choices': [{'index': 0, 'finish_reason': finish_reason, 'message': {
-                       'role': 'assistant', 'content': ''.join(text_parts), 'reasoning_content': ''.join(reasoning_parts)}}],
-                   '_provenance': {'assembled_from': 'events_0.jsonl', 'raw_sse': 'http_0.txt', 'sse_done': timing['sse_done']}}
+            raw = {
+                **metadata,
+                'object': 'chat.completion',
+                'usage': usage,
+                'choices': [
+                    {
+                        'index': 0,
+                        'finish_reason': finish_reason,
+                        'message': {
+                            'role': 'assistant',
+                            'content': ''.join(text_parts),
+                            'reasoning_content': ''.join(reasoning_parts),
+                        },
+                    }
+                ],
+                '_provenance': {
+                    'assembled_from': 'events_0.jsonl',
+                    'raw_sse': 'http_0.txt',
+                    'sse_done': timing['sse_done'],
+                },
+            }
             save(folder / 'response_0.json', raw)
             if not timing['sse_done'] or finish_reason != 'stop':
                 raise ValueError('Unfinished stream: ' + str(finish_reason))
@@ -106,14 +166,23 @@ class StreamingRelayClient(RelayClient):
             save(folder / 'parsed_response.json', parsed)
             result = validator(parsed) if validator else parsed
             save(folder / 'result.json', result)
-            event = {'tag': tag, 'attempt': 0, 'seconds': timing['seconds'], 'success': True,
-                     'usage': usage, 'response_model': metadata.get('model')}
+            event = {
+                'tag': tag,
+                'attempt': 0,
+                'seconds': timing['seconds'],
+                'success': True,
+                'usage': usage,
+                'response_model': metadata.get('model'),
+            }
             with self.lock:
                 with (self.root / 'calls.jsonl').open('a') as out:
                     out.write(json.dumps(event) + '\n')
             return result
         except Exception as exc:
-            save(folder / 'error_0.json', {'type': type(exc).__name__, 'error': self.redact(exc), 'seconds': time.monotonic() - start})
+            save(
+                folder / 'error_0.json',
+                {'type': type(exc).__name__, 'error': self.redact(exc), 'seconds': time.monotonic() - start},
+            )
             raise RuntimeError(self.redact(exc)) from None
         finally:
             (folder / 'content.txt').write_text(''.join(text_parts))

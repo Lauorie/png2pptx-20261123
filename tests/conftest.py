@@ -1,4 +1,5 @@
 """Environment every test needs, set once instead of in each test file."""
+
 import os
 import shutil
 import tempfile
@@ -9,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _renderer() -> str:
     """The real LibreOffice binary, bypassing the slot guard a run installs on this machine."""
-    bundled = ROOT/'.runtime/arrow_renderer/soffice'
+    bundled = ROOT / '.runtime/arrow_renderer/soffice'
     if bundled.is_file():
         return str(bundled)
     return shutil.which('soffice') or shutil.which('libreoffice') or ''

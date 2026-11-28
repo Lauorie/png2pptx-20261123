@@ -6,6 +6,7 @@ Reasoning controls follow what the paperbypass gateway accepts for GLM on ``/mes
 Thinking is on by default, so "enabled" needs no field; "disabled" has no exact equivalent
 and is approximated with low effort.
 """
+
 from typing import Any, Dict, Iterable, List, Optional
 
 Json = Dict[str, Any]
@@ -31,7 +32,7 @@ def _image_block(image_url: Any) -> Json:
     if not url.startswith("data:"):
         return {"type": "image", "source": {"type": "url", "url": url}}
     header, _, data = url.partition(",")
-    media_type, _, encoding = header[len("data:"):].partition(";")
+    media_type, _, encoding = header[len("data:") :].partition(";")
     if encoding != "base64" or not media_type or not data:
         raise UnsupportedRequest("only base64 data URLs are supported for images")
     return {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": data}}
@@ -129,11 +130,11 @@ def to_messages_request(body: Json, default_max_tokens: int) -> Json:
 
 
 def _usage(usage: Json) -> Json:
-    prompt = sum(usage.get(name) or 0 for name in
-                 ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+    prompt = sum(
+        usage.get(name) or 0 for name in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+    )
     completion = usage.get("output_tokens") or 0
-    result: Json = {"prompt_tokens": prompt, "completion_tokens": completion,
-                    "total_tokens": prompt + completion}
+    result: Json = {"prompt_tokens": prompt, "completion_tokens": completion, "total_tokens": prompt + completion}
     thinking = (usage.get("output_tokens_details") or {}).get("thinking_tokens")
     if thinking is not None:
         result["completion_tokens_details"] = {"reasoning_tokens": thinking}
@@ -213,6 +214,11 @@ def aggregate(chunks: Iterable[Json]) -> Json:
             finish = choice.get("finish_reason") or finish
             content.append(choice["delta"].get("content", ""))
             reasoning.append(choice["delta"].get("reasoning_content", ""))
-    result["choices"] = [{"index": 0, "finish_reason": finish, "message": {
-        "role": "assistant", "content": "".join(content), "reasoning_content": "".join(reasoning)}}]
+    result["choices"] = [
+        {
+            "index": 0,
+            "finish_reason": finish,
+            "message": {"role": "assistant", "content": "".join(content), "reasoning_content": "".join(reasoning)},
+        }
+    ]
     return result

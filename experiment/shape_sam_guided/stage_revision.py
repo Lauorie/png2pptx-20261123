@@ -1,4 +1,5 @@
 """Freeze a new experiment snapshot; running processes never import edited source."""
+
 import argparse
 import ast
 import hashlib
@@ -21,14 +22,16 @@ def main():
         ast.parse(p.read_text(), str(p))
         shutil.copy2(p, target / p.name)
     for name in ['src', 'vendor']:
-        shutil.copytree(project / name, target / 'reference' / name,
-                        ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+        shutil.copytree(
+            project / name, target / 'reference' / name, ignore=shutil.ignore_patterns('__pycache__', '*.pyc')
+        )
     shutil.copy2(args.config or experiment / 'settings.json', target / 'settings.json')
     for name in ['DESIGN.zh-CN.md', 'PREFLIGHT.json']:
         if (experiment / name).exists():
             shutil.copy2(experiment / name, target / name)
-    hashes = {str(p.relative_to(target)): hashlib.sha256(p.read_bytes()).hexdigest()
-              for p in target.rglob('*') if p.is_file()}
+    hashes = {
+        str(p.relative_to(target)): hashlib.sha256(p.read_bytes()).hexdigest() for p in target.rglob('*') if p.is_file()
+    }
     (target / 'code_hashes.json').write_text(json.dumps(hashes, indent=2) + '\n')
     print(target)
 

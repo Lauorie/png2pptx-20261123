@@ -4,6 +4,7 @@ Run as ``python -m full_recovery.arrow_restyle_stage`` so that the arrow
 branch's own writer (in ``--geometry-code``) produces the PPTX exactly as it
 does for the branch's output; only the style of each row differs.
 """
+
 import argparse
 import json
 import logging
@@ -23,6 +24,7 @@ def run(geometry_code: Path, scene_path: Path, source: Path, output: Path) -> Di
     """Write ``output/scene.json`` and ``output/arrows.pptx``; return counts by style state."""
     sys.path[:0] = [str(geometry_code), str(geometry_code / 'lib')]
     from lib import native  # the arrow branch's writer
+
     scene = json.loads(scene_path.read_text())
     with Image.open(source) as opened:
         pixels = np.asarray(opened.convert('RGB'))
@@ -36,8 +38,12 @@ def run(geometry_code: Path, scene_path: Path, source: Path, output: Path) -> Di
     for row in rows:
         state = str(row.get('style', {}).get('state'))
         counts[state] = counts.get(state, 0) + 1
-    (output / 'receipt.json').write_text(json.dumps({'protocol': 'arrow_stroke_from_pixels.1', 'rows': len(rows),
-                                                     'states': counts, 'model_calls': 0}, indent=2) + '\n')
+    (output / 'receipt.json').write_text(
+        json.dumps(
+            {'protocol': 'arrow_stroke_from_pixels.1', 'rows': len(rows), 'states': counts, 'model_calls': 0}, indent=2
+        )
+        + '\n'
+    )
     return counts
 
 

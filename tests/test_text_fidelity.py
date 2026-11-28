@@ -1,4 +1,5 @@
 """Text fidelity compares what an independent reader reads on the source and on the slide."""
+
 from full_recovery.text_fidelity import compare, distance, normalise
 
 

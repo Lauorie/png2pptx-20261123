@@ -1,4 +1,5 @@
 """Source content that the slide shows nothing of is kept as a picture of the source."""
+
 from pathlib import Path
 from typing import Tuple
 
@@ -58,7 +59,9 @@ def _deck(tmp_path: Path) -> Path:
     deck = Presentation()
     deck.slide_width, deck.slide_height = Emu(SIZE[0] * UNIT), Emu(SIZE[1] * UNIT)
     slide = deck.slides.add_slide(deck.slide_layouts[6])
-    slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Emu(20 * UNIT), Emu(20 * UNIT), Emu(100 * UNIT), Emu(70 * UNIT)).name = 'G1'
+    slide.shapes.add_shape(
+        MSO_SHAPE.RECTANGLE, Emu(20 * UNIT), Emu(20 * UNIT), Emu(100 * UNIT), Emu(70 * UNIT)
+    ).name = 'G1'
     deck.save(tmp_path / 'slide.pptx')
     return tmp_path / 'slide.pptx'
 

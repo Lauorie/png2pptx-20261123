@@ -3,6 +3,7 @@
 The reader serves scoring only (see ``text_fidelity.py``). It reads the finished
 slide afresh, so it may be the model the conversion itself uses.
 """
+
 import base64
 import io
 import json
@@ -43,7 +44,7 @@ class ReaderConfig:
     model: str
     attempts: int = 3
     max_tokens: int = 16000
-    timeout_seconds: float = 300.
+    timeout_seconds: float = 300.0
 
 
 def parse_reply(reply: str) -> List[str]:
@@ -59,10 +60,13 @@ def parse_reply(reply: str) -> List[str]:
     return [] if lines == [NOTHING] else lines
 
 
-def http_post(url: str, key: str, body: Dict[str, Any], timeout: float = 300.) -> Dict[str, Any]:
+def http_post(url: str, key: str, body: Dict[str, Any], timeout: float = 300.0) -> Dict[str, Any]:
     """POST ``body`` as JSON with a bearer key and return the decoded reply."""
-    request = urllib.request.Request(url, data=json.dumps(body).encode(), headers={
-        'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode(),
+        headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'},
+    )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read())
 
@@ -74,16 +78,31 @@ def make_reader(config: ReaderConfig, post: Post = http_post) -> Callable[[Image
         buffer = io.BytesIO()
         image.convert('RGB').save(buffer, 'PNG')
         picture = 'data:image/png;base64,' + base64.b64encode(buffer.getvalue()).decode()
-        body = {'model': config.model, 'temperature': 0, 'max_tokens': config.max_tokens, 'messages': [
-            {'role': 'user', 'content': [{'type': 'text', 'text': PROMPT},
-                                         {'type': 'image_url', 'image_url': {'url': picture}}]}]}
+        body = {
+            'model': config.model,
+            'temperature': 0,
+            'max_tokens': config.max_tokens,
+            'messages': [
+                {
+                    'role': 'user',
+                    'content': [{'type': 'text', 'text': PROMPT}, {'type': 'image_url', 'image_url': {'url': picture}}],
+                }
+            ],
+        }
         failure: Exception = ReadingFailed('No attempt was made')
         for attempt in range(config.attempts):
             try:
                 reply = post(config.base_url.rstrip('/') + '/chat/completions', config.key, body)
                 return parse_reply(reply['choices'][0]['message']['content'] or '')
-            except (ReadingFailed, KeyError, IndexError, TypeError, urllib.error.URLError, TimeoutError,
-                    json.JSONDecodeError) as error:
+            except (
+                ReadingFailed,
+                KeyError,
+                IndexError,
+                TypeError,
+                urllib.error.URLError,
+                TimeoutError,
+                json.JSONDecodeError,
+            ) as error:
                 logger.warning('Reading attempt %d of %d failed: %s', attempt + 1, config.attempts, error)
                 failure = error
         raise ReadingFailed(f'No usable reading after {config.attempts} attempts') from failure
@@ -91,8 +110,9 @@ def make_reader(config: ReaderConfig, post: Post = http_post) -> Callable[[Image
     return read
 
 
-def consensus(read: Callable[[Image.Image], List[str]],
-              scales: Tuple[float, ...] = (1., 1.5, 2.)) -> Callable[[Image.Image], List[str]]:
+def consensus(
+    read: Callable[[Image.Image], List[str]], scales: Tuple[float, ...] = (1.0, 1.5, 2.0)
+) -> Callable[[Image.Image], List[str]]:
     """Return a reader that reads a picture at several sizes and keeps the reading the others agree with most.
 
     A model now and then stops early or wanders; the same picture at another
@@ -105,7 +125,7 @@ def consensus(read: Callable[[Image.Image], List[str]],
     def one(image: Image.Image, scale: float) -> Optional[List[str]]:
         size = (round(image.width * scale), round(image.height * scale))
         try:
-            return read(image if scale == 1. else image.resize(size, Image.LANCZOS))
+            return read(image if scale == 1.0 else image.resize(size, Image.LANCZOS))
         except ReadingFailed as error:
             logger.warning('Reading at scale %.2f failed: %s', scale, error)
             return None

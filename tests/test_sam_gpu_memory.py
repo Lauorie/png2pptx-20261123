@@ -1,4 +1,5 @@
 """The SAM service keeps its GPU memory bounded and says how much it really uses."""
+
 import json
 import sys
 import threading
@@ -98,6 +99,7 @@ class FakeEngine:
 
 def test_health_reports_what_the_last_request_used(tmp_path: Path) -> None:
     from server import make_server
+
     (tmp_path / 'config.json').write_text(json.dumps({'idle_resume_seconds': 0, 'gpu_cache_limit_mib': 2048}))
     cuda = FakeCuda(allocated=9000, reserved=27000, peak=21000)
     state = {'phase': 'ready', 'requests_completed': 0, 'requests_failed': 0}
@@ -106,7 +108,9 @@ def test_health_reports_what_the_last_request_used(tmp_path: Path) -> None:
     thread.start()
     try:
         url = 'http://127.0.0.1:%d' % server.server_address[1]
-        request = urllib.request.Request(url + '/', json.dumps({'image': '/x.png'}).encode(), {'Content-Type': 'application/json'})
+        request = urllib.request.Request(
+            url + '/', json.dumps({'image': '/x.png'}).encode(), {'Content-Type': 'application/json'}
+        )
         with urllib.request.urlopen(request, timeout=10) as reply:
             assert reply.status == 200
         with urllib.request.urlopen(url + '/health', timeout=10) as reply:
@@ -114,5 +118,10 @@ def test_health_reports_what_the_last_request_used(tmp_path: Path) -> None:
     finally:
         server.shutdown()
         server.server_close()
-    assert health['gpu_memory'] == {'in_use_mib': 9000, 'reserved_mib': 9000, 'request_peak_mib': 21000, 'cache_released_mib': 18000}
+    assert health['gpu_memory'] == {
+        'in_use_mib': 9000,
+        'reserved_mib': 9000,
+        'request_peak_mib': 21000,
+        'cache_released_mib': 18000,
+    }
     assert cuda.emptied == 1

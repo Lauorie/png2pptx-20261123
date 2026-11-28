@@ -1,4 +1,5 @@
 """The fidelity score separates the defects a reviewer sees in a recovered slide."""
+
 from typing import Tuple
 
 import numpy as np
@@ -9,8 +10,9 @@ from full_recovery.fidelity import score
 SIZE: Tuple[int, int] = (400, 240)
 
 
-def _figure(box: bool = True, bar: Tuple[int, int] = (300, 312), colour: str = '#1F5FBF',
-            line: bool = True, extra: bool = False) -> Image.Image:
+def _figure(
+    box: bool = True, bar: Tuple[int, int] = (300, 312), colour: str = '#1F5FBF', line: bool = True, extra: bool = False
+) -> Image.Image:
     image = Image.new('RGB', SIZE, 'white')
     draw = ImageDraw.Draw(image)
     if box:
@@ -72,7 +74,9 @@ def _busy(icon: bool = True, fat: bool = False) -> Image.Image:
     draw = ImageDraw.Draw(image)
     for row in range(6):
         for column in range(12):
-            draw.rectangle((30 + column * 96, 30 + row * 92, 100 + column * 96, 90 + row * 92), outline='black', width=2)
+            draw.rectangle(
+                (30 + column * 96, 30 + row * 92, 100 + column * 96, 90 + row * 92), outline='black', width=2
+            )
     if icon:
         draw.ellipse((1130, 540, 1170, 580), outline='#C00000', width=3)
     draw.rectangle((1150 - 12 * fat, 100, 1162 + 12 * fat, 300), fill='#1F5FBF')  # 12 px bar, 36 px when fat

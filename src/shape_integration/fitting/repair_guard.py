@@ -6,6 +6,7 @@ the critic, pointed at that piece, then accepts it and the rest of the object
 is gone. A repair whose requests are all ``missing`` must still cover the area
 the previous fit covered, otherwise the previous fit is kept.
 """
+
 from typing import Any, Dict, List, Optional, Sequence
 
 Box = List[float]
@@ -14,26 +15,28 @@ MINIMUM_RETAINED = 0.8
 
 def footprint(fit: Dict[str, Any]) -> Optional[Box]:
     """Return the box around every successfully fitted part, or ``None``."""
-    boxes = [part['bbox_2d'] for part in fit.get('parts', [])
-             if part.get('status') == 'ok' and part.get('bbox_2d')]
+    boxes = [part['bbox_2d'] for part in fit.get('parts', []) if part.get('status') == 'ok' and part.get('bbox_2d')]
     if not boxes:
         return None
-    return [min(b[0] for b in boxes), min(b[1] for b in boxes),
-            max(b[2] for b in boxes), max(b[3] for b in boxes)]
+    return [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
 
 
 def retained(base: Box, repair: Optional[Box]) -> float:
     """Return the fraction of ``base`` that lies inside ``repair``."""
-    area = max(0., base[2] - base[0]) * max(0., base[3] - base[1])
+    area = max(0.0, base[2] - base[0]) * max(0.0, base[3] - base[1])
     if repair is None or area <= 0:
-        return 0. if repair is None else 1.
+        return 0.0 if repair is None else 1.0
     width = min(base[2], repair[2]) - max(base[0], repair[0])
     height = min(base[3], repair[3]) - max(base[1], repair[1])
-    return max(0., width) * max(0., height) / area
+    return max(0.0, width) * max(0.0, height) / area
 
 
-def discards_base(requests: Sequence[Dict[str, Any]], base_fit: Dict[str, Any],
-                  repair_fit: Dict[str, Any], minimum: float = MINIMUM_RETAINED) -> bool:
+def discards_base(
+    requests: Sequence[Dict[str, Any]],
+    base_fit: Dict[str, Any],
+    repair_fit: Dict[str, Any],
+    minimum: float = MINIMUM_RETAINED,
+) -> bool:
     """Tell whether an add-only repair lost most of the previous geometry.
 
     Args:

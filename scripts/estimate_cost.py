@@ -5,6 +5,7 @@ Chat usage comes from RUN_DIR/api_usage.jsonl (written by the worker). Image-edi
 from the image adapter's usage log, restricted to the run's time window, so it is only exact
 when one run used the adapter during that window.
 """
+
 import argparse
 import json
 import logging
@@ -41,12 +42,15 @@ def _summarise(rows: Iterator[Dict[str, Any]], price: Price) -> Dict[str, Any]:
         calls += 1
         prompt += int(usage.get("prompt_tokens") or 0)
         completion += int(usage.get("completion_tokens") or 0)
-    return {"calls": calls, "prompt_tokens": prompt, "completion_tokens": completion,
-            "usd": round(price.cost(prompt, completion), 4)}
+    return {
+        "calls": calls,
+        "prompt_tokens": prompt,
+        "completion_tokens": completion,
+        "usd": round(price.cost(prompt, completion), 4),
+    }
 
 
-def estimate(run_dir: Path, chat_price: Price, image_price: Price,
-             image_usage_log: Optional[Path]) -> Dict[str, Any]:
+def estimate(run_dir: Path, chat_price: Price, image_price: Price, image_usage_log: Optional[Path]) -> Dict[str, Any]:
     """Compute the cost summary of one run.
 
     Args:
@@ -66,8 +70,12 @@ def estimate(run_dir: Path, chat_price: Price, image_price: Price,
     images = int(status.get("exported") or status.get("completed") or 0)
     start = min((row["at"] - row.get("elapsed_seconds", 0) for row in chat_rows), default=0.0)
     end = float(status.get("at") or 0.0)
-    result: Dict[str, Any] = {"run_dir": str(run_dir), "state": status.get("state"), "images": images,
-                              "chat": _summarise(iter(chat_rows), chat_price)}
+    result: Dict[str, Any] = {
+        "run_dir": str(run_dir),
+        "state": status.get("state"),
+        "images": images,
+        "chat": _summarise(iter(chat_rows), chat_price),
+    }
     result["chat"]["models"] = sorted({str(row.get("returned_model") or row.get("model")) for row in chat_rows})
     if image_usage_log is not None:
         window = (row for row in _rows(image_usage_log) if start <= row.get("at", 0) <= end)
@@ -89,8 +97,12 @@ def main() -> None:
     parser.add_argument("--image-output-price", type=float, default=0.0)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    summary = estimate(args.run_dir, Price(args.chat_input_price, args.chat_output_price),
-                       Price(args.image_input_price, args.image_output_price), args.image_usage_log)
+    summary = estimate(
+        args.run_dir,
+        Price(args.chat_input_price, args.chat_output_price),
+        Price(args.image_input_price, args.image_output_price),
+        args.image_usage_log,
+    )
     logger.info(json.dumps(summary, ensure_ascii=False, indent=2))
 
 

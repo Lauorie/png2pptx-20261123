@@ -4,6 +4,7 @@ The frozen arrow template runs eight tasks per image whatever the request limit
 is, so an image with many arrow candidates queues behind its own pool while most
 request slots stay idle. The pools follow the request limit instead.
 """
+
 from typing import Any, Dict, Optional, Tuple
 
 TASK_POOL_KEYS: Tuple[str, ...] = ('task_workers', 'geometry_critic_workers')

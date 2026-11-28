@@ -1,4 +1,5 @@
 """Type weight is judged against the figure's other text, which a magnified crop cannot show."""
+
 import copy
 from types import SimpleNamespace
 
@@ -6,8 +7,13 @@ from full_recovery.text_weight import install, settle_weight
 
 
 def _reading(*flags: bool) -> dict:
-    return {'id': 'T1', 'status': 'located', 'text': 'ab', 'bold': all(flags),
-            'runs': [{'text': 'a', 'bold': flag} for flag in flags]}
+    return {
+        'id': 'T1',
+        'status': 'located',
+        'text': 'ab',
+        'bold': all(flags),
+        'runs': [{'text': 'a', 'bold': flag} for flag in flags],
+    }
 
 
 def test_crop_reading_cannot_make_a_plain_label_bold() -> None:
@@ -51,6 +57,7 @@ def test_readings_are_not_modified_in_place() -> None:
 def test_installed_validator_settles_each_located_label() -> None:
     def validate_attributes(raw, sources, locked, size, *, partial=False):
         return {'items': copy.deepcopy(raw['items'])}
+
     module = SimpleNamespace(validate_attributes=validate_attributes)
     install(module)
     install(module)  # installing twice changes nothing more

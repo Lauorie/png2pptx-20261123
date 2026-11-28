@@ -1,4 +1,5 @@
 """Endpoint preservation and current-method freezing, without inference calls."""
+
 from copy import deepcopy
 import hashlib
 import json
@@ -18,8 +19,7 @@ from full_recovery.arrow_backend import freeze
 
 
 def row(ident, start=None, end=None):
-    return {'id': ident, 'style': {'start': {'type': start} if start else None,
-                                   'end': {'type': end} if end else None}}
+    return {'id': ident, 'style': {'start': {'type': start} if start else None, 'end': {'type': end} if end else None}}
 
 
 class EndpointTests(unittest.TestCase):
@@ -27,8 +27,7 @@ class EndpointTests(unittest.TestCase):
         before = {'arrows': [a, b]}
         audit = {'removed': [{'remove': a['id'], 'keep': b['id'], 'pair': 'p'}]}
         original = deepcopy(before)
-        result, report = protect_endpoints(before, {'arrows': [b]}, audit,
-                                           [{'id': 'p', 'reversed': reverse}])
+        result, report = protect_endpoints(before, {'arrows': [b]}, audit, [{'id': 'p', 'reversed': reverse}])
         self.assertEqual(before, original)
         return result, report
 
@@ -48,8 +47,9 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual(len(result['arrows']), 2)
 
     def test_profile_keeps_shared_request_limit_and_original_budget(self):
-        model = SimpleNamespace(config={'max_tokens': 113000}, slots=threading.BoundedSemaphore(2),
-                                blocked=threading.Event())
+        model = SimpleNamespace(
+            config={'max_tokens': 113000}, slots=threading.BoundedSemaphore(2), blocked=threading.Event()
+        )
         style = profile(model, max_tokens=8192, reasoning_effort='low')
         self.assertEqual(model.config['max_tokens'], 113000)
         self.assertIs(style.slots, model.slots)
@@ -60,24 +60,29 @@ class FreezeTests(unittest.TestCase):
     def test_current_methods_are_frozen_without_loading_any_previous_ppt(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root/'methods'; target = root/'backend'; delivery = root/'batch/delivery'
-            for path in (source/'lib', source/'transport', source/'shape_core', target, delivery):
+            source = root / 'methods'
+            target = root / 'backend'
+            delivery = root / 'batch/delivery'
+            for path in (source / 'lib', source / 'transport', source / 'shape_core', target, delivery):
                 path.mkdir(parents=True, exist_ok=True)
-            (source/'config_point_geometry_mainline.json').write_text('{"max_tokens":113000}')
-            for path in (source/'BASELINE.json', source/'shape_core/SOURCE.json', delivery/'manifest.json'):
+            (source / 'config_point_geometry_mainline.json').write_text('{"max_tokens":113000}')
+            for path in (source / 'BASELINE.json', source / 'shape_core/SOURCE.json', delivery / 'manifest.json'):
                 path.write_text('{}')
-            (source/'pipeline.py').write_text("def run():\n    with locks['cpu']:allrows=publish(clean,results,out)\n    rendered=False\n")
-            (source/'transport/client.py').write_text('retryable=isinstance(exc,httpx.TransportError)) from None')
-            dedup = delivery.parent/'code/dedup.py'; dedup.parent.mkdir()
+            (source / 'pipeline.py').write_text(
+                "def run():\n    with locks['cpu']:allrows=publish(clean,results,out)\n    rendered=False\n"
+            )
+            (source / 'transport/client.py').write_text('retryable=isinstance(exc,httpx.TransportError)) from None')
+            dedup = delivery.parent / 'code/dedup.py'
+            dedup.parent.mkdir()
             dedup.write_text('# delivered identity method\n')
             digest = hashlib.sha256(dedup.read_bytes()).hexdigest()
-            (delivery.parent/'code_manifest.json').write_text(json.dumps({'code/dedup.py': digest}))
+            (delivery.parent / 'code_manifest.json').write_text(json.dumps({'code/dedup.py': digest}))
             config, files = freeze(ROOT, source, delivery, target)
             self.assertTrue(config['whole_path_identity_review'])
             self.assertEqual(config['style_max_tokens'], 8192)
-            self.assertIn('identity_issues', (target/'pipeline.py').read_text())
-            self.assertIn('TimeoutError', (target/'transport/client.py').read_text())
-            self.assertEqual((target/'ownership_dedup.py').read_bytes(), dedup.read_bytes())
+            self.assertIn('identity_issues', (target / 'pipeline.py').read_text())
+            self.assertIn('TimeoutError', (target / 'transport/client.py').read_text())
+            self.assertEqual((target / 'ownership_dedup.py').read_bytes(), dedup.read_bytes())
             self.assertIn('METHOD_SOURCE.json', files)
             self.assertFalse(list(target.rglob('*.pptx')))
 

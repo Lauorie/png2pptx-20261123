@@ -1,4 +1,5 @@
 """Finish the last planned model evaluation, then release the persistent worker."""
+
 import argparse
 from pathlib import Path
 import sys
@@ -19,8 +20,14 @@ def main():
     report.main()
     reports = [*args.required_report, args.run_dir / 'aggregate.json']
     if all(p.exists() for p in reports):
-        save(args.worker_dir / 'STOP.json', {'reason': 'All planned inference and evaluation completed.',
-             'reports': [str(p) for p in reports], 'completed_at': time.time()})
+        save(
+            args.worker_dir / 'STOP.json',
+            {
+                'reason': 'All planned inference and evaluation completed.',
+                'reports': [str(p) for p in reports],
+                'completed_at': time.time(),
+            },
+        )
         print('ALL_INFERENCE_COMPLETE_WORKER_STOP_REQUESTED', flush=True)
     else:
         print('Other required reports are incomplete; worker remains available for recovery.', flush=True)

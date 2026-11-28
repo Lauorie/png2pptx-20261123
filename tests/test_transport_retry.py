@@ -1,4 +1,5 @@
 """A short upstream outage is ridden out instead of failing a whole figure."""
+
 import io
 import queue
 import threading
@@ -35,13 +36,22 @@ def _run(tmp_path: Path, replies: List[Any]) -> ApiRelay:
     key = tmp_path / 'key'
     key.write_text('test-key')
     key.chmod(0o600)
-    relay = ApiRelay({'api_key_file': str(key), 'api_global_concurrency': 2, 'api_model': 'test',
-                      'api_base_url': 'https://example.invalid/v1',
-                      'api_request_start_interval_seconds': .001}, tmp_path)
+    relay = ApiRelay(
+        {
+            'api_key_file': str(key),
+            'api_global_concurrency': 2,
+            'api_model': 'test',
+            'api_base_url': 'https://example.invalid/v1',
+            'api_request_start_interval_seconds': 0.001,
+        },
+        tmp_path,
+    )
     cancelled = threading.Event()
     relay.output = queue.Queue()
-    with patch('full_recovery.api_gateway.urllib.request.build_opener') as build, \
-            patch.object(cancelled, 'wait', return_value=False) as waits:
+    with (
+        patch('full_recovery.api_gateway.urllib.request.build_opener') as build,
+        patch.object(cancelled, 'wait', return_value=False) as waits,
+    ):
         build.return_value.open.side_effect = replies
         relay.produce({'messages': []}, relay.output, cancelled=cancelled)
     # The request pacer shares this event for sub-second spacing waits.
@@ -98,24 +108,30 @@ def _refusal(provider_status: int) -> urllib.error.HTTPError:
 
 def test_a_request_the_provider_refuses_is_not_sent_again(tmp_path):
     from full_recovery.transport_retry import REFUSED
+
     relay = _run(tmp_path, [_refusal(403), _Response()])
     assert relay.output.queue[-1] == ('failed', REFUSED)
     assert relay.stats['upstream_attempts'] == 1 and relay.waits == []
 
 
-@pytest.mark.parametrize('detail, expected', [
-    ('{"error":{"message":"upstream error 403"}}', True),
-    ('{"error":{"message":"upstream error 400"}}', True),
-    ('{"error":{"message":"upstream error 429"}}', False),
-    ('{"error":{"message":"upstream error 408"}}', False),
-    ('{"error":{"message":"upstream error 503"}}', False),
-    ('', False),
-])
+@pytest.mark.parametrize(
+    'detail, expected',
+    [
+        ('{"error":{"message":"upstream error 403"}}', True),
+        ('{"error":{"message":"upstream error 400"}}', True),
+        ('{"error":{"message":"upstream error 429"}}', False),
+        ('{"error":{"message":"upstream error 408"}}', False),
+        ('{"error":{"message":"upstream error 503"}}', False),
+        ('', False),
+    ],
+)
 def test_only_a_provider_client_error_counts_as_a_refusal(detail, expected):
     from full_recovery.transport_retry import refused
+
     assert refused(502, detail) is expected
 
 
 def test_a_refusal_reaches_the_caller_as_unprocessable_instead_of_bad_gateway():
     from full_recovery.transport_retry import REFUSED, reply_status
+
     assert reply_status(REFUSED) == 422 and reply_status('API HTTP 502') == 502

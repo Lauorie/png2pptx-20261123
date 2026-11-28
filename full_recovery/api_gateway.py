@@ -3,6 +3,7 @@
 Existing shape JSON and reference text/arrow SSE clients keep their contracts.
 No model runs here. Headers, credentials, image data and prompts are never logged.
 """
+
 import copy
 import json
 import math
@@ -97,16 +98,26 @@ def assemble(events):
         raise IncompleteStream('Incomplete API stream; partial output discarded')
     if finish not in ('stop', 'length', 'content_filter'):
         raise IncompleteStream('Unsuccessful API stream finish; partial output discarded')
-    return {**metadata, 'object': 'chat.completion', 'usage': usage,
-            'choices': [{'index': 0, 'finish_reason': finish, 'message': {
-                'role': 'assistant', 'content': ''.join(content), 'reasoning_content': ''.join(reasoning)}}]}
+    return {
+        **metadata,
+        'object': 'chat.completion',
+        'usage': usage,
+        'choices': [
+            {
+                'index': 0,
+                'finish_reason': finish,
+                'message': {'role': 'assistant', 'content': ''.join(content), 'reasoning_content': ''.join(reasoning)},
+            }
+        ],
+    }
 
 
 class RequestPacer:
     """One start schedule and rate-limit cooldown shared by all relay threads."""
-    def __init__(self, interval=0., cooldown=0.):
-        self.interval, self.cooldown = max(0., float(interval)), max(0., float(cooldown))
-        self.next_start = self.cooldown_until = 0.
+
+    def __init__(self, interval=0.0, cooldown=0.0):
+        self.interval, self.cooldown = max(0.0, float(interval)), max(0.0, float(cooldown))
+        self.next_start = self.cooldown_until = 0.0
         self.lock = threading.Lock()
 
     def wait(self, deadline, cancelled):
@@ -121,11 +132,13 @@ class RequestPacer:
                 if delay <= 0:
                     self.next_start = now + self.interval
                     return
-            cancelled.wait(min(delay, 1., max(0., deadline - now)))
+            cancelled.wait(min(delay, 1.0, max(0.0, deadline - now)))
 
     def limited(self, retry_after=None):
-        try: delay = max(self.cooldown, float(retry_after or 0))
-        except (TypeError, ValueError): delay = self.cooldown
+        try:
+            delay = max(self.cooldown, float(retry_after or 0))
+        except (TypeError, ValueError):
+            delay = self.cooldown
         with self.lock:
             self.cooldown_until = max(self.cooldown_until, time.monotonic() + delay)
 
@@ -133,24 +146,34 @@ class RequestPacer:
 class ApiRelay:
     def __init__(self, settings, folder):
         self.settings, self.folder = settings, Path(folder)
-        self.keys=[]
-        for path in settings.get('api_key_files',[settings['api_key_file']]):
-            key_file=Path(path)
+        self.keys = []
+        for path in settings.get('api_key_files', [settings['api_key_file']]):
+            key_file = Path(path)
             if key_file.stat().st_mode & 0o077:
                 raise ValueError('API credential file must have mode 0600')
-            key=key_file.read_text().strip()
+            key = key_file.read_text().strip()
             if not key or any(c.isspace() for c in key):
                 raise ValueError('Invalid API credential file')
             self.keys.append(key)
-        self.credentials=queue.Queue()
+        self.credentials = queue.Queue()
         for index in range(settings['api_global_concurrency']):
-            self.credentials.put(self.keys[index%len(self.keys)])
+            self.credentials.put(self.keys[index % len(self.keys)])
         self.slots = threading.BoundedSemaphore(settings['api_global_concurrency'])
         self.lock = threading.Lock()
-        self.stats = dict(requests=0, queued=0, active=0, completed=0, failed=0, peak_active=0,
-                          upstream_attempts=0, upstream_events=0, upstream_rate_limited=0)
-        self.pacer = RequestPacer(settings.get('api_request_start_interval_seconds', 0),
-                                  settings.get('api_rate_limit_cooldown_seconds', 0))
+        self.stats = dict(
+            requests=0,
+            queued=0,
+            active=0,
+            completed=0,
+            failed=0,
+            peak_active=0,
+            upstream_attempts=0,
+            upstream_events=0,
+            upstream_rate_limited=0,
+        )
+        self.pacer = RequestPacer(
+            settings.get('api_request_start_interval_seconds', 0), settings.get('api_rate_limit_cooldown_seconds', 0)
+        )
         self.budget = BudgetGuard(settings['api_budget_config']) if settings.get('api_budget_config') else None
 
     def stamp(self, **changes):
@@ -158,39 +181,53 @@ class ApiRelay:
             for key, delta in changes.items():
                 self.stats[key] += delta
             self.stats['peak_active'] = max(self.stats['peak_active'], self.stats['active'])
-            row = {**self.stats, 'at': time.time(), 'phase': 'ready',
-                   'requested_service_tier': self.settings.get('api_service_tier'),
-                   'model': self.settings['api_model'], 'limit': self.settings['api_global_concurrency'],
-                   'request_start_interval_seconds': self.pacer.interval}
-            tmp = self.folder/'api_metrics.json.tmp'
-            tmp.write_text(json.dumps(row, indent=2)+'\n')
-            tmp.replace(self.folder/'api_metrics.json')
+            row = {
+                **self.stats,
+                'at': time.time(),
+                'phase': 'ready',
+                'requested_service_tier': self.settings.get('api_service_tier'),
+                'model': self.settings['api_model'],
+                'limit': self.settings['api_global_concurrency'],
+                'request_start_interval_seconds': self.pacer.interval,
+            }
+            tmp = self.folder / 'api_metrics.json.tmp'
+            tmp.write_text(json.dumps(row, indent=2) + '\n')
+            tmp.replace(self.folder / 'api_metrics.json')
             return row
 
     def produce(self, body, output, request_timeout=None, cancelled=None):
-        started=time.monotonic();upstream_status=None;field_hint=None
+        started = time.monotonic()
+        upstream_status = None
+        field_hint = None
         self.stamp(requests=1, queued=1)
         cancelled = cancelled or threading.Event()
         budget = self.settings.get('api_request_timeout_seconds', 3600)
         if request_timeout is not None:
             budget = min(budget, request_timeout)
-        deadline = time.monotonic()+budget
-        acquired = False;credential=None
+        deadline = time.monotonic() + budget
+        acquired = False
+        credential = None
         events = []
         watchdog = None
         try:
-            acquired = self.slots.acquire(timeout=max(.1, deadline-time.monotonic()))
+            acquired = self.slots.acquire(timeout=max(0.1, deadline - time.monotonic()))
             self.stamp(queued=-1)
             if not acquired:
                 raise IncompleteStream('API queue deadline exceeded')
             self.stamp(active=1)
-            credential=self.credentials.get_nowait()
-            payload = payload_for_api(body, self.settings['api_model'],
-                                      self.settings.get('api_force_reasoning_effort'),
-                                      self.settings.get('api_service_tier'),
-                                      self.settings.get('api_default_image_detail'))
-            request = urllib.request.Request(self.settings['api_base_url'].rstrip('/')+'/chat/completions',
-                json.dumps(payload).encode(), {'Content-Type': 'application/json', 'Authorization': 'Bearer '+credential})
+            credential = self.credentials.get_nowait()
+            payload = payload_for_api(
+                body,
+                self.settings['api_model'],
+                self.settings.get('api_force_reasoning_effort'),
+                self.settings.get('api_service_tier'),
+                self.settings.get('api_default_image_detail'),
+            )
+            request = urllib.request.Request(
+                self.settings['api_base_url'].rstrip('/') + '/chat/completions',
+                json.dumps(payload).encode(),
+                {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + credential},
+            )
             opener = urllib.request.build_opener()
             # Retry only before any completion event has reached a consumer.
             rate_attempts = max(3, int(self.settings.get('api_rate_limit_attempts', 3)))
@@ -201,40 +238,49 @@ class ApiRelay:
                 if time.monotonic() >= deadline:
                     raise IncompleteStream('API response deadline exceeded')
                 self.pacer.wait(deadline, cancelled)
-                reservation=None
+                reservation = None
                 if self.budget:
                     while True:
                         if cancelled.is_set() or time.monotonic() >= deadline:
                             raise IncompleteStream('Budget queue cancelled or deadline exceeded')
                         try:
-                            reservation=self.budget.reserve(payload,self.folder)
+                            reservation = self.budget.reserve(payload, self.folder)
                             break
                         except BudgetBusy:
                             cancelled.wait(1)
-                receipt={'id':reservation or uuid.uuid4().hex, 'at':time.time(),
-                    'model':payload['model'],'reasoning_effort':payload.get('reasoning_effort'),
-                    'requested_service_tier':payload.get('service_tier'),
-                    'max_tokens':payload.get('max_tokens'),
-                    'request_sha256':hashlib.sha256(json.dumps(payload,sort_keys=True).encode()).hexdigest(),
-                    'attempt':attempt}
-                settled=False
+                receipt = {
+                    'id': reservation or uuid.uuid4().hex,
+                    'at': time.time(),
+                    'model': payload['model'],
+                    'reasoning_effort': payload.get('reasoning_effort'),
+                    'requested_service_tier': payload.get('service_tier'),
+                    'max_tokens': payload.get('max_tokens'),
+                    'request_sha256': hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest(),
+                    'attempt': attempt,
+                }
+                settled = False
                 self.stamp(upstream_attempts=1)
                 try:
                     # A silent upstream must not occupy a slot for the whole
                     # generation budget. Streaming output still gets the full
                     # deadline; this socket timeout only bounds an idle read.
                     idle = self.settings.get('api_idle_timeout_seconds', 300)
-                    with opener.open(request, timeout=max(.1, min(idle, deadline-time.monotonic()))) as response:
+                    with opener.open(request, timeout=max(0.1, min(idle, deadline - time.monotonic()))) as response:
+
                         def close_expired_response():
                             # A blocked idle read must end at the same total
                             # deadline as an actively streaming response.
-                            raw=getattr(getattr(response,'fp',None),'raw',None)
-                            sock=getattr(raw,'_sock',None)
+                            raw = getattr(getattr(response, 'fp', None), 'raw', None)
+                            sock = getattr(raw, '_sock', None)
                             if sock is not None:
-                                try:sock.shutdown(socket.SHUT_RDWR)
-                                except OSError:pass
-                        watchdog=threading.Timer(max(.001,deadline-time.monotonic()),close_expired_response)
-                        watchdog.daemon=True;watchdog.start()
+                                try:
+                                    sock.shutdown(socket.SHUT_RDWR)
+                                except OSError:
+                                    pass
+
+                        watchdog = threading.Timer(max(0.001, deadline - time.monotonic()), close_expired_response)
+                        watchdog.daemon = True
+                        watchdog.start()
                         if 'text/event-stream' not in response.headers.get('Content-Type', ''):
                             raise IncompleteStream('API did not return an SSE stream')
                         last_stamp = time.monotonic()
@@ -248,7 +294,7 @@ class ApiRelay:
                                 raise BudgetPaused('Task budget paused during generation')
                             if now >= deadline:
                                 raise IncompleteStream('API response deadline exceeded')
-                            if now-last_event >= idle:
+                            if now - last_event >= idle:
                                 raise IncompleteStream('API stream idle deadline exceeded')
                             text = line.decode('utf-8').strip()
                             if not text.startswith('data:'):
@@ -257,11 +303,11 @@ class ApiRelay:
                             last_event = now
                             # SSE content is forwarded; never publish an auth value.
                             for secret in self.keys:
-                                data=data.replace(secret,'<REDACTED>')
+                                data = data.replace(secret, '<REDACTED>')
                             events.append(data)
                             output.put(('event', data))
                             count += 1
-                            if time.monotonic()-last_stamp >= 5:
+                            if time.monotonic() - last_stamp >= 5:
                                 self.stamp(upstream_events=count)
                                 count = 0
                                 last_stamp = time.monotonic()
@@ -269,24 +315,32 @@ class ApiRelay:
                                 break
                         self.stamp(upstream_events=count)
                     result = assemble(events)
-                    receipt.update(returned_model=result.get('model'),usage=result.get('usage'),
-                                   returned_service_tier=result.get('service_tier'),
-                                   finish_reason=result['choices'][0]['finish_reason'])
+                    receipt.update(
+                        returned_model=result.get('model'),
+                        usage=result.get('usage'),
+                        returned_service_tier=result.get('service_tier'),
+                        finish_reason=result['choices'][0]['finish_reason'],
+                    )
                     if self.budget:
-                        settled=True
-                        self.budget.settle(reservation,result.get('usage'))
+                        settled = True
+                        self.budget.settle(reservation, result.get('usage'))
                     self.stamp(completed=1)
                     output.put(('complete', result))
                     return
                 except urllib.error.HTTPError as exc:
                     status = exc.code
-                    upstream_status=status
+                    upstream_status = status
                     retry_after = exc.headers.get('Retry-After') if exc.headers else None
                     # Classify parameter errors without persisting the remote
                     # body, which may echo credentials or user payloads.
-                    try:raw_error=exc.read(4096).decode('utf-8',errors='replace')
-                    except (OSError,AttributeError):raw_error=''
-                    field_hint=next((field for field in ('reasoning_effort','max_tokens','context_length') if field in raw_error),None)
+                    try:
+                        raw_error = exc.read(4096).decode('utf-8', errors='replace')
+                    except (OSError, AttributeError):
+                        raw_error = ''
+                    field_hint = next(
+                        (field for field in ('reasoning_effort', 'max_tokens', 'context_length') if field in raw_error),
+                        None,
+                    )
                     exc.close()
                     if transport_retry.refused(status, raw_error):
                         raise IncompleteStream(transport_retry.REFUSED) from None
@@ -296,44 +350,57 @@ class ApiRelay:
                         self.stamp(upstream_rate_limited=1)
                         self.pacer.limited(retry_after)
                     if transport_retry.gives_up(status, attempt, rate_attempts):
-                        raise IncompleteStream('API HTTP '+str(status)) from None
-                    cancelled.wait(min(transport_retry.wait_seconds(attempt), max(0., deadline-time.monotonic())))
+                        raise IncompleteStream('API HTTP ' + str(status)) from None
+                    cancelled.wait(min(transport_retry.wait_seconds(attempt), max(0.0, deadline - time.monotonic())))
                 except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
                     if events or transport_retry.gives_up(None, attempt, rate_attempts):
-                        raise IncompleteStream('API network failure: '+type(exc).__name__) from None
-                    cancelled.wait(min(transport_retry.wait_seconds(attempt), max(0., deadline-time.monotonic())))
+                        raise IncompleteStream('API network failure: ' + type(exc).__name__) from None
+                    cancelled.wait(min(transport_retry.wait_seconds(attempt), max(0.0, deadline - time.monotonic())))
                 finally:
                     if self.budget and not settled:
                         self.budget.settle(reservation)
-                    receipt['elapsed_seconds']=time.monotonic()-started
+                    receipt['elapsed_seconds'] = time.monotonic() - started
                     with self.lock:
-                        with (self.folder/'api_usage.jsonl').open('a') as log:
-                            log.write(json.dumps(receipt)+'\n')
+                        with (self.folder / 'api_usage.jsonl').open('a') as log:
+                            log.write(json.dumps(receipt) + '\n')
                     if watchdog is not None:
                         watchdog.cancel()
-                        watchdog=None
+                        watchdog = None
             raise IncompleteStream('API transport retry budget exhausted')
         except Exception as exc:
             self.stamp(failed=1)
             # Do not include upstream exception text or HTTP bodies in logs.
             detail = str(exc) if isinstance(exc, (IncompleteStream, BudgetPaused)) else type(exc).__name__
-            diagnostic={'at':time.time(),'elapsed_seconds':time.monotonic()-started,
-                'upstream_status':upstream_status,'field_hint':field_hint,'error':detail,
-                'reasoning_effort':body.get('reasoning_effort',(body.get('chat_template_kwargs') or {}).get('reasoning_effort')),
-                'max_tokens':body.get('max_tokens') if type(body.get('max_tokens')) is int else None,'completion_events':len(events)}
-            if diagnostic['reasoning_effort'] not in (None,'low','medium','high'):diagnostic['reasoning_effort']='<invalid>'
+            diagnostic = {
+                'at': time.time(),
+                'elapsed_seconds': time.monotonic() - started,
+                'upstream_status': upstream_status,
+                'field_hint': field_hint,
+                'error': detail,
+                'reasoning_effort': body.get(
+                    'reasoning_effort', (body.get('chat_template_kwargs') or {}).get('reasoning_effort')
+                ),
+                'max_tokens': body.get('max_tokens') if type(body.get('max_tokens')) is int else None,
+                'completion_events': len(events),
+            }
+            if diagnostic['reasoning_effort'] not in (None, 'low', 'medium', 'high'):
+                diagnostic['reasoning_effort'] = '<invalid>'
             with self.lock:
-                with (self.folder/'api_failures.jsonl').open('a') as log:log.write(json.dumps(diagnostic)+'\n')
+                with (self.folder / 'api_failures.jsonl').open('a') as log:
+                    log.write(json.dumps(diagnostic) + '\n')
             output.put(('failed', detail))
         finally:
-            if watchdog is not None:watchdog.cancel()
+            if watchdog is not None:
+                watchdog.cancel()
             if acquired:
                 self.stamp(active=-1)
-                if credential is not None:self.credentials.put(credential)
+                if credential is not None:
+                    self.credentials.put(credential)
                 self.slots.release()
 
     def server(self, port):
         relay = self
+
         class Handler(BaseHTTPRequestHandler):
             protocol_version = 'HTTP/1.1'
 
@@ -379,11 +446,16 @@ class ApiRelay:
                 cancelled = threading.Event()
                 hedge_after = request_hedge.delay(relay.settings)
                 if hedge_after is None:
-                    threading.Thread(target=relay.produce, args=(body, messages, request_timeout, cancelled), daemon=True).start()
+                    threading.Thread(
+                        target=relay.produce, args=(body, messages, request_timeout, cancelled), daemon=True
+                    ).start()
                 else:
                     # A request far behind is asked a second time; the first whole answer wins.
-                    threading.Thread(target=request_hedge.relay, args=(relay.produce, body, messages, request_timeout,
-                                     cancelled, hedge_after), daemon=True).start()
+                    threading.Thread(
+                        target=request_hedge.relay,
+                        args=(relay.produce, body, messages, request_timeout, cancelled, hedge_after),
+                        daemon=True,
+                    ).start()
                 if streaming:
                     self.send_response(200)
                     self.send_header('Content-Type', 'text/event-stream')
@@ -401,7 +473,7 @@ class ApiRelay:
                         if kind == 'event' and streaming:
                             # Publish DONE only after verifying the complete stream.
                             if value != '[DONE]':
-                                self.wfile.write(('data: '+value+'\n\n').encode())
+                                self.wfile.write(('data: ' + value + '\n\n').encode())
                                 self.wfile.flush()
                         elif kind == 'complete':
                             if streaming:
@@ -420,6 +492,7 @@ class ApiRelay:
                     return
                 finally:
                     self.close_connection = True
+
         server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
         server.daemon_threads = True
         return server

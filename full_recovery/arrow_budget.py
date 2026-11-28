@@ -5,6 +5,7 @@ Arrow geometry sends one small request per candidate region, so a run-wide
 These settings let a run keep "high" elsewhere and bound the arrow branch.
 Nothing changes unless they are set.
 """
+
 import copy
 from dataclasses import dataclass
 from typing import Any, Dict, Mapping, Optional
@@ -27,8 +28,7 @@ class ArrowBudget:
             raise ValueError('Arrow max tokens must be positive')
 
 
-def to_settings(settings: Mapping[str, Any], effort: Optional[str],
-                max_tokens: Optional[int]) -> Dict[str, Any]:
+def to_settings(settings: Mapping[str, Any], effort: Optional[str], max_tokens: Optional[int]) -> Dict[str, Any]:
     """Return run settings with the arrow budget recorded.
 
     Args:
@@ -65,7 +65,7 @@ def arrow_base_url(base_url: str) -> str:
     base = base_url.rstrip('/')
     if not base.endswith('/v1'):
         raise ValueError('Gateway base URL must end in /v1: ' + base_url)
-    return base[:-len('/v1')] + ARROW_ROUTE_PREFIX + '/v1'
+    return base[: -len('/v1')] + ARROW_ROUTE_PREFIX + '/v1'
 
 
 def routed_body(path: str, body: Mapping[str, Any], settings: Mapping[str, Any]) -> Optional[Dict[str, Any]]:

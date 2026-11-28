@@ -4,6 +4,7 @@ The submitted snapshot and its proofs remain unchanged. A separate receipt pins
 the adapter and replacement input documents; the original worker still verifies
 every original snapshot hash before execution.
 """
+
 import argparse
 import hashlib
 import importlib
@@ -40,6 +41,7 @@ def input_reader(spec):
 
     def load(path):
         return read(mapping.get(str(Path(path).resolve()), path))
+
     return load
 
 
@@ -56,9 +58,9 @@ def recover_transport_cache(root):
         if '.transport_failed_' in folder.name or (folder / 'result.json').exists():
             continue
         error = read(path).get('error', '')
-        transient = ('Incomplete model transport' in error or
-                     ('Model transport failed' in error and
-                      re.search(r'HTTP (408|425|429|500|502|503|504)\b', error)))
+        transient = 'Incomplete model transport' in error or (
+            'Model transport failed' in error and re.search(r'HTTP (408|425|429|500|502|503|504)\b', error)
+        )
         if not transient:
             continue
         destination = folder.with_name(folder.name + '.transport_failed_' + str(time.time_ns()))
@@ -76,8 +78,10 @@ def load_module(name, path):
 
 
 def main():
-    try: Path('/proc/self/oom_score_adj').write_text('0')
-    except OSError: pass  # container forbids lowering the OOM score
+    try:
+        Path('/proc/self/oom_score_adj').write_text('0')
+    except OSError:
+        pass  # container forbids lowering the OOM score
     parser = argparse.ArgumentParser()
     parser.add_argument('--spec', type=Path, required=True)
     parser.add_argument('--stage', choices=['worker', 'pipeline'], default='worker')
@@ -90,22 +94,27 @@ def main():
         worker = load_module('full_recovery.continuation_api_worker', spec['worker_code'])
         worker.read = reader
         sys.argv = [sys.argv[0], '--run-dir', str(run)]
-        worker.main(pipeline_argv=[str(Path(__file__).resolve()), '--spec', str(args.spec.resolve()),
-                                   '--stage', 'pipeline'])
+        worker.main(
+            pipeline_argv=[str(Path(__file__).resolve()), '--spec', str(args.spec.resolve()), '--stage', 'pipeline']
+        )
     elif spec['role'] == 'shape':
         if os.environ.get('STYLE_CLUSTER_WORKER') != '1':
             raise RuntimeError('Use the CPU worker')
         selection = reader(run / 'resume_selection.json')
         moved = []
         for cid in selection['pending_shape']:
-            moved.extend(recover_transport_cache(Path(selection['source_run']) /
-                         'shape/localization/cases' / cid / 'images/calls/detector'))
+            moved.extend(
+                recover_transport_cache(
+                    Path(selection['source_run']) / 'shape/localization/cases' / cid / 'images/calls/detector'
+                )
+            )
         receipt = run / ('transport_cache_recovery_' + str(time.time_ns()) + '.json')
         receipt.write_text(json.dumps({'requests': moved, 'successful_results_preserved': True}, indent=2))
         branch = load_module('full_recovery.continuation_branches', spec['branch_code'])
         branch.read = reader
-        branch.execute(run, shape_resume_settings=spec['shape_resume_settings'],
-                       shape_pending_ids=spec['shape_pending_ids'])
+        branch.execute(
+            run, shape_resume_settings=spec['shape_resume_settings'], shape_pending_ids=spec['shape_pending_ids']
+        )
     elif spec['role'] == 'merge':
         merge = importlib.import_module('full_recovery.merge_existing')
         merge.read = reader

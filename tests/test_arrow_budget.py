@@ -4,6 +4,7 @@ Arrow geometry asks one small question per candidate region.  Under the
 run-wide forced "high" effort a single such request was observed to spend
 57,824 reasoning tokens (19 minutes) to answer "this is a box border".
 """
+
 import pytest
 
 from full_recovery import arrow_budget
@@ -38,12 +39,15 @@ def test_unconfigured_budget_leaves_the_payload_untouched():
 def test_budget_pins_effort_and_only_ever_lowers_the_output_cap():
     budget = arrow_budget.ArrowBudget(reasoning_effort='low', max_tokens=16000)
     out = arrow_budget.bounded(body(clear_thinking=True), budget)
-    assert out['chat_template_kwargs'] == {'clear_thinking': True, 'reasoning_effort': 'low',
-                                           'pin_reasoning_effort': True}
+    assert out['chat_template_kwargs'] == {
+        'clear_thinking': True,
+        'reasoning_effort': 'low',
+        'pin_reasoning_effort': True,
+    }
     assert out['max_tokens'] == 16000
     small = {**body(), 'max_tokens': 8192}
     assert arrow_budget.bounded(small, budget)['max_tokens'] == 8192
-    assert small['chat_template_kwargs'] == {}   # input is not mutated
+    assert small['chat_template_kwargs'] == {}  # input is not mutated
 
 
 def test_budget_round_trips_through_settings():

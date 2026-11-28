@@ -7,6 +7,7 @@ Prints one row per figure and run (recall, precision, colour, overall, see
 full_recovery/fidelity.py). With several runs of the same figures it also
 prints, per figure, the spread of the overall score between runs.
 """
+
 import argparse
 import json
 import logging
@@ -60,21 +61,47 @@ def main() -> int:
                 logger.info('  %-18s no slide', case)
                 continue
             done.append(value.overall)
-            logger.info('  %-18s recall %.3f  precision %.3f  colour %.3f  defects %.3f  overall %.3f',
-                        case, value.recall, value.precision, value.colour, value.defects, value.overall)
+            logger.info(
+                '  %-18s recall %.3f  precision %.3f  colour %.3f  defects %.3f  overall %.3f',
+                case,
+                value.recall,
+                value.precision,
+                value.colour,
+                value.defects,
+                value.overall,
+            )
         if done:
-            logger.info('  %-18s slides %d/%d  mean overall %.3f  worst %.3f', 'TOTAL', len(done), len(cases),
-                        statistics.mean(done), min(done))
+            logger.info(
+                '  %-18s slides %d/%d  mean overall %.3f  worst %.3f',
+                'TOTAL',
+                len(done),
+                len(cases),
+                statistics.mean(done),
+                min(done),
+            )
     if len(table) > 1:
         logger.info('spread between runs (overall)')
         for case in sorted({c for cases in table.values() for c in cases}):
             values = [cases[case].overall for cases in table.values() if cases.get(case) is not None]
             if len(values) > 1:
-                logger.info('  %-18s mean %.3f  min %.3f  max %.3f  range %.3f', case, statistics.mean(values),
-                            min(values), max(values), max(values) - min(values))
+                logger.info(
+                    '  %-18s mean %.3f  min %.3f  max %.3f  range %.3f',
+                    case,
+                    statistics.mean(values),
+                    min(values),
+                    max(values),
+                    max(values) - min(values),
+                )
     if args.json:
-        args.json.write_text(json.dumps({name: {case: None if v is None else v.__dict__ for case, v in cases.items()}
-                                         for name, cases in table.items()}, indent=2))
+        args.json.write_text(
+            json.dumps(
+                {
+                    name: {case: None if v is None else v.__dict__ for case, v in cases.items()}
+                    for name, cases in table.items()
+                },
+                indent=2,
+            )
+        )
     return 0
 
 

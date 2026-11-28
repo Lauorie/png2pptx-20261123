@@ -10,6 +10,7 @@ restored.  Anything ambiguous is left unchanged and still fails validation.
 This file is copied into the frozen arrow code as ``transport/reply_repair.py``
 (see :func:`install`), so it must not import anything outside the standard library.
 """
+
 import copy
 import json
 import re
@@ -26,7 +27,8 @@ _PARSE_WRAPPER = (
     '    # Restore node naming only; coordinates are never changed (see reply_repair).\n'
     '    return reply_repair.name_positional_nodes(_parse(reply_repair.quote_node_ids(content), repair_log))\n'
     '\n\n'
-    'def _parse(content, repair_log=None):\n')
+    'def _parse(content, repair_log=None):\n'
+)
 
 
 def quote_node_ids(content: str) -> str:
@@ -48,11 +50,14 @@ def quote_node_ids(content: str) -> str:
             return text
         except json.JSONDecodeError as exc:
             found = _BARE_ID.match(text, exc.pos)
-            if (not exc.msg.startswith('Expecting value') or not found
-                    or found.group(1) in ('true', 'false', 'null')
-                    or not text[:exc.pos].rstrip().endswith('[')):
+            if (
+                not exc.msg.startswith('Expecting value')
+                or not found
+                or found.group(1) in ('true', 'false', 'null')
+                or not text[: exc.pos].rstrip().endswith('[')
+            ):
                 return content
-            text = text[:found.start(1)] + '"' + found.group(1) + '"' + text[found.end(1):]
+            text = text[: found.start(1)] + '"' + found.group(1) + '"' + text[found.end(1) :]
     return content
 
 
@@ -85,12 +90,18 @@ def name_positional_nodes(answer: Any) -> Any:
     Returns:
         A repaired copy, or ``answer`` itself when the form does not apply.
     """
-    if not isinstance(answer, dict) or not isinstance(answer.get('nodes'), list) \
-            or not isinstance(answer.get('routes'), list) or not answer['nodes']:
+    if (
+        not isinstance(answer, dict)
+        or not isinstance(answer.get('nodes'), list)
+        or not isinstance(answer.get('routes'), list)
+        or not answer['nodes']
+    ):
         return answer
     nodes = answer['nodes']
-    if not all(isinstance(n, list) and len(n) == 2
-               and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in n) for n in nodes):
+    if not all(
+        isinstance(n, list) and len(n) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in n)
+        for n in nodes
+    ):
         return answer
     references = _segment_references(answer)
     if not references or not all(isinstance(r, str) for r in references):
@@ -123,11 +134,11 @@ def install(geometry_code: Path) -> None:
     Raises:
         ValueError: When the parser does not have the expected, unpatched form.
     """
-    transport = Path(geometry_code)/'transport'
-    model = transport/'model.py'
+    transport = Path(geometry_code) / 'transport'
+    model = transport / 'model.py'
     source = model.read_text()
     if source.count(_IMPORT_ANCHOR) != 1 or source.count(_PARSE_ANCHOR) != 1 or 'reply_repair' in source:
         raise ValueError('Unexpected arrow parser source: ' + str(model))
     source = source.replace(_IMPORT_ANCHOR, _IMPORT_ANCHOR + 'from . import reply_repair\n')
     model.write_text(source.replace(_PARSE_ANCHOR, _PARSE_WRAPPER))
-    (transport/'reply_repair.py').write_text(Path(__file__).read_text())
+    (transport / 'reply_repair.py').write_text(Path(__file__).read_text())

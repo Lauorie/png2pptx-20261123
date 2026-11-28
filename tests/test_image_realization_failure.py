@@ -18,9 +18,13 @@ def test_empty_owned_scope_keeps_native_owner(tmp_path):
             }
 
     asset = {
-        'id': 'asset', 'path': str(output), 'pending_edit': True,
-        'edit_context_half_open': [0, 0, 10, 10], 'edit_request': {},
-        'role': 'icon', 'replace_parts': ['p'],
+        'id': 'asset',
+        'path': str(output),
+        'pending_edit': True,
+        'edit_context_half_open': [0, 0, 10, 10],
+        'edit_request': {},
+        'role': 'icon',
+        'replace_parts': ['p'],
         'edit': {
             'owned_box': [20, 20, 30, 30],
             'preserved_native_frames': [],

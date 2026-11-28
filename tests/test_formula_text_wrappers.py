@@ -1,4 +1,5 @@
 """A text group inside a formula must come out as its text whatever text command wraps it."""
+
 import pytest
 from latex2mathml.converter import convert
 from lxml import etree
@@ -18,13 +19,16 @@ def test_a_sans_serif_wrapper_around_bold_text_shows_the_text() -> None:
     assert 'A2FTextSlot' not in visible and '\\' not in visible
 
 
-@pytest.mark.parametrize('latex, shown', [
-    (r'\textsc{\textit{Encoder}}+x', 'Encoder+x'),
-    (r'\textup{loss}_{\textsf{total}}', 'losstotal'),
-    (r'\mbox{\textbf{Step }}t', 'Step t'),
-    (r'\textsf{plain words}+y', 'plain words+y'),
-    (r'\texttt{a \textsf{b} c}', 'a b c'),
-])
+@pytest.mark.parametrize(
+    'latex, shown',
+    [
+        (r'\textsc{\textit{Encoder}}+x', 'Encoder+x'),
+        (r'\textup{loss}_{\textsf{total}}', 'losstotal'),
+        (r'\mbox{\textbf{Step }}t', 'Step t'),
+        (r'\textsf{plain words}+y', 'plain words+y'),
+        (r'\texttt{a \textsf{b} c}', 'a b c'),
+    ],
+)
 def test_no_text_wrapper_leaves_a_placeholder_or_tex_behind(latex: str, shown: str) -> None:
     assert _visible(latex) == shown
 

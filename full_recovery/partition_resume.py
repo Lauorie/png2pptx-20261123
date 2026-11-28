@@ -4,6 +4,7 @@ The coordinator must own the original run locks before launching these views.
 Each view writes distinct case directories; manifests and aggregate reports are
 private to the view. Completed products keep their canonical original paths.
 """
+
 from pathlib import Path
 import shutil
 
@@ -39,25 +40,31 @@ def case_view(source, target, ids):
     for name in ('settings.json', 'pipeline_config.json'):
         shutil.copy2(source / 'shape' / name, shape / name)
     original_manifest = read(source / 'shape/source_manifest.json')
-    save(shape / 'source_manifest.json', {**original_manifest,
-         'images': [i for i in original_manifest['images'] if i['id'] in set(ids)]})
-    for parent in ('geometry/cases', 'localization/cases', 'sam_geometry',
-                   'sam_styles', 'delivery', 'inputs'):
+    save(
+        shape / 'source_manifest.json',
+        {**original_manifest, 'images': [i for i in original_manifest['images'] if i['id'] in set(ids)]},
+    )
+    for parent in ('geometry/cases', 'localization/cases', 'sam_geometry', 'sam_styles', 'delivery', 'inputs'):
         (shape / parent).mkdir(parents=True, exist_ok=True)
     (target / 'texts/cases').mkdir(parents=True)
     for item in items:
         cid = item['id']
-        for parent in ('geometry/cases', 'localization/cases', 'sam_geometry',
-                       'sam_styles', 'delivery'):
+        for parent in ('geometry/cases', 'localization/cases', 'sam_geometry', 'sam_styles', 'delivery'):
             original = source / 'shape' / parent / cid
             (shape / parent / cid).symlink_to(original, target_is_directory=True)
         (shape / 'inputs' / (cid + '.png')).symlink_to(source / 'shape/inputs' / (cid + '.png'))
         (target / 'texts/cases' / cid).symlink_to(source / 'texts/cases' / cid, target_is_directory=True)
     for lock in ('worker.lock', 'fresh_branches.lock', 'shape/.pipeline.lock'):
         (target / lock).touch()
-    save(target / 'ownership.json', {'canonical_source': str(source), 'case_ids': ids,
-         'case_directories_shared_only_with_canonical_source': True,
-         'requires_canonical_source_coordinator_lock': True})
+    save(
+        target / 'ownership.json',
+        {
+            'canonical_source': str(source),
+            'case_ids': ids,
+            'case_directories_shared_only_with_canonical_source': True,
+            'requires_canonical_source_coordinator_lock': True,
+        },
+    )
     return items
 
 
@@ -77,6 +84,7 @@ def provision_view(target):
 
 def prepare_partition(plan, role):
     from .prepare_branch_resume import prepare, freeze
+
     source = Path(plan['source_run'])
     previous = Path(plan['previous_run'])
     run = Path(plan[role + '_run'])
@@ -87,43 +95,76 @@ def prepare_partition(plan, role):
     previous_settings = read(previous / 'settings.json')
     settings = read(run / 'settings.json')
     count = int(plan.get(role + '_case_workers', 24 if role == 'discovery' else 4))
-    limit = int(plan.get(role + '_api_concurrency',
-                         plan.get('discovery_api_concurrency', 96) if role == 'discovery' else 6))
+    limit = int(
+        plan.get(role + '_api_concurrency', plan.get('discovery_api_concurrency', 96) if role == 'discovery' else 6)
+    )
     fitting = limit
-    slots = {'root': str(run / 'case_slots'), 'total': count,
-             'shape_reserved': 16 if role == 'discovery' else 3}
-    for name in ('api_base_url', 'api_model', 'api_force_reasoning_effort',
-                 'api_service_tier', 'api_budget_config', 'sam_url', 'sam_urls'):
+    slots = {'root': str(run / 'case_slots'), 'total': count, 'shape_reserved': 16 if role == 'discovery' else 3}
+    for name in (
+        'api_base_url',
+        'api_model',
+        'api_force_reasoning_effort',
+        'api_service_tier',
+        'api_budget_config',
+        'sam_url',
+        'sam_urls',
+    ):
         settings[name] = previous_settings[name]
-    settings.update(case_workers=count, text_workers=count, glm_concurrency=limit,
-        fit_workers=fitting, fitting_workers=fitting, styling_workers=fitting,
-        api_global_concurrency=limit, case_slot_config=slots, expected=len(items),
-        requested=len(items), partition_role=role,
-        partition_coordinator=plan['report'], canonical_source_run=str(source))
+    settings.update(
+        case_workers=count,
+        text_workers=count,
+        glm_concurrency=limit,
+        fit_workers=fitting,
+        fitting_workers=fitting,
+        styling_workers=fitting,
+        api_global_concurrency=limit,
+        case_slot_config=slots,
+        expected=len(items),
+        requested=len(items),
+        partition_role=role,
+        partition_coordinator=plan['report'],
+        canonical_source_run=str(source),
+    )
     settings.update(plan.get(role + '_settings', {}))
     if role == 'discovery':
-        settings.update(api_base_url=plan['discovery_base_url'],
-            api_model=plan['discovery_model'], api_service_tier=None,
-            api_default_image_detail='auto', api_budget_config=None,
+        settings.update(
+            api_base_url=plan['discovery_base_url'],
+            api_model=plan['discovery_model'],
+            api_service_tier=None,
+            api_default_image_detail='auto',
+            api_budget_config=None,
             **plan.get('discovery_rate_settings', {}),
             checkpoint_model_policy={
                 'cached_model': previous_settings['api_model'],
                 'new_upstream_model': plan['discovery_model'],
-                'policy': 'Reuse source-bound completed stage checkpoints; new gateway responses record actual model. Legacy logical cache identity retained.'})
+                'policy': 'Reuse source-bound completed stage checkpoints; new gateway responses record actual model. Legacy logical cache identity retained.',
+            },
+        )
     else:
         shutil.copy2(previous / 'private/cpa-worker.crt', run / 'private/cpa-worker.crt')
     save(run / 'settings.json', settings)
     overrides = read(previous / 'shape_resume_settings.json')
-    overrides.update(case_slot_config=slots, case_workers=count, glm_concurrency=limit,
-                     sam_url=settings['sam_url'], sam_urls=settings['sam_urls'],
-                     fitting_workers=fitting, styling_workers=fitting,
-                     checkpoint_path_root=str(source / 'shape'))
+    overrides.update(
+        case_slot_config=slots,
+        case_workers=count,
+        glm_concurrency=limit,
+        sam_url=settings['sam_url'],
+        sam_urls=settings['sam_urls'],
+        fitting_workers=fitting,
+        styling_workers=fitting,
+        checkpoint_path_root=str(source / 'shape'),
+    )
     save(run / 'shape_resume_settings.json', overrides)
     selection = read(run / 'resume_selection.json')
     pending = [cid for cid in ids if not (source / 'shape/geometry/cases' / cid / 'complete.json').is_file()]
-    selection.update(source_run=str(run / 'work'), pending_shape=pending, pending_text=[],
-                     preserved={cid: v for cid, v in selection['preserved'].items() if cid in ids},
-                     canonical_source_run=str(source), partition_role=role)
+    selection.update(
+        source_run=str(run / 'work'),
+        pending_shape=pending,
+        pending_text=[],
+        preserved={cid: v for cid, v in selection['preserved'].items() if cid in ids},
+        canonical_source_run=str(source),
+        partition_role=role,
+    )
     save(run / 'resume_selection.json', selection)
     save(run / 'shape_pending_ids.json', pending)
     save(run / 'source_manifest.json', {'images': items})
@@ -132,10 +173,10 @@ def prepare_partition(plan, role):
         'from pathlib import Path\nimport runpy,sys\n'
         'from full_recovery.partition_resume import provision_view\n'
         'provision_view(Path(__file__).resolve().parents[1]/"work")\n'
-        'runpy.run_module("full_recovery.api_worker",run_name="__main__")\n')
+        'runpy.run_module("full_recovery.api_worker",run_name="__main__")\n'
+    )
     freeze(run)
-    save(run / 'status.json', {'state': 'prepared_partition',
-                             'pending_shape': len(pending), 'pending_text': 0})
+    save(run / 'status.json', {'state': 'prepared_partition', 'pending_shape': len(pending), 'pending_text': 0})
     return run
 
 
@@ -167,11 +208,18 @@ def merge_collection(plan, target):
         (target / name).mkdir(parents=True, exist_ok=True)
     items = []
     for base, item in records:
-        cid = item['id']; items.append(item)
+        cid = item['id']
+        items.append(item)
         for rel in ('shape/geometry/cases', 'shape/localization/cases', 'texts/cases'):
             (target / rel / cid).symlink_to(base / rel / cid, target_is_directory=True)
     save(target / 'source_manifest.json', {'images': items})
     save(target / 'texts/manifest.json', {'cases': [{'id': i['id'], 'sha256': i['source_sha256']} for i in items]})
-    save(target / 'selection.json', {'policy': 'Explicit pilot3 plus remaining56 current completed products',
-                                   'read_only_symlinks': True, 'cases': len(items)})
+    save(
+        target / 'selection.json',
+        {
+            'policy': 'Explicit pilot3 plus remaining56 current completed products',
+            'read_only_symlinks': True,
+            'cases': len(items),
+        },
+    )
     return target

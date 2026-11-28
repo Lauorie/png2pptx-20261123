@@ -1,4 +1,5 @@
 """Render completed immutable PPTs serially while the GPU benchmark continues."""
+
 import argparse
 import fcntl
 from pathlib import Path
@@ -82,7 +83,7 @@ def main():
             draw.text((x + 5, y + 7), cid + ': ' + label, fill='black')
         board.save(native / cid / 'comparison.png')
         pages.append(board)
-    pages[0].save(native / 'overview.pdf', save_all=True, append_images=pages[1:], resolution=140.)
+    pages[0].save(native / 'overview.pdf', save_all=True, append_images=pages[1:], resolution=140.0)
     save(native / 'completion.json', {'cases': len(items), 'renders': expected, 'completed_at': time.time()})
 
 

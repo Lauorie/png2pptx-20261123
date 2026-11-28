@@ -1,11 +1,18 @@
 """Arrow rows take their stroke style from the source pixels when it can be read."""
+
 import numpy as np
 from PIL import Image, ImageDraw
 
 from full_recovery.arrow_stroke_style import restyle
 
-PLACEHOLDER = {'color': '#666666', 'width_px': 2.0, 'dash': {'type': 'solid', 'preset': 'solid'},
-               'start': None, 'end': {'type': 'triangle', 'width': 'med', 'length': 'med'}, 'state': 'geometry_preview'}
+PLACEHOLDER = {
+    'color': '#666666',
+    'width_px': 2.0,
+    'dash': {'type': 'solid', 'preset': 'solid'},
+    'start': None,
+    'end': {'type': 'triangle', 'width': 'med', 'length': 'med'},
+    'state': 'geometry_preview',
+}
 
 
 def _row(kind: str = 'straight') -> dict:
@@ -51,11 +58,11 @@ def test_a_block_arrow_is_left_alone() -> None:
 def _scene() -> np.ndarray:
     image = Image.new('RGB', (400, 200), 'white')
     draw = ImageDraw.Draw(image)
-    draw.line((40, 50, 360, 50), fill='#C0504D', width=4)      # long red
-    draw.line((40, 90, 360, 90), fill='#1F5FBF', width=2)      # long blue
-    draw.line((40, 130, 360, 130), fill='#1F5FBF', width=2)    # long blue
-    draw.line((100, 160, 109, 160), fill='#C0504D', width=4)   # short red
-    draw.line((200, 160, 209, 160), fill='#2E8B57', width=2)   # short green, no peer of that colour
+    draw.line((40, 50, 360, 50), fill='#C0504D', width=4)  # long red
+    draw.line((40, 90, 360, 90), fill='#1F5FBF', width=2)  # long blue
+    draw.line((40, 130, 360, 130), fill='#1F5FBF', width=2)  # long blue
+    draw.line((100, 160, 109, 160), fill='#C0504D', width=4)  # short red
+    draw.line((200, 160, 209, 160), fill='#2E8B57', width=2)  # short green, no peer of that colour
     return np.asarray(image)
 
 
@@ -65,8 +72,15 @@ def _line(ident: str, x0: float, x1: float, y: float) -> dict:
 
 def _restyled() -> dict:
     from full_recovery.arrow_stroke_style import restyle_all
-    rows = [_line('red', 40, 360, 50), _line('blue1', 40, 360, 90), _line('blue2', 40, 360, 130),
-            _line('short_red', 100, 109, 160), _line('short_green', 200, 209, 160), _line('nothing', 300, 309, 180)]
+
+    rows = [
+        _line('red', 40, 360, 50),
+        _line('blue1', 40, 360, 90),
+        _line('blue2', 40, 360, 130),
+        _line('short_red', 100, 109, 160),
+        _line('short_green', 200, 209, 160),
+        _line('nothing', 300, 309, 180),
+    ]
     return {row['id']: row['style'] for row in restyle_all(_scene(), rows)}
 
 

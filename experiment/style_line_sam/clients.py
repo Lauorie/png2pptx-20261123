@@ -6,6 +6,7 @@
 format-correction logic, and ``RequestTimeout`` for terminal timeouts. Both arms
 use the same transport, model, sampling and budget cap.
 """
+
 import base64
 import copy
 import hashlib
@@ -37,8 +38,10 @@ def sha(path):
 
 def require_cluster():
     if os.environ.get('STYLE_CLUSTER_WORKER') != '1':
-        raise RuntimeError('Batch style work is restricted to rjob. Use submit_resume_gpu.sh; '
-                           'run_cluster.sh sets the worker environment and bounds CPU concurrency.')
+        raise RuntimeError(
+            'Batch style work is restricted to rjob. Use submit_resume_gpu.sh; '
+            'run_cluster.sh sets the worker environment and bounds CPU concurrency.'
+        )
 
 
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -68,7 +71,7 @@ def post(url, body, timeout):
             last = f'{type(exc).__name__}: {exc}'
             if isinstance(exc, TimeoutError) or 'timed out' in str(exc):
                 raise TransportError('timeout: ' + last)
-        time.sleep(min(8., 2. ** attempt))
+        time.sleep(min(8.0, 2.0**attempt))
     raise TransportError(last or 'deadline exceeded')
 
 
@@ -110,6 +113,7 @@ class Slots(threading.BoundedSemaphore):
 
 class Endpoints:
     """Least-loaded choice among ready GLM replicas, refreshed from status.json."""
+
     def __init__(self, run_dir):
         self.run_dir = Path(run_dir)
         self.lock = threading.Lock()
@@ -134,8 +138,12 @@ class StyleRuntime:
         self.timeout_error = timeout_error
         self.endpoints = endpoints or Endpoints(run_dir)
         self.slots = slots or Slots(settings['concurrency'])
-        self.config = {'model': 'GLM-5.3-Flash@local-vllm', 'request_timeout_seconds': settings['timeout_seconds'],
-                       'shape_schema_retries': 0, 'reasoning_effort': settings['reasoning_effort']}
+        self.config = {
+            'model': 'GLM-5.3-Flash@local-vllm',
+            'request_timeout_seconds': settings['timeout_seconds'],
+            'shape_schema_retries': 0,
+            'reasoning_effort': settings['reasoning_effort'],
+        }
 
     def for_stage(self, **overrides):
         stage = copy.copy(self)
@@ -143,10 +151,16 @@ class StyleRuntime:
         return stage
 
     def identity(self, system, prompt, images, budget):
-        return {'system': system, 'prompt': prompt, 'max_tokens': budget, 'model': 'GLM-5.3-Flash',
-                'seed': self.settings['seed'], 'temperature': 0,
-                'reasoning_effort': self.settings['reasoning_effort'],
-                'images': [{'label': label, 'sha256': sha(path)} for label, path in images]}
+        return {
+            'system': system,
+            'prompt': prompt,
+            'max_tokens': budget,
+            'model': 'GLM-5.3-Flash',
+            'seed': self.settings['seed'],
+            'temperature': 0,
+            'reasoning_effort': self.settings['reasoning_effort'],
+            'images': [{'label': label, 'sha256': sha(path)} for label, path in images],
+        }
 
     def call(self, root, tag, system, prompt, images, validator, budget, *, retry_builder=None):
         budget = min(budget, self.settings['max_tokens'])
@@ -154,8 +168,10 @@ class StyleRuntime:
         for attempt in range(self.config.get('shape_schema_retries', 0) + 1):
             actual = copy.deepcopy(prompt)
             if error:
-                actual.update(validation_error=error,
-                              correction='Inspect the same images and return a COMPLETE valid JSON response.')
+                actual.update(
+                    validation_error=error,
+                    correction='Inspect the same images and return a COMPLETE valid JSON response.',
+                )
             folder = Path(root) / f'{tag}_{attempt:02d}'
             identity = self.identity(system, actual, images, budget)
             if (folder / 'request.json').exists() and read(folder / 'request.json') != identity:
@@ -171,12 +187,23 @@ class StyleRuntime:
                 continue
             content = [{'type': 'text', 'text': json.dumps(actual, ensure_ascii=False)}]
             for label, path in images:
-                content += [{'type': 'text', 'text': label}, {'type': 'image_url', 'image_url':
-                            {'url': 'data:image/png;base64,' + base64.b64encode(Path(path).read_bytes()).decode()}}]
-            body = {'model': 'GLM-5.3-Flash', 'messages': [{'role': 'system', 'content': system},
-                    {'role': 'user', 'content': content}], 'temperature': 0, 'seed': self.settings['seed'],
-                    'max_tokens': budget,
-                    'chat_template_kwargs': {'reasoning_effort': self.settings['reasoning_effort'], 'clear_thinking': True}}
+                content += [
+                    {'type': 'text', 'text': label},
+                    {
+                        'type': 'image_url',
+                        'image_url': {
+                            'url': 'data:image/png;base64,' + base64.b64encode(Path(path).read_bytes()).decode()
+                        },
+                    },
+                ]
+            body = {
+                'model': 'GLM-5.3-Flash',
+                'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': content}],
+                'temperature': 0,
+                'seed': self.settings['seed'],
+                'max_tokens': budget,
+                'chat_template_kwargs': {'reasoning_effort': self.settings['reasoning_effort'], 'clear_thinking': True},
+            }
             started = time.monotonic()
             with self.slots:
                 acquired = time.monotonic()
@@ -192,9 +219,15 @@ class StyleRuntime:
                 finally:
                     self.endpoints.release(url)
             save(folder / 'response_0.json', response)
-            save(folder / 'timing.json', {'queue_seconds': acquired - started,
-                                          'service_seconds': time.monotonic() - acquired,
-                                          'endpoint': url, 'usage': response.get('usage', {})})
+            save(
+                folder / 'timing.json',
+                {
+                    'queue_seconds': acquired - started,
+                    'service_seconds': time.monotonic() - acquired,
+                    'endpoint': url,
+                    'usage': response.get('usage', {}),
+                },
+            )
             try:
                 choice = response['choices'][0]
                 text = choice['message'].get('content') or ''
@@ -204,7 +237,7 @@ class StyleRuntime:
                 if '{' not in text:
                     raise ValueError('No JSON object in response')
                 parser = getattr(self, 'parse_response', None)
-                raw = parser(text) if parser else json.JSONDecoder().raw_decode(text[text.index('{'):])[0]
+                raw = parser(text) if parser else json.JSONDecoder().raw_decode(text[text.index('{') :])[0]
                 result = validator(raw)
                 save(folder / 'result.json', raw)
                 return result
@@ -216,8 +249,10 @@ class StyleRuntime:
 
 class SamClient:
     """One in-flight request per SAM service; masks are written by the service."""
+
     def __init__(self, run_dir, timeout=600):
         import queue
+
         self.queue = queue.Queue()
         for url in services(run_dir, 'sam'):
             self.queue.put(url)
@@ -226,13 +261,19 @@ class SamClient:
     def __call__(self, image, output, prompts, overlay=False):
         output = Path(output)
         identity = {'image_sha256': sha(image), 'prompts': prompts}
-        if (output / 'request.json').exists() and read(output / 'request.json') == identity \
-                and (output / 'predictions.json').exists():
+        if (
+            (output / 'request.json').exists()
+            and read(output / 'request.json') == identity
+            and (output / 'predictions.json').exists()
+        ):
             return read(output / 'predictions.json')
         save(output / 'request.json', identity)
         url = self.queue.get()
         try:
-            return post(url + '/', {'image': str(image), 'output': str(output), 'prompts': prompts,
-                                    'overlay': overlay}, self.timeout)
+            return post(
+                url + '/',
+                {'image': str(image), 'output': str(output), 'prompts': prompts, 'overlay': overlay},
+                self.timeout,
+            )
         finally:
             self.queue.put(url)

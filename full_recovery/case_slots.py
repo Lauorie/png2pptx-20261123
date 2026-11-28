@@ -1,4 +1,5 @@
 """Process-safe case slots shared by shape and text controllers."""
+
 from contextlib import contextmanager
 import fcntl
 import json
@@ -41,8 +42,7 @@ class CaseSlots:
                     handle = candidate
                     handle.seek(0)
                     handle.truncate()
-                    json.dump({'branch': self.branch, 'case': case_id,
-                               'pid': os.getpid(), 'at': time.time()}, handle)
+                    json.dump({'branch': self.branch, 'case': case_id, 'pid': os.getpid(), 'at': time.time()}, handle)
                     handle.flush()
                     break
                 if handle is None:

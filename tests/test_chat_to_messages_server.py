@@ -1,4 +1,5 @@
 """End-to-end behaviour of the adapter HTTP server against a local stand-in upstream."""
+
 import json
 import threading
 import urllib.error
@@ -32,8 +33,14 @@ class Upstream:
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                outer.requests.append({"path": self.path, "auth": self.headers.get("Authorization"),
-                                       "version": self.headers.get("anthropic-version"), "body": body})
+                outer.requests.append(
+                    {
+                        "path": self.path,
+                        "auth": self.headers.get("Authorization"),
+                        "version": self.headers.get("anthropic-version"),
+                        "body": body,
+                    }
+                )
                 status, headers, text = outer.reply
                 data = text.encode()
                 self.send_response(status)
@@ -69,8 +76,11 @@ def adapter_url(upstream):
 
 
 def post(url, body, token="secret-token"):
-    request = urllib.request.Request(url + "/v1/chat/completions", json.dumps(body).encode(),
-                                     {"Content-Type": "application/json", "Authorization": "Bearer " + token})
+    request = urllib.request.Request(
+        url + "/v1/chat/completions",
+        json.dumps(body).encode(),
+        {"Content-Type": "application/json", "Authorization": "Bearer " + token},
+    )
     return urllib.request.urlopen(request, timeout=10)
 
 
@@ -108,8 +118,11 @@ def test_non_streaming_request_returns_one_chat_completion(upstream, adapter_url
 
 
 def test_upstream_http_error_status_and_retry_after_are_passed_through(upstream, adapter_url):
-    upstream.reply = (429, {"Content-Type": "application/json", "Retry-After": "7"},
-                      '{"error":"slow down secret-token"}')
+    upstream.reply = (
+        429,
+        {"Content-Type": "application/json", "Retry-After": "7"},
+        '{"error":"slow down secret-token"}',
+    )
     with pytest.raises(urllib.error.HTTPError) as caught:
         post(adapter_url, chat(stream=True))
     assert caught.value.code == 429
@@ -139,8 +152,9 @@ def test_unsupported_request_is_rejected_without_calling_upstream(upstream, adap
 
 
 def test_missing_authorization_is_rejected(upstream, adapter_url):
-    request = urllib.request.Request(adapter_url + "/v1/chat/completions", json.dumps(chat()).encode(),
-                                     {"Content-Type": "application/json"})
+    request = urllib.request.Request(
+        adapter_url + "/v1/chat/completions", json.dumps(chat()).encode(), {"Content-Type": "application/json"}
+    )
     with pytest.raises(urllib.error.HTTPError) as caught:
         urllib.request.urlopen(request, timeout=10)
     assert caught.value.code == 401
