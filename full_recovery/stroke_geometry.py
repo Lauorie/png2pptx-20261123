@@ -62,3 +62,24 @@ def distances(points: np.ndarray, lines: Sequence[np.ndarray]) -> np.ndarray:
     den = np.maximum((v * v).sum(1), 1e-12)
     t = np.clip((delta * v).sum(2) / den, 0, 1)
     return np.linalg.norm(delta - t[..., None] * v, axis=2).min(1)
+
+
+def resample(lines, count=80):
+    out = []
+    for p in lines:
+        length = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+        keep = np.r_[True, np.diff(length) > 1e-8]
+        p, length = p[keep], length[keep]
+        if len(p) < 2:
+            continue
+        t = np.linspace(0, length[-1], count)
+        out.append(np.c_[np.interp(t, length, p[:, 0]), np.interp(t, length, p[:, 1])])
+    return np.concatenate(out) if out else np.empty((0, 2))
+
+
+def arrow_strokes(row):
+    if row.get('beziers'):
+        commands = [['M', *row['beziers'][0][0]]]
+        commands.extend(['C', *np.asarray(c[1:]).reshape(-1)] for c in row['beziers'])
+        return strokes(commands)
+    return [np.array([row['start'], *row.get('via', []), row['end']], float)]
