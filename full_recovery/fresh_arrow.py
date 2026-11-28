@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 
 from .arrow_workers import widened
-from .prepare import read, save, sha
+from .json_files import read, save, sha
 
 
 def prepare(reference, root, items):

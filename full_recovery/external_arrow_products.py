@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from .prepare import read, save, sha
+from .json_files import read, save, sha
 
 
 def bind(root, items, output, *, pending_ids=()):

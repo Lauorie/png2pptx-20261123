@@ -38,22 +38,6 @@
   },
   "full_recovery_mutual_imports": [
     [
-      "arrow_backend",
-      "prepare"
-    ],
-    [
-      "arrow_implementation",
-      "prepare"
-    ],
-    [
-      "external_arrow_products",
-      "prepare"
-    ],
-    [
-      "fresh_arrow",
-      "prepare"
-    ],
-    [
       "handoff",
       "line_identity"
     ],
@@ -76,10 +60,6 @@
     [
       "line_group_choice",
       "quality_choice"
-    ],
-    [
-      "prepare",
-      "text_test_fixtures"
     ],
     [
       "source_external_repair",

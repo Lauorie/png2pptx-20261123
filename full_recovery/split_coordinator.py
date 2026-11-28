@@ -23,7 +23,7 @@ import time
 from types import SimpleNamespace
 
 from .atomic_json import save
-from .prepare import read, sha
+from .json_files import read, sha
 from .partition_resume import validate_partition, prepare_partition, all_shape_products, merge_collection
 
 

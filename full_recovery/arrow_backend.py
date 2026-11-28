@@ -3,7 +3,7 @@
 from pathlib import Path
 import shutil
 
-from .prepare import read, save, sha
+from .json_files import read, save, sha
 
 
 def replace_once(path, before, after):

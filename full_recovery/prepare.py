@@ -9,18 +9,7 @@ import shutil
 from types import SimpleNamespace
 
 
-def read(path):
-    return json.loads(Path(path).read_text())
-
-
-def sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
-def save(path, data):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+from .json_files import read, save, sha  # noqa: F401  older modules import them from here
 
 
 def freeze_text(text_source, text, api_url='http://127.0.0.1:10089/v1'):

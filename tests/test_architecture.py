@@ -117,6 +117,12 @@ def test_full_recovery_gains_no_import_cycle() -> None:
     assert not new, f'these modules now import each other; move the shared part into a third module: {sorted(new)}'
 
 
+def test_allowances_for_import_cycles_are_not_stale() -> None:
+    known = {tuple(pair) for pair in ALLOWANCES['full_recovery_mutual_imports']}
+    gone = known - mutual_imports('full_recovery')
+    assert not gone, f'these modules no longer import each other; delete their allowance: {sorted(gone)}'
+
+
 def test_every_full_recovery_module_says_what_it_is_for() -> None:
     silent = [
         path.name

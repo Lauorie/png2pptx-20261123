@@ -1259,7 +1259,7 @@ def consolidate_nested_assets(assets, folder=None):
         # One shared native target is removed once. Alpha compositing keeps
         # the source-locked inner mark even if the larger crop's cleanup
         # explicitly removed it as an external overlay.
-        from .prepare import sha
+        from .json_files import sha
 
         with Image.open(large['path']) as opened:
             combined = opened.convert('RGBA')

@@ -9,7 +9,7 @@ from pathlib import Path
 import shutil
 
 from .atomic_json import save
-from .prepare import read, sha
+from .json_files import read, sha
 
 
 def validate_partition(universe, groups, protected=()):

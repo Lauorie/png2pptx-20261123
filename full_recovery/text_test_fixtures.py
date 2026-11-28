@@ -4,7 +4,7 @@ Only frozen tests change. Model prompts, renderer code and text algorithms are
 copied verbatim. Legacy tests explicitly select the still-supported legacy mode.
 """
 
-from .prepare import save
+from .json_files import save
 
 
 def synchronize(backend):

@@ -14,7 +14,7 @@ import time
 
 from .case_slots import CaseSlots
 from .fresh_pipeline import archive_unpublished_requests
-from .prepare import read, sha
+from .json_files import read, sha
 from .atomic_json import save
 from .text_product_validation import verify
 

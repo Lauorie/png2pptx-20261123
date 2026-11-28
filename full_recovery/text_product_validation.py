@@ -2,7 +2,7 @@
 
 from pathlib import Path
 import time
-from .prepare import read, save, sha
+from .json_files import read, save, sha
 
 
 def verify(item, output):

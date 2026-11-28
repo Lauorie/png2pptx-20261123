@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import time
 import urllib.request
-from .prepare import read, save, sha
+from .json_files import read, save, sha
 from .service_endpoints import sam_base, image_edit_base, sam_bases, same_sam_model
 
 

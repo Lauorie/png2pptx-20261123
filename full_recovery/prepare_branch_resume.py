@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import time
 
-from .prepare import read, save, sha
+from .json_files import read, save, sha
 from .text_product_validation import verify
 
 
