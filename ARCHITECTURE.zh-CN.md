@@ -131,7 +131,7 @@ deploy/standalone/run_job.sh
   `tests/test_imports_resolve.py` 会静态检查项目内每个 `from X import 名字` 是否还找得到。
   3. **有没有测试用 `patch('模块.名字')` 替换它调用的函数。** 调用点搬走后，替换要指向新的模块，
      否则替换悄悄失效（测试可能照样通过）。搬之前 `grep -rn "模块名\." tests/`。
-- **长函数**：150 行以上的函数（含方法和内层函数）还有 73 个，逐个记在允许清单里，不许新增、不许变长。`python scripts/lift.py` 的四个命令可以不改函数体地拆它们（见 AGENTS.md）。
+- **长函数**：150 行以上的函数（含方法和内层函数）还有 62 个，逐个记在允许清单里，不许新增、不许变长。`python scripts/lift.py` 的四个命令可以不改函数体地拆它们（见 AGENTS.md）。
 - **类型注解**：1489 个函数缺完整注解。总数记在允许清单里，只许减少，所以新写的函数必须带注解。旧函数还没有补。
 - **一处潜伏的未定义名字**：`src/shape_integration/pipeline.py` 的 `run_case` 在第二轮补漏时引用 `scene`，
   而它只在一个内层函数里赋值过（`ruff check --select F821` 报出）。已完成的任务日志里都没有触发，
