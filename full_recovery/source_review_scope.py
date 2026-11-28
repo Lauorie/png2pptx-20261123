@@ -9,75 +9,10 @@ from .compose import selection_subset, subset, merge
 from .handoff import json_part_id
 from .source_inventory import bounds, scopes, summary, validate_inventory  # noqa: F401  older modules import them from here
 from .source_mapping import detail_coordinates, merge_mapping_receipt, select_mapping  # noqa: F401  older modules import them from here
+from .source_review_items import scope_item  # noqa: F401  older modules import them from here
 
 
 PROTOCOL = 'source_object_native_ownership.15'
-
-
-def scope_item(
-    *,
-    aliases: Any,
-    inventory: Any,
-    issues: Any,
-    item: Dict[str, Any],
-    local_choices: Any,
-    local_receipts: Any,
-    region: Any,
-) -> None:
-    """One pass of review_scope: place one reviewed item in the local choices and receipts."""
-    candidate_ids = [aliases[k]['id'] for k in item['candidate_ids']]
-    keep_ids = [aliases[k]['id'] for k in item['keep_ids']]
-    source_object = next(o for o in inventory['objects'] if o['id'] == item['id'])
-    source_kind = source_object['kind']
-    witnesses = []
-    for witness in item.get('duplicate_witnesses', []):
-        removed = witness.get('candidate_id')
-        surviving = witness.get('candidate_ids')
-        if (
-            item['status'] != 'uncertain'
-            and witness.get('source_id') == item['id']
-            and removed in item['candidate_ids']
-            and removed not in item['keep_ids']
-            and isinstance(surviving, list)
-            and surviving
-            and all(isinstance(k, str) for k in surviving)
-            and set(surviving) <= set(item['keep_ids'])
-        ):
-            witnesses.append(
-                {
-                    'candidate_id': aliases[removed]['id'],
-                    'survivor_ids': [aliases[k]['id'] for k in surviving],
-                    'source_object_id': region['id'] + '/' + item['id'],
-                }
-            )
-    local_choices.append(
-        {
-            'candidate_ids': candidate_ids,
-            'keep_ids': keep_ids,
-            'reason': item['reason'],
-            'source_object_id': region['id'] + '/' + item['id'],
-            'source_kind': source_kind,
-            'source_replacement_witnesses': witnesses,
-            'source_object_selection': {
-                'source_object_id': region['id'] + '/' + item['id'],
-                'physical_source_count': source_object.get('visible_count'),
-                'count_status': source_object.get('count_status', 'exact'),
-                'mapping_status': item['status'],
-                'survivor_ids': keep_ids,
-            },
-        }
-    )
-    local_receipts.append(
-        {
-            **item,
-            'id': region['id'] + '/' + item['id'],
-            'source_kind': source_kind,
-            'candidate_ids': candidate_ids,
-            'keep_ids': keep_ids,
-        }
-    )
-    if item['status'] != 'resolved':
-        issues.append(local_receipts[-1])
 
 
 def scope_inventory_prompt(
@@ -147,6 +82,75 @@ def scope_inventory_prompt(
         },
     }
     return asset_ids, inventory_prompt
+
+
+def ask_source_mapping(
+    *,
+    aliases: Any,
+    asset_ids: Any,
+    asset_meta: Any,
+    assets: Any,
+    box: Any,
+    images: Any,
+    inventory: Any,
+    local: Any,
+    runtime: Any,
+    scale: Any,
+) -> Tuple[Any, Any]:
+    """Ask the reviewer to match native content to each source object; return the mapping and the calls it took."""
+    prompt = {
+        'protocol': PROTOCOL,
+        'task': 'Match existing native content to each frozen SOURCE object and select its best complete recovery.',
+        'source_objects': inventory['objects'],
+        'image_owned_regions': asset_meta,
+        'candidates': [summary(row, alias, box, scale) for alias, row in aliases.items()],
+        'rules': [
+            (
+                'Image-owned unassigned content requires one of the supplied existing asset IDs.'
+                if asset_ids
+                else 'There are NO registered image assets in this scope. Unassigned classification must be context, unsupported or uncertain; never image_owned.'
+            ),
+            'Source identity was defined before these predictions. A displaced, short, long or differently segmented fit may still recover that SAME source object. Prediction overlap, bbox IoU and endpoint distance do not decide identity.',
+            'Account for every C exactly once or as a consistent shared user. Never silently ignore an unmatched fit. Do not change geometry, paint, heads or unrelated nodes.',
+            'Select native IDs per actual source connection, not a whole winning branch. A bundle may keep several complementary paths, but cannot retain two versions of the same physical path. State how its retained physical shafts account for visible_count; fragments and heads are not extra parallel paths. Verify every member, not a uniform network template.',
+            'Bind shaft, open/filled head and attached dot by source identity regardless of M/C command syntax. Keep complementary fragments together; deleting only a shaft must not leave its head.',
+            'Prefer complete source-supported endpoints and proper joins over a shorter partial fit. If all fits are inaccurate record incomplete/uncertain, with the usable survivor, instead of reporting resolved.',
+            'Inventory kind and unmatched classification are descriptive hints, never deletion authority. Preserve independent boundaries and punctuation. An unmatched duplicate requires duplicate_of with a frozen source_id and its selected surviving candidate_ids (including supplied prior survivors). Without that physical replacement witness the native content stays unresolved. Image-owned duplicates require a registered asset covering the complete native content; never consume its incoming external connections.',
+            'For source objects with no supplied recovery return empty candidate_ids/keep_ids and status incomplete. Return a receipt for every frozen S, including frames and image content.',
+        ],
+        'output': {
+            'objects': [
+                {
+                    'id': 'S1',
+                    'candidate_ids': ['C1', 'C2'],
+                    'keep_ids': ['C2'],
+                    'status': 'resolved|incomplete|uncertain',
+                    'reason': 'source path and unique content',
+                }
+            ],
+            'unassigned': [
+                {
+                    'candidate_id': 'C3',
+                    'classification': 'context|unsupported|uncertain' + ('|image_owned' if asset_ids else ''),
+                    'asset_id': '',
+                    'reason': 'specific source evidence',
+                    'duplicate_of': {'source_id': 'S1', 'candidate_ids': ['C2']},
+                }
+            ],
+        },
+    }
+    mapping, mapping_calls = select_mapping(
+        runtime,
+        local,
+        prompt,
+        images,
+        inventory['objects'],
+        aliases,
+        {a['id']: a for a in assets if a['id'] in asset_ids},
+        box,
+        scale,
+    )
+    return mapping, mapping_calls
 
 
 def review_scope(
@@ -242,57 +246,17 @@ def review_scope(
                 local / (branch + '_ids.png'),
             )
         )
-    prompt = {
-        'protocol': PROTOCOL,
-        'task': 'Match existing native content to each frozen SOURCE object and select its best complete recovery.',
-        'source_objects': inventory['objects'],
-        'image_owned_regions': asset_meta,
-        'candidates': [summary(row, alias, box, scale) for alias, row in aliases.items()],
-        'rules': [
-            (
-                'Image-owned unassigned content requires one of the supplied existing asset IDs.'
-                if asset_ids
-                else 'There are NO registered image assets in this scope. Unassigned classification must be context, unsupported or uncertain; never image_owned.'
-            ),
-            'Source identity was defined before these predictions. A displaced, short, long or differently segmented fit may still recover that SAME source object. Prediction overlap, bbox IoU and endpoint distance do not decide identity.',
-            'Account for every C exactly once or as a consistent shared user. Never silently ignore an unmatched fit. Do not change geometry, paint, heads or unrelated nodes.',
-            'Select native IDs per actual source connection, not a whole winning branch. A bundle may keep several complementary paths, but cannot retain two versions of the same physical path. State how its retained physical shafts account for visible_count; fragments and heads are not extra parallel paths. Verify every member, not a uniform network template.',
-            'Bind shaft, open/filled head and attached dot by source identity regardless of M/C command syntax. Keep complementary fragments together; deleting only a shaft must not leave its head.',
-            'Prefer complete source-supported endpoints and proper joins over a shorter partial fit. If all fits are inaccurate record incomplete/uncertain, with the usable survivor, instead of reporting resolved.',
-            'Inventory kind and unmatched classification are descriptive hints, never deletion authority. Preserve independent boundaries and punctuation. An unmatched duplicate requires duplicate_of with a frozen source_id and its selected surviving candidate_ids (including supplied prior survivors). Without that physical replacement witness the native content stays unresolved. Image-owned duplicates require a registered asset covering the complete native content; never consume its incoming external connections.',
-            'For source objects with no supplied recovery return empty candidate_ids/keep_ids and status incomplete. Return a receipt for every frozen S, including frames and image content.',
-        ],
-        'output': {
-            'objects': [
-                {
-                    'id': 'S1',
-                    'candidate_ids': ['C1', 'C2'],
-                    'keep_ids': ['C2'],
-                    'status': 'resolved|incomplete|uncertain',
-                    'reason': 'source path and unique content',
-                }
-            ],
-            'unassigned': [
-                {
-                    'candidate_id': 'C3',
-                    'classification': 'context|unsupported|uncertain' + ('|image_owned' if asset_ids else ''),
-                    'asset_id': '',
-                    'reason': 'specific source evidence',
-                    'duplicate_of': {'source_id': 'S1', 'candidate_ids': ['C2']},
-                }
-            ],
-        },
-    }
-    mapping, mapping_calls = select_mapping(
-        runtime,
-        local,
-        prompt,
-        images,
-        inventory['objects'],
-        aliases,
-        {a['id']: a for a in assets if a['id'] in asset_ids},
-        box,
-        scale,
+    mapping, mapping_calls = ask_source_mapping(
+        aliases=aliases,
+        asset_ids=asset_ids,
+        asset_meta=asset_meta,
+        assets=assets,
+        box=box,
+        images=images,
+        inventory=inventory,
+        local=local,
+        runtime=runtime,
+        scale=scale,
     )
     save(local / 'mapping_initial.json', mapping)
     from .source_external_repair import repair as repair_external_sources

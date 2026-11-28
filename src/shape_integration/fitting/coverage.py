@@ -1,6 +1,7 @@
 """Whole-image review, image deduplication and discovery queue proposals."""
 
-from typing import Any, Dict
+from pathlib import Path
+from typing import Any, Dict, Tuple
 
 from copy import deepcopy
 from PIL import Image
@@ -115,10 +116,20 @@ def coverage_prompt(
     return prompt
 
 
-def review(scene, item, workspace, folder, runtime, options, existing, assets, threshold, round_index):
-    folder.mkdir(parents=True, exist_ok=True)
-    size = item['input_size']
-    mode = coordinate_mode(options)
+def ask_coverage(
+    *,
+    assets: Any,
+    existing: Any,
+    folder: Path,
+    item: Dict[str, Any],
+    mode: Any,
+    options: Dict[str, Any],
+    runtime: Any,
+    scene: Dict[str, Any],
+    size: Any,
+    workspace: Any,
+) -> Tuple[Any, Dict[str, Any]]:
+    """Draw the inventory overlay, assemble the images and ask the coverage reviewer; return the ids and the reply."""
     objects = [{**o, 'bbox_2d': mapped_box(o['bbox_2d'], item['source_size'], size)} for o in existing]
     with Image.open(workspace / item['input']) as image:
         overlay(image, objects, folder / 'inventory.png')
@@ -251,6 +262,25 @@ def review(scene, item, workspace, folder, runtime, options, existing, assets, t
         prompt, images = evidence.coverage(prompt, images, item, represented, folder, coordinate_mode=mode)
         checker = evidence.review_validator(checker, folder, represented, isolate_coverage_conflicts=True)
     raw = runtime.call(folder / 'calls', 'coverage', SYSTEM, prompt, images, checker, options['coverage_max_tokens'])
+    return ids, raw
+
+
+def review(scene, item, workspace, folder, runtime, options, existing, assets, threshold, round_index):
+    folder.mkdir(parents=True, exist_ok=True)
+    size = item['input_size']
+    mode = coordinate_mode(options)
+    ids, raw = ask_coverage(
+        assets=assets,
+        existing=existing,
+        folder=folder,
+        item=item,
+        mode=mode,
+        options=options,
+        runtime=runtime,
+        scene=scene,
+        size=size,
+        workspace=workspace,
+    )
     if mode == 'norm1000':
         save(folder / 'review_wire.json', raw)
         raw = {
