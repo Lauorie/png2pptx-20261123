@@ -60,7 +60,7 @@ def main() -> int:
     for node in tree.body:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             bound = {(alias.asname or alias.name).split('.')[0] for alias in node.names}
-            if bound & used:
+            if bound & used or '*' in bound:
                 imports.append('\n'.join(lines[node.lineno - 1 : node.end_lineno]))
     ordered = sorted(moving.values(), key=lambda node: node.lineno)
     blocks = ['\n'.join(lines[start_line(node, lines) - 1 : node.end_lineno]) for node in ordered]
