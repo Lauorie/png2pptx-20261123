@@ -118,7 +118,7 @@ def reconcile(rows: List[Any], updates: Dict[str, Any], threshold: float = 0.2) 
     return kept, warnings
 
 
-def install(backend):
+def install(backend: Path) -> Dict[str, Any]:
     """Change a never-executed freeze, leaving the reference source untouched."""
     folder = Path(backend) / 'src/shape_integration/texts'
     crop = folder / 'two_stage_crop.py'

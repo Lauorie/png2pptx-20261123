@@ -4,7 +4,7 @@ from pathlib import Path
 import ast
 
 
-def install(backend):
+def install(backend: Path) -> None:
     path = Path(backend) / 'src/shape_integration/texts/multiline_retry.py'
     source = path.read_text()
     replacements = [

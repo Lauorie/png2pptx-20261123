@@ -37,7 +37,7 @@ def read_progress(path: Path, previous: Optional[Dict[str, Any]] = None) -> Tupl
         return previous or {}, type(exc).__name__
 
 
-def save(path, data):
+def save(path: Path, data: Dict[str, Any]) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + '.tmp')

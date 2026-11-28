@@ -291,7 +291,7 @@ class ApiRelay:
             def log_message(self, *args):
                 pass
 
-            def reply(self, status, obj):
+            def reply(self, status: int, obj: Dict[str, Any]) -> None:
                 data = json.dumps(obj).encode()
                 self.send_response(status)
                 self.send_header('Content-Type', 'application/json')
@@ -306,7 +306,7 @@ class ApiRelay:
                     return self.reply(404, {'error': 'Unknown route'})
                 self.reply(200, relay.stamp())
 
-            def do_POST(self):
+            def do_POST(self) -> None:
                 if routed_body(self.path, {}, {}) is None:
                     return self.reply(404, {'error': 'Unknown route'})
                 try:

@@ -1,5 +1,7 @@
 """Freeze and resolve the metric-compatible fonts used by the text reference."""
 
+from typing import Any, Dict
+
 import hashlib
 import json
 import os
@@ -9,7 +11,7 @@ import subprocess
 from xml.sax.saxutils import escape
 
 
-def freeze(source, target):
+def freeze(source: Path, target: Path) -> None:
     manifest = json.loads((source / 'manifest.json').read_text())
     target.mkdir(parents=True)
     for name, digest in manifest['files'].items():
@@ -23,7 +25,7 @@ def freeze(source, target):
     shutil.copy2(source / 'manifest.json', target / 'manifest.json')
 
 
-def configure(bundle, portable):
+def configure(bundle: Path, portable: Path) -> Dict[str, Any]:
     bundle, portable = Path(bundle).resolve(), Path(portable).resolve()
     manifest = json.loads((bundle / 'manifest.json').read_text())
     for name, digest in manifest['files'].items():

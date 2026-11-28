@@ -4,14 +4,16 @@ Only frozen tests change. Model prompts, renderer code and text algorithms are
 copied verbatim. Legacy tests explicitly select the still-supported legacy mode.
 """
 
+from pathlib import Path
+
 from .json_files import save
 
 
-def synchronize(backend):
+def synchronize(backend: Path) -> None:
     tests = backend / 'tests'
     changes = []
 
-    def edit(name, before, after):
+    def edit(name: str, before: str, after: str) -> None:
         path = tests / name
         value = path.read_text()
         if before not in value:

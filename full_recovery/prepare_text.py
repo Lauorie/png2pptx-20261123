@@ -150,7 +150,7 @@ def adapt_text_code(*, text: Any, text_source: Any) -> None:
     )
 
 
-def freeze_text(text_source, text, api_url='http://127.0.0.1:10089/v1'):
+def freeze_text(text_source: Path, text: Path, api_url: str = 'http://127.0.0.1:10089/v1') -> None:
     """Freeze the explicitly selected text source, never a prior shape run."""
     text_source = Path(text_source).resolve()
     text.mkdir(parents=True)

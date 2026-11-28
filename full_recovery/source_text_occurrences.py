@@ -152,7 +152,7 @@ def validate_geometry(
     return {'items': result}
 
 
-def adapt(source):
+def adapt(source: str) -> str:
     """Adapt a NEW backend copy; executed reference freezes stay immutable."""
     replacements = [
         (

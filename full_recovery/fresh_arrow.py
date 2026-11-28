@@ -1,5 +1,7 @@
 """Freeze the selected geometry-first arrow implementation for new inference."""
 
+from typing import Any, List, Optional
+
 import importlib.util
 from pathlib import Path
 import shutil
@@ -8,7 +10,7 @@ from .arrow_workers import widened
 from .json_files import read, save, sha
 
 
-def prepare(reference, root, items):
+def prepare(reference: Path, root: Path, items: List[Any]) -> None:
     reference = Path(reference).resolve()
     root = Path(root).resolve()
     if reference.name == 'geometry_code':
@@ -88,7 +90,7 @@ def prepare(reference, root, items):
     refresh(root)
 
 
-def refresh(root):
+def refresh(root: Path) -> None:
     """Only a newly prepared run may call this, before execution starts."""
     root = Path(root)
     if (root / 'execution.json').exists():
@@ -102,7 +104,7 @@ def refresh(root):
     save(root / 'manifest.json', manifest)
 
 
-def configure(root, base_url, sam_url, api_concurrency=8, images=None):
+def configure(root: str, base_url: str, sam_url: str, api_concurrency: int = 8, images: Optional[int] = None) -> None:
     root = Path(root)
     paths = [
         root / 'config.json',
@@ -125,7 +127,7 @@ def configure(root, base_url, sam_url, api_concurrency=8, images=None):
     refresh(root)
 
 
-def describe(run):
+def describe(run: Path) -> None:
     """Report the driver actually executed, rather than an unused legacy copy."""
     run = Path(run)
     settings = read(run / 'settings.json')

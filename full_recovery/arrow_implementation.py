@@ -6,7 +6,7 @@ import shutil
 from .json_files import read, save, sha
 
 
-def freeze(source, target):
+def freeze(source: Path, target: Path) -> Path:
     source, target = Path(source).resolve(), Path(target)
     if source.name == 'geometry_code':
         source = source.parent

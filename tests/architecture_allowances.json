@@ -59,7 +59,7 @@
     "src/shape_integration/texts/runner.py::run": 153,
     "src/shape_integration/transport.py::DeadlineDetectorClient.call": 233
   },
-  "unannotated_functions": 957,
+  "unannotated_functions": 935,
   "full_recovery_mutual_imports": [],
   "imports_tests": [],
   "tests_editing_sys_path": 16,

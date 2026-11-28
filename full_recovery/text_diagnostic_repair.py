@@ -182,7 +182,7 @@ def ask_inventory(runtime, folder, prompt, images, validator, opt):
     return result
 
 
-def adapt_inventory(source):
+def adapt_inventory(source: str) -> str:
     before = '            reply = model.ask(runtime, root, prompt,'
     after = (
         '            from full_recovery.text_diagnostic_repair import ask_inventory\n'
@@ -254,7 +254,7 @@ def repair_typography(
     return result, audit
 
 
-def adapt(source):
+def adapt(source: str) -> str:
     before = "        prompt=attribute_prompt(f['size'],units,context);save(folder/'attributes_prompt.json',prompt)"
     after = (
         before + "\n        from full_recovery.text_reading_views import images as reading_images\n"

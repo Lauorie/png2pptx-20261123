@@ -1,6 +1,6 @@
 """Transport/resource adaptation of a newly frozen complete-PPT workflow."""
 
-from typing import Any, Dict
+from typing import Any, Dict, List
 import hashlib
 import json
 import os
@@ -12,7 +12,7 @@ from .json_files import read, save, sha
 from .service_endpoints import sam_base, image_edit_base, sam_bases, same_sam_model
 
 
-def sam_profile(url):
+def sam_profile(url: str) -> Dict[str, Any]:
     """Pin the actual user-selected service instead of a fixed old epoch."""
     url = sam_base(url)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -48,7 +48,7 @@ def credential_sources(project, args):
     return key_files
 
 
-def stage_credentials(run, key_files):
+def stage_credentials(run: Path, key_files: List[Any]) -> List[Any]:
     """Stage the selected credentials; historical products never select a key."""
     for key in key_files:
         if key.stat().st_mode & 0o077:
