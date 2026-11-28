@@ -1,7 +1,5 @@
 {
-  "long_files": {
-    "png2pptx/full_pipeline.py": 874
-  },
+  "long_files": {},
   "long_functions": {
     "experiment/shape_sam_guided/runtime.py::ForwardRuntime.call": 213,
     "experiment/shape_sam_guided/worker.py::main": 317,

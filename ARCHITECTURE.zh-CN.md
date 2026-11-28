@@ -99,16 +99,12 @@ deploy/standalone/run_job.sh
 结构欠账（记在 `tests/architecture_allowances.json`，只许减少）：
 
 - **循环导入：0 对**（治理开始时 12 对）。`tests/test_architecture.py` 不允许出现新的。
-- **超过 400 行的文件：1 个**（治理开始时 35 个）。
-  `full_recovery/` 里已经没有。剩下的：
-
-  | 文件 | 行数 | 最大的定义 |
-  | --- | --- | --- |
-  | `png2pptx/full_pipeline.py` | 874 | 类 `FullImageRunner` 510 行 |
-
-  为什么这些还在：
-  - `png2pptx/full_pipeline.py`：项目里没有任何代码、脚本或测试引用它（`full_prompts.py` 只被它引用）。
-    它是一个可以单独运行的旧入口。没有调用方也就没有办法验证改动，所以没有动；删不删由项目负责人定。
+- **超过 400 行的文件：0 个**（治理开始时 35 个）。`tests/test_architecture.py` 不允许出现新的。
+  最后拆的几个：
+  - `png2pptx/full_pipeline.py`（874 → 380 行）：项目里没有任何代码、脚本或测试引用它，所以**没法靠运行来验证**。
+    拆法只搬不改：辅助函数进 `full_pipeline_ownership.py`，类 `FullImageRunner` 的方法分两组进
+    `full_pipeline_refine.py`、`full_pipeline_discovery.py` 作为它的两个基类。核对方式是逐个定义比较拆分前后的语法树（24 个全同）、
+    模块能导入、`--help` 能运行。它是不是该删，仍由负责人决定。
   - `experiment/` 下原有五个已拆：三个脚本把不依赖其余部分的定义搬到同目录的 `*_parts.py` / `evaluate_metrics.py`，原模块按原名导回；两个测试文件各分成两个，测试体一行未动。拆分前后 `experiment/shape_sam_guided` 自带测试都是 25 通过、9 失败，失败的测试名单相同（这 9 条不在主测试集里，治理前就失败，未查）。
 
   已经拆开的几个大块，拆法可以照着做：
