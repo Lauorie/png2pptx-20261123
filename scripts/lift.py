@@ -18,10 +18,14 @@
         keeps it for later; the tool cannot see that.
 
     python scripts/lift.py span FILE FUNCTION FIRST LAST NEW_NAME [--not-retained CLOSURE...]
-        The statements directly in FUNCTION's body from the one starting at
-        line FIRST to the one starting at line LAST: move them into a
+        The statements from the one starting at line FIRST to the one
+        starting at line LAST, both in the same block of FUNCTION (its body,
+        or a loop, branch, try or with inside it): move them into a
         module-level function NEW_NAME. Names they read become keyword
-        arguments; names they bind that later code reads are returned.
+        arguments; names they bind that other code reads are returned.
+        Refused inside a loop when they break or continue it, and inside a
+        try or with when cutting them short could leave a name bound
+        differently for code that runs on.
 
 OUTER and FUNCTION may be dotted paths through nested functions or classes
 (`Relay.handle`). Both commands refuse when they cannot show the change keeps
@@ -33,7 +37,7 @@ import ast
 import sys
 import textwrap
 from pathlib import Path
-from typing import List, Set
+from typing import List, Set, Tuple
 from lift_analysis import (
     ASSIGNED,
     FUNCTIONS,
@@ -50,6 +54,7 @@ from lift_analysis import (
     scope_stores,
     stores_with_lines,
 )
+from lift_nested import Place, locate, nested_plan
 
 
 def find(tree: ast.AST, dotted: str) -> ast.AST:
@@ -255,13 +260,12 @@ def extract_span(
     lines = text.split('\n')
     tree = ast.parse(text)
     function = find(tree, function_path)
-    starts = [n.lineno for n in function.body]
-    if first_line not in starts or last_line not in starts or last_line < first_line:
+    place = locate(function.body, first_line, last_line)
+    if place is None:
         raise SystemExit(
-            f'lines {first_line} and {last_line} must each start a statement directly in the body of {function_path}'
+            f'lines {first_line} and {last_line} must each start a statement in the same block of {function_path}'
         )
-    begin, end = starts.index(first_line), starts.index(last_line)
-    before, span, after = function.body[:begin], function.body[begin : end + 1], function.body[end + 1 :]
+    before, span, after = function.body[: place.begin], place.span, function.body[place.end + 1 :]
     own = own_nodes(ast.Module(body=list(span), type_ignores=[]))
     banned = (ast.Return, ast.Nonlocal, ast.Global, ast.Yield, ast.YieldFrom, ast.Await)
     if any(isinstance(n, banned) for n in own):
@@ -269,17 +273,34 @@ def extract_span(
     if new_name in {n.name for n in tree.body if isinstance(n, (*FUNCTIONS, ast.ClassDef))}:
         raise SystemExit(f'{new_name} already exists at module level')
     check_closures(function, span, [], not_retained)
-    stores = scope_stores(span)
     closures = {n: c for n, c in closures_of(function).items() if not span[0].lineno <= c.lineno <= span[-1].end_lineno}
     seen_by_closures = set().union(*(captures(name, closures) for name in closures)) if closures else set()
-    # An output is a name the span binds that later code may read, directly or through a closure.
-    outputs = sorted(n for n in stores if first_use(after, n) == READ or n in seen_by_closures)
+    outer_path = function_path.rpartition('.')[0]
+    outer_names = enclosing_locals(tree, outer_path) if outer_path else set()
+    if place.path:
+        inputs, outputs = nested_plan(function, place, outer_names, seen_by_closures)
+    else:
+        inputs, outputs = top_level_plan(function, before, span, after, outer_names, seen_by_closures, first_line)
     made_here = sorted(set(outputs) & {n for n in closures_of(function) if n not in closures})
     if made_here:
         raise SystemExit(f'later code uses functions the span defines: {made_here}')
+    emit_span(path, lines, tree, function_path, place, inputs, outputs, new_name, first_line)
+
+
+def top_level_plan(
+    function: ast.AST,
+    before: List[ast.stmt],
+    span: List[ast.stmt],
+    after: List[ast.stmt],
+    outer_names: Set[str],
+    seen_by_closures: Set[str],
+    first_line: int,
+) -> Tuple[List[str], List[str]]:
+    """The inputs and outputs of a span directly in the function body, or a refusal."""
+    stores = scope_stores(span)
+    # An output is a name the span binds that later code may read, directly or through a closure.
+    outputs = sorted(n for n in stores if first_use(after, n) == READ or n in seen_by_closures)
     bound_before = {name for name, at in stores_with_lines(function) if at < first_line}
-    outer_path = function_path.rpartition('.')[0]
-    outer_names = enclosing_locals(tree, outer_path) if outer_path else set()
     candidates = (free_names(span, set()) | set(outputs)) & (bound_before | outer_names)
     # A name is an input if some path reads it before the span assigns it, or if the span
     # hands it on without always assigning it.
@@ -292,11 +313,24 @@ def extract_span(
     ] + never_bound
     if unsure:
         raise SystemExit(f'the span uses or hands on {unsure}, which may not be bound on every path')
-    first, last = span[0].lineno, span[-1].end_lineno
+    return inputs, outputs
+
+
+def emit_span(
+    path: Path,
+    lines: List[str],
+    tree: ast.Module,
+    function_path: str,
+    place: Place,
+    inputs: List[str],
+    outputs: List[str],
+    new_name: str,
+    first_line: int,
+) -> None:
+    """Write the span as a module-level function and put the call where it was."""
+    first, last = place.span[0].lineno, place.span[-1].end_lineno
     indent = len(lines[first - 1]) - len(lines[first - 1].lstrip())
-    while (
-        first > 1 and lines[first - 2].strip().startswith('#') and first - 1 > (before[-1].end_lineno if before else 0)
-    ):
+    while first > 1 and lines[first - 2].strip().startswith('#') and first - 1 > place.floor:
         first -= 1
     body = textwrap.indent(textwrap.dedent('\n'.join(lines[first - 1 : last])), '    ')
     if outputs:

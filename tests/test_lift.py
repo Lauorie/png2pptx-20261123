@@ -257,11 +257,11 @@ def test_a_span_that_returns_from_the_function_is_refused(tmp_path: Path) -> Non
     assert path.read_text() == before
 
 
-def test_a_span_must_start_and_end_on_statements_of_the_function_body(tmp_path: Path) -> None:
+def test_a_span_must_start_and_end_on_statements_of_one_block(tmp_path: Path) -> None:
     path = span_module(tmp_path)
     done = run('span', str(path), 'f', line_of(path, 'total += value'), line_of(path, 'count ='), 'f_tally')
     assert done.returncode != 0
-    assert 'directly in the body' in done.stderr
+    assert "in the same block" in done.stderr
 
 
 def test_the_name_of_an_exception_handler_is_not_an_input(tmp_path: Path) -> None:
