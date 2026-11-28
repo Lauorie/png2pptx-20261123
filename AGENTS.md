@@ -6,7 +6,8 @@
 
 1. 在 ARCHITECTURE.zh-CN.md 第 2 节确认你要改的文件属于哪个分区。**冻结区不改。**
 2. 新功能默认写在 `full_recovery/` 的新模块里，一个模块一件事，文件名用所属分组的前缀
-   （`text_`、`source_`、`image_`、`arrow_`、`api_`、`request_`）。
+   （`text_`、`source_`、`choice_`、`duplicate_`、`image_`、`arrow_`、`compose_`、`api_`、`request_`，
+   各组的职责见 ARCHITECTURE.zh-CN.md 第 4 节）。从定义名字的模块直接导入，不经过再导出。
 3. 需要改变冻结后端的行为时，照 `full_recovery/arrow_renderer_probe.py` 的做法：
    写一个 `install(...)`，由准备阶段在**任务副本**上打补丁。
 
@@ -34,9 +35,13 @@ python -m pytest tests_text_backend -q -p no:cacheprovider  # 文字分支的测
 - 文件不超过 400 行。超过就拆。
 - 阈值和上限写成模块顶部的具名常量，旁边一行注释说明它的含义和单位。
 
-仓库里的旧代码大多不符合上面这些（压缩式写法）。改旧函数时只动必要的行，
-不要顺手重排整个文件：那会让差异无法审阅，也会让并行的改动互相冲突。
-整理旧代码是单独的工作，按 ARCHITECTURE.zh-CN.md 第 6 节的顺序逐包进行。
+排版不用手调：改完运行 `../tools-venv/bin/python scripts/normalize.py <文件>`，
+它只在语法树不变时写回。`scripts/check_suite.sh` 在装了格式化工具时会检查排版。
+
+旧函数大多没有类型注解和 docstring，很多很长。改旧函数时只动必要的行，
+不要顺手重写整个函数：那会让差异无法审阅，也会让并行的改动互相冲突。
+分解长函数是单独的工作，按 ARCHITECTURE.zh-CN.md 第 6 节的顺序进行。
+搬移顶层定义用 `scripts/move_definitions.py`（原样搬、自动补导入、原模块保留再导出）。
 
 ## 写测试
 
