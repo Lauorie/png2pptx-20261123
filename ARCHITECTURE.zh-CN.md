@@ -92,12 +92,11 @@ deploy/standalone/run_job.sh
 结构欠账（记在 `tests/architecture_allowances.json`，只许减少）：
 
 - **循环导入：0 对**（治理开始时 12 对）。`tests/test_architecture.py` 不允许出现新的。
-- **超过 400 行的文件：8 个**（治理开始时 35 个）。
+- **超过 400 行的文件：7 个**（治理开始时 35 个）。
   `full_recovery/` 里已经没有。剩下的：
 
   | 文件 | 行数 | 最大的定义 |
   | --- | --- | --- |
-  | `src/shape_integration/styling/native_stroke.py` | 983 | 类 `NativeFitter` 519 行 |
   | `png2pptx/full_pipeline.py` | 874 | 类 `FullImageRunner` 510 行 |
   | `src/shape_integration/fitting/control.py` | 477 | `_process_object` 385 行 |
   | `experiment/shape_sam_guided/test_forward.py` | 513 | `EvidenceTests` 372 行 |
@@ -107,21 +106,35 @@ deploy/standalone/run_job.sh
   | `experiment/shape_sam_guided/report.py` | 417 | `evaluate_pair` 136 行 |
 
   为什么这些还在：
-  - `native_stroke.NativeFitter`、`full_pipeline.FullImageRunner`：大类，要按职责拆成几个协作对象，这是设计改动，不是搬代码。
-  - `fitting/control._process_object`：剩下的是修订循环本身。循环里每一步都用 `break`/`continue` 离开循环，
-    要拆就得把循环体改成"每轮一个函数、返回下一步做什么"；另外有测试直接替换这个模块里的名字
-    （`control.check_object`、`control.context_crop`），所以函数不能搬出这个文件。
+  - `png2pptx/full_pipeline.py`：项目里没有任何代码、脚本或测试引用它（`full_prompts.py` 只被它引用）。
+    它是一个可以单独运行的旧入口。没有调用方也就没有办法验证改动，所以没有动；删不删由项目负责人定。
+  - `fitting/control._process_object`：剩下的是修订循环本身，循环体里有一处 `return`（只做准备时提前返回），
+    `lift.py loop` 因此拒绝。要拆得先把这个提前返回挪到循环外。另外有测试直接替换这个模块里的名字
+    （`control.check_object`、`control.context_crop`），搬函数时要把测试里的替换目标一起改。
   - `experiment/` 下五个（其中两个是测试）：以脚本方式运行，导入写法各不相同，未动。
 
-  已经拆开的三个大函数，拆法可以照着做：
+  已经拆开的几个大块，拆法可以照着做：
   - `styling/controller.run_case`（1104 → 314 行）：先把内层函数隐式读取的 `numeric_only` 改成显式的纯函数
     `controller_findings.numeric_findings_only`（带测试），其余全部用 `lift.py` 原样搬成 `controller_*` 各阶段模块。
   - `fitting/source_primitives.register`（388 → 191 行）：外层循环里的四个内层循环各成一个函数（`source_primitive_steps`）。
   - `run_shapes.py`（735 → 325 行）：拆成同目录的 `run_shapes_prepare`、`run_shapes_case`、`run_shapes_io`。
     它以脚本方式运行，拆出去的模块不能反过来导入它；按文件名复制它的两处（续跑、重放）
     改为调用 `full_recovery/shape_entry.shape_entry_files`，新增 `run_shapes_*.py` 会自动带上。
-- **长函数**：150 行以上的函数（含方法和内层函数）还有 85 个，逐个记在允许清单里，不许新增、不许变长。`python scripts/lift.py` 的三个命令可以不改函数体地拆它们（见 AGENTS.md）。
-- **类型注解**：1536 个函数缺完整注解。总数记在允许清单里，只许减少，所以新写的函数必须带注解。旧函数还没有补。
+  - `styling/native_stroke.py`（983 → 387 行）：测量和线型分类搬到 `native_stroke_profiles`、`native_stroke_pattern`，
+    `NativeFitter.fit` 的分支抽到 `native_stroke_fit`。
+
+  **拆模块前先查这三件事**（都是这次治理中实际踩到或查到的）：
+  1. **有没有代码按文件名给它取指纹。** `styling/controller_policy.style_policy` 和 `NativeFitter.identity`
+     用源文件的哈希决定旧结果能不能复用。代码搬到新文件而指纹没跟上，改新文件就不会让旧结果失效，
+     而所有测试照样通过。现在这两处都按"模块族"取指纹（`styling/code_family.py`：`stem.py` 加所有 `stem_*.py`），
+     所以**从这些模块拆出来的新模块要用 `原名_` 作前缀**。
+  2. **有没有代码按文件名单独复制它。** `run_shapes.py` 及其 `run_shapes_*.py` 由 `full_recovery/shape_entry.py` 统一列出；
+     `full_recovery/arrow_reply_repair.py` 和 `text_recovery_policy.py` 会把自己的源码写进任务目录单独执行，
+     只能导入标准库，不能拆（`tests/test_self_contained_modules.py` 守着）。
+  3. **有没有测试用 `patch('模块.名字')` 替换它调用的函数。** 调用点搬走后，替换要指向新的模块，
+     否则替换悄悄失效（测试可能照样通过）。搬之前 `grep -rn "模块名\." tests/`。
+- **长函数**：150 行以上的函数（含方法和内层函数）还有 81 个，逐个记在允许清单里，不许新增、不许变长。`python scripts/lift.py` 的四个命令可以不改函数体地拆它们（见 AGENTS.md）。
+- **类型注解**：1535 个函数缺完整注解。总数记在允许清单里，只许减少，所以新写的函数必须带注解。旧函数还没有补。
 - **一处潜伏的未定义名字**：`src/shape_integration/pipeline.py` 的 `run_case` 在第二轮补漏时引用 `scene`，
   而它只在一个内层函数里赋值过（`ruff check --select F821` 报出）。已完成的任务日志里都没有触发，
   说明这条路径实际没走到。修它会改变图形分支的行为，要配一次完整任务验证，没有改。

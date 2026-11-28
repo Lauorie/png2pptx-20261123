@@ -50,6 +50,8 @@ python -m pytest tests_text_backend -q -p no:cacheprovider  # 文字分支的测
 | 把"总是 return 的分支"抽成函数 | `python scripts/lift.py branch 文件 函数 行号 新名字` |
 | 把连续几条语句抽成函数 | `python scripts/lift.py span 文件 函数 首行 末行 新名字` |
 | 同上，但语句在循环、分支或 try 里面 | 同一条命令；两行必须在同一个块里。会拒绝：跳出外层循环的 `break`/`continue`；在 try/with 里且中途失败会让后面的代码看到不同绑定 |
+| 把循环体变成"每轮一个函数" | `python scripts/lift.py loop 文件 函数 循环所在行 新名字`。`continue` 变成提前返回，有 `break` 时多返回一个标志。循环体里有 `return` 或定义了内层函数时会拒绝 |
+| 给刚抽出的函数补注解 | 抽出的函数全是关键字参数；按 `ARCHITECTURE.zh-CN.md` 的规则，新函数必须带完整注解和一行 docstring |
 
 这些工具不改函数体里的任何一行，隐式用到的外层变量会变成显式的关键字参数。
 它们证明不了等价时会拒绝并说明原因（例如内层函数读取的变量在后面才赋值）；
