@@ -4,6 +4,7 @@ The existing texture decision supplies the prompt. No new routing/critic loop.
 Native geometry is removed only after a nonempty, aligned RGBA is validated.
 """
 
+from typing import Any
 import base64
 import hashlib
 import json
@@ -191,6 +192,57 @@ def source_locked_icon(crop, edited, placement, prompt):
     }
 
 
+def edit_instruction(*, crop: Any, offset: Any, prompt: Any, role: Any, size: Any) -> str:
+    """Build the instruction sent to the image editor for an asset of the given role."""
+    if role not in ('background', 'texture', 'icon'):
+        raise ValueError('Unknown image role')
+    ownership = (
+        'Remove all foreground nodes, connectors and labels; reconstruct only the background behind them.'
+        if role == 'background'
+        else 'Restore only the named surface pattern. Remove separately drawn diagram nodes, connectors and labels; do not infer a network inside the texture.'
+        if role == 'texture'
+        else 'Preserve only the approved complex geometry, intrinsic dots, symbols and texture. '
+        'Separately owned native labels, frames, nodes and obvious arrows are external content, '
+        'not parts to restore in this image. Follow the explicit removal scope; do not redraw them.'
+    )
+    if isinstance(prompt, dict):
+        # The planner describes the target; ownership and coordinate
+        # conversion have one author here, after the canvas is prepared.
+        def canvas_box(bounds):
+            return [round(offset[i % 2] + bounds[i] * size[i % 2] / crop.size[i % 2], 2) for i in range(4)]
+
+        instructions = [
+            '清理给定截图，保留原有画法，不重新设计或美化。',
+            '保留的非文字目标：' + prompt['target'],
+            '移除的外部覆盖物：' + json.dumps(prompt.get('remove_overlays', []), ensure_ascii=False),
+            # Transparency is derived by the program from a white canvas; a drawn
+            # checkerboard reaches the canvas edge and the asset is rejected.
+            '背景由程序处理：目标以外必须是纯白(#FFFFFF)画布；忽略目标描述中关于透明背景的要求，不要画透明棋盘格。',
+        ]
+        labels = [{'text': r['text'], 'canvas_box': canvas_box(r['box'])} for r in prompt.get('native_labels', [])]
+        if labels:
+            instructions.append(
+                '以下文字由PPT另行提供，只从图片中移除这些文字；目标描述中的这些文字仅用于定位，不要求保留：'
+                + json.dumps(labels, ensure_ascii=False)
+            )
+        if prompt.get('edit_box') is not None:
+            instructions.append(
+                '仅编辑当前输入画布像素框 ' + str(canvas_box(prompt['edit_box'])) + ' 内的内容，框外保留原像素。'
+            )
+        if prompt.get('native_frames'):
+            instructions.append('已有原生外框仅作定位参照，不重画或移动；程序仅使用指定内部区域。')
+        instruction = '\n'.join(instructions)
+    else:
+        instruction = prompt.strip()  # Compatibility for direct callers.
+    instruction += (
+        '\nKeep the input canvas size, object position, silhouette, colors and perspective. '
+        + ownership
+        + ' Put only the named target on a pure white background. '
+        'Do not invent or duplicate diagram content, labels, shadows or transparency checkerboards.'
+    )
+    return instruction
+
+
 class Editor:
     def __init__(self, config):
         self.config = {'base_url': DEFAULT_BASE_URL, **config}
@@ -215,52 +267,7 @@ class Editor:
         buf = BytesIO()
         canvas.save(buf, format='PNG')
         payload = buf.getvalue()
-        if role not in ('background', 'texture', 'icon'):
-            raise ValueError('Unknown image role')
-        ownership = (
-            'Remove all foreground nodes, connectors and labels; reconstruct only the background behind them.'
-            if role == 'background'
-            else 'Restore only the named surface pattern. Remove separately drawn diagram nodes, connectors and labels; do not infer a network inside the texture.'
-            if role == 'texture'
-            else 'Preserve only the approved complex geometry, intrinsic dots, symbols and texture. '
-            'Separately owned native labels, frames, nodes and obvious arrows are external content, '
-            'not parts to restore in this image. Follow the explicit removal scope; do not redraw them.'
-        )
-        if isinstance(prompt, dict):
-            # The planner describes the target; ownership and coordinate
-            # conversion have one author here, after the canvas is prepared.
-            def canvas_box(bounds):
-                return [round(offset[i % 2] + bounds[i] * size[i % 2] / crop.size[i % 2], 2) for i in range(4)]
-
-            instructions = [
-                '清理给定截图，保留原有画法，不重新设计或美化。',
-                '保留的非文字目标：' + prompt['target'],
-                '移除的外部覆盖物：' + json.dumps(prompt.get('remove_overlays', []), ensure_ascii=False),
-                # Transparency is derived by the program from a white canvas; a drawn
-                # checkerboard reaches the canvas edge and the asset is rejected.
-                '背景由程序处理：目标以外必须是纯白(#FFFFFF)画布；忽略目标描述中关于透明背景的要求，不要画透明棋盘格。',
-            ]
-            labels = [{'text': r['text'], 'canvas_box': canvas_box(r['box'])} for r in prompt.get('native_labels', [])]
-            if labels:
-                instructions.append(
-                    '以下文字由PPT另行提供，只从图片中移除这些文字；目标描述中的这些文字仅用于定位，不要求保留：'
-                    + json.dumps(labels, ensure_ascii=False)
-                )
-            if prompt.get('edit_box') is not None:
-                instructions.append(
-                    '仅编辑当前输入画布像素框 ' + str(canvas_box(prompt['edit_box'])) + ' 内的内容，框外保留原像素。'
-                )
-            if prompt.get('native_frames'):
-                instructions.append('已有原生外框仅作定位参照，不重画或移动；程序仅使用指定内部区域。')
-            instruction = '\n'.join(instructions)
-        else:
-            instruction = prompt.strip()  # Compatibility for direct callers.
-        instruction += (
-            '\nKeep the input canvas size, object position, silhouette, colors and perspective. '
-            + ownership
-            + ' Put only the named target on a pure white background. '
-            'Do not invent or duplicate diagram content, labels, shadows or transparency checkerboards.'
-        )
+        instruction = edit_instruction(crop=crop, offset=offset, prompt=prompt, role=role, size=size)
         identity = hashlib.sha256(
             payload + json.dumps({'config': config, 'instruction': instruction}, sort_keys=True).encode()
         ).hexdigest()

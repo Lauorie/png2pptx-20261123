@@ -4,6 +4,7 @@ No shape/arrow/text recognition or SAM requests are scheduled. Inputs remain
 read-only, and every case writes to its own resumable composition directory.
 """
 
+from typing import Any, Dict
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import fcntl
@@ -23,6 +24,60 @@ from .compose import merge, sha, COMPOSITION_PROTOCOL
 import functools
 from .merge_case import compose_case, read, save  # noqa: F401  older modules import them from here
 from .merge_prepare import inspect_sources, prepare  # noqa: F401  older modules import them from here
+
+
+def write_delivery(
+    *,
+    Image: Any,
+    completed: Any,
+    errors: Any,
+    fitz: Any,
+    records: Dict[str, Dict[str, Any]],
+    run: Any,
+    settings: Any,
+    sources: Any,
+) -> None:
+    """Write the delivery archive and the summary of the composed records; raise if any composition failed."""
+    document = fitz.open()
+    with ZipFile(run / 'delivery/editable_pptx.zip', 'w', ZIP_DEFLATED) as archive:
+        for record in records:
+            cid = record['item']['id']
+            folder = run / 'delivery' / cid
+            if cid not in completed:
+                continue
+            archive.write(folder / 'combined.pptx', cid + '.pptx')
+            with Image.open(folder / 'comparison.png') as im:
+                w, h = im.size
+            page = document.new_page(width=1440, height=1440 * h / w)
+            page.insert_image(page.rect, filename=str(folder / 'comparison.png'))
+    if len(document):
+        document.save(run / 'delivery/comparison.pdf', garbage=4, deflate=True)
+    document.close()
+    unresolved = [
+        cid
+        for cid, value in completed.items()
+        if not value.get(
+            'composition_ownership_complete',
+            value.get('ownership', {}).get('quality_choice', {}).get('line_ownership_complete', True),
+        )
+    ]
+    summary = {
+        'state': 'completed_with_failures' if errors else 'completed_with_unresolved' if unresolved else 'completed',
+        'unresolved_ownership_cases': unresolved,
+        'expected': len(records),
+        'requested': settings['requested'],
+        'exported': len(completed),
+        'errors': errors,
+        'missing_sources': sources['missing'],
+        'sam_requests': 0,
+        'stage_recovery_requests': 0,
+        'composition_only': True,
+        'at': time.time(),
+    }
+    save(run / 'summary.json', summary)
+    save(run / 'delivery/validation.json', summary)
+    if errors:
+        raise RuntimeError('Composition failures retained for resume')
 
 
 def execute(run, *, record_stream=None):
@@ -147,46 +202,16 @@ def execute(run, *, record_stream=None):
         sources = read(run / 'sources.json')
         order = {r['id']: i for i, r in enumerate(read(run / 'source_manifest.json')['images'])}
         records.sort(key=lambda r: order[r['item']['id']])
-    document = fitz.open()
-    with ZipFile(run / 'delivery/editable_pptx.zip', 'w', ZIP_DEFLATED) as archive:
-        for record in records:
-            cid = record['item']['id']
-            folder = run / 'delivery' / cid
-            if cid not in completed:
-                continue
-            archive.write(folder / 'combined.pptx', cid + '.pptx')
-            with Image.open(folder / 'comparison.png') as im:
-                w, h = im.size
-            page = document.new_page(width=1440, height=1440 * h / w)
-            page.insert_image(page.rect, filename=str(folder / 'comparison.png'))
-    if len(document):
-        document.save(run / 'delivery/comparison.pdf', garbage=4, deflate=True)
-    document.close()
-    unresolved = [
-        cid
-        for cid, value in completed.items()
-        if not value.get(
-            'composition_ownership_complete',
-            value.get('ownership', {}).get('quality_choice', {}).get('line_ownership_complete', True),
-        )
-    ]
-    summary = {
-        'state': 'completed_with_failures' if errors else 'completed_with_unresolved' if unresolved else 'completed',
-        'unresolved_ownership_cases': unresolved,
-        'expected': len(records),
-        'requested': settings['requested'],
-        'exported': len(completed),
-        'errors': errors,
-        'missing_sources': sources['missing'],
-        'sam_requests': 0,
-        'stage_recovery_requests': 0,
-        'composition_only': True,
-        'at': time.time(),
-    }
-    save(run / 'summary.json', summary)
-    save(run / 'delivery/validation.json', summary)
-    if errors:
-        raise RuntimeError('Composition failures retained for resume')
+    write_delivery(
+        Image=Image,
+        completed=completed,
+        errors=errors,
+        fitz=fitz,
+        records=records,
+        run=run,
+        settings=settings,
+        sources=sources,
+    )
 
 
 def main() -> None:

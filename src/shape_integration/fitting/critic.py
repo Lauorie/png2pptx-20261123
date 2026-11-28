@@ -1,5 +1,7 @@
 """Point-first visual review: minimal acceptance, image-grounded corrections."""
 
+from pathlib import Path
+from typing import Any, Dict, Tuple
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 
@@ -19,6 +21,69 @@ SYSTEM = (
     'Every reported defect and correction must be grounded in the supplied images; '
     'never invent a mismatch or a hidden object. Correct results need no written report.'
 )
+
+
+def settle_reply(
+    *,
+    folder: Path,
+    independent: Any,
+    options: Dict[str, Any],
+    raw: Any,
+    runtime: Any,
+    sam_first: Any,
+    span_images: Any,
+    spans: Any,
+    validator: Any,
+) -> Tuple[Dict[str, Any], str]:
+    """Settle the reply of the critic: re-examine an accept against the source spans when there are any; return the reply and its reason."""
+    if raw['decision'] == 'accept' and spans and not sam_first:
+        from .source_spans import observe_source
+
+        # A prediction-primed accept cannot silently dismiss absent source ink.
+        # Explicitly occluded spans stay with the contextual source review.
+        for index, span in enumerate(spans):
+            ident = 'span_' + span['span']
+            primary = next((r for r in raw.get('source_observations', []) if r['id'] == ident), None)
+            if primary is None or primary['source_relation'] != 'supported':
+                continue
+            observation = observe_source(runtime, folder, span, span_images[2 * index][1], options)
+            independent.append({'span': span['span'], **observation})
+            if observation['visible_line'] == 'yes':
+                continue
+            save(folder / 'critic_primary_review.json', raw)
+            raw = {
+                **raw,
+                'decision': 'revise' if observation['visible_line'] == 'no' else 'unresolved',
+                'issues': [
+                    {
+                        'kind': 'geometry' if observation['visible_line'] == 'no' else 'ambiguity',
+                        'parts': [span['part']],
+                        'evidence': observation['source_evidence'],
+                        'action': 'Reobserve the actual source contour instead of closing a proposed rectangle '
+                        'across this unsupported span. Preserve supported geometry; request more '
+                        'context if the connected outline leaves the crop.',
+                    }
+                ],
+                'source_observations': [
+                    {
+                        **r,
+                        'source_relation': ('missing' if observation['visible_line'] == 'no' else 'uncertain'),
+                        'evidence': observation['source_evidence'],
+                    }
+                    if r['id'] == ident
+                    else r
+                    for r in raw['source_observations']
+                ],
+            }
+            validator(raw)
+            break
+    # Controller summary is backend-derived; it is not an extra model claim.
+    reason = (
+        'No defect reported by critic.'
+        if raw['decision'] == 'accept'
+        else ' '.join(i['evidence'] for i in raw['issues'])
+    )
+    return raw, reason
 
 
 def check_object(job, folder, runtime, options, *, sam_first=False, preceding_review=None):
@@ -157,52 +222,16 @@ def check_object(job, folder, runtime, options, *, sam_first=False, preceding_re
         retry_builder=retry_builder(system, prompt, images, validator),
     )
     independent = []
-    if raw['decision'] == 'accept' and spans and not sam_first:
-        from .source_spans import observe_source
-
-        # A prediction-primed accept cannot silently dismiss absent source ink.
-        # Explicitly occluded spans stay with the contextual source review.
-        for index, span in enumerate(spans):
-            ident = 'span_' + span['span']
-            primary = next((r for r in raw.get('source_observations', []) if r['id'] == ident), None)
-            if primary is None or primary['source_relation'] != 'supported':
-                continue
-            observation = observe_source(runtime, folder, span, span_images[2 * index][1], options)
-            independent.append({'span': span['span'], **observation})
-            if observation['visible_line'] == 'yes':
-                continue
-            save(folder / 'critic_primary_review.json', raw)
-            raw = {
-                **raw,
-                'decision': 'revise' if observation['visible_line'] == 'no' else 'unresolved',
-                'issues': [
-                    {
-                        'kind': 'geometry' if observation['visible_line'] == 'no' else 'ambiguity',
-                        'parts': [span['part']],
-                        'evidence': observation['source_evidence'],
-                        'action': 'Reobserve the actual source contour instead of closing a proposed rectangle '
-                        'across this unsupported span. Preserve supported geometry; request more '
-                        'context if the connected outline leaves the crop.',
-                    }
-                ],
-                'source_observations': [
-                    {
-                        **r,
-                        'source_relation': ('missing' if observation['visible_line'] == 'no' else 'uncertain'),
-                        'evidence': observation['source_evidence'],
-                    }
-                    if r['id'] == ident
-                    else r
-                    for r in raw['source_observations']
-                ],
-            }
-            validator(raw)
-            break
-    # Controller summary is backend-derived; it is not an extra model claim.
-    reason = (
-        'No defect reported by critic.'
-        if raw['decision'] == 'accept'
-        else ' '.join(i['evidence'] for i in raw['issues'])
+    raw, reason = settle_reply(
+        folder=folder,
+        independent=independent,
+        options=options,
+        raw=raw,
+        runtime=runtime,
+        sam_first=sam_first,
+        span_images=span_images,
+        spans=spans,
+        validator=validator,
     )
     return {
         **raw,

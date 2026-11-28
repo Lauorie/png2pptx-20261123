@@ -8,6 +8,7 @@ only veto ink that lies outside the target's line mask (text, crossing
 connectors); it never creates ink or dash gaps. Unknown regions are not gaps.
 """
 
+from typing import Any
 import numpy as np
 from scipy.ndimage import map_coordinates, median_filter
 
@@ -176,6 +177,55 @@ def classify(on, gaps, coverage, presence, width):
     }
 
 
+def measure_widths(
+    *, backgrounds: Any, color: Any, coverage_rows: Any, offsets: Any, per: Any, support: Any, widths: Any
+) -> None:
+    """Measure the stroke width along each sampled line and append to the width and coverage lists."""
+    for p in per:
+        n = len(p['peak'])
+        prof = p['profile']
+        width_i = np.zeros(n)
+        ok = np.zeros(n, bool)
+        vetoed = np.zeros(n, bool)
+        for i in range(n):
+            if not p['visible'][i] or p['distinct'][i] <= DISTINCT:
+                continue
+            k = p['peak'][i]
+            back = np.where((np.arange(len(offsets)) <= k)[:, None], p['b_minus'][i], p['b_plus'][i])
+            delta = color - back
+            den = np.maximum(np.sum(delta * delta, axis=1), 1)
+            raw = np.sum((prof[i] - back) * delta, axis=1) / den
+            # Ink darker/stronger than the estimated colour lies on the same ray;
+            # only colours off the background->stroke ray are foreign.
+            residual = np.linalg.norm(prof[i] - (back + np.clip(raw, 0, 1.6)[:, None] * delta), axis=1)
+            alpha = np.clip(raw, 0, 1)
+            alpha[residual > FOREIGN] = 0
+            if alpha[k] < 0.3:
+                continue
+            a = b = k
+            while a > 0 and alpha[a - 1] > 0.08:
+                a -= 1
+            while b < len(alpha) - 1 and alpha[b + 1] > 0.08:
+                b += 1
+            if a == 0 or b == len(alpha) - 1:
+                continue
+            if support is not None:
+                known, inside = support(p['coords'][i, a : b + 1])
+                ink = alpha[a : b + 1] > 0.5
+                if known.any() and ink.any() and inside[ink].mean() < 0.3:
+                    vetoed[i] = True
+                    continue
+            width_i[i] = alpha[a : b + 1].sum() * DOFF
+            ok[i] = True
+            backgrounds.append(
+                back[0]
+                if np.linalg.norm(color - p['b_minus'][i]) >= np.linalg.norm(color - p['b_plus'][i])
+                else back[-1]
+            )
+        widths.append(width_i[ok & ~p['row']['corner']])
+        coverage_rows.append((width_i, ok, vetoed))
+
+
 def measure(image, part, excluded=None, support=None, guess_width=2.0):
     """Measure one part's stroke. ``excluded`` and ``support`` map (N,2) xy -> bool."""
     image = np.asarray(image, float)
@@ -241,49 +291,15 @@ def measure(image, part, excluded=None, support=None, guess_width=2.0):
     strong = good & (distinct >= np.quantile(distinct[good], 0.6))
     color = color_mode(peaks[strong])
     widths, coverage_rows, backgrounds = [], [], []
-    for p in per:
-        n = len(p['peak'])
-        prof = p['profile']
-        width_i = np.zeros(n)
-        ok = np.zeros(n, bool)
-        vetoed = np.zeros(n, bool)
-        for i in range(n):
-            if not p['visible'][i] or p['distinct'][i] <= DISTINCT:
-                continue
-            k = p['peak'][i]
-            back = np.where((np.arange(len(offsets)) <= k)[:, None], p['b_minus'][i], p['b_plus'][i])
-            delta = color - back
-            den = np.maximum(np.sum(delta * delta, axis=1), 1)
-            raw = np.sum((prof[i] - back) * delta, axis=1) / den
-            # Ink darker/stronger than the estimated colour lies on the same ray;
-            # only colours off the background->stroke ray are foreign.
-            residual = np.linalg.norm(prof[i] - (back + np.clip(raw, 0, 1.6)[:, None] * delta), axis=1)
-            alpha = np.clip(raw, 0, 1)
-            alpha[residual > FOREIGN] = 0
-            if alpha[k] < 0.3:
-                continue
-            a = b = k
-            while a > 0 and alpha[a - 1] > 0.08:
-                a -= 1
-            while b < len(alpha) - 1 and alpha[b + 1] > 0.08:
-                b += 1
-            if a == 0 or b == len(alpha) - 1:
-                continue
-            if support is not None:
-                known, inside = support(p['coords'][i, a : b + 1])
-                ink = alpha[a : b + 1] > 0.5
-                if known.any() and ink.any() and inside[ink].mean() < 0.3:
-                    vetoed[i] = True
-                    continue
-            width_i[i] = alpha[a : b + 1].sum() * DOFF
-            ok[i] = True
-            backgrounds.append(
-                back[0]
-                if np.linalg.norm(color - p['b_minus'][i]) >= np.linalg.norm(color - p['b_plus'][i])
-                else back[-1]
-            )
-        widths.append(width_i[ok & ~p['row']['corner']])
-        coverage_rows.append((width_i, ok, vetoed))
+    measure_widths(
+        backgrounds=backgrounds,
+        color=color,
+        coverage_rows=coverage_rows,
+        offsets=offsets,
+        per=per,
+        support=support,
+        widths=widths,
+    )
     width_samples = np.concatenate(widths)
     if len(width_samples) < 12 or np.median(width_samples) <= 0:
         return {'measured': True, 'present': None, 'reason': 'too_few_width_samples', **base}

@@ -5,6 +5,7 @@ actual missing text and rejects diagram marks. Geometry comes from original
 ink, and the existing native text metric fitter places every added glyph.
 """
 
+from typing import Any, Dict, List, Tuple
 from pathlib import Path
 import math
 import unicodedata
@@ -164,21 +165,19 @@ def validate(value, aliases, fonts, *, allow_omissions=False):
     return value
 
 
-def observe(source, native, rows, folder, runtime, save, *, maximum=64):
-    proposed = candidates(source, rows, native)
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    save(
-        folder / 'candidates.json',
-        {
-            'protocol': PROTOCOL,
-            'candidates': proposed,
-            'considered': min(maximum, len(proposed)),
-            'unreviewed': max(0, len(proposed) - maximum),
-        },
-    )
-    fonts = sorted({r.get('font', 'Arial') for r in rows} | {'Arial'})
-    additions = []
+def review_proposals(
+    *,
+    additions: Any,
+    folder: Path,
+    fonts: Any,
+    maximum: Any,
+    native: Any,
+    proposed: Any,
+    rows: Any,
+    runtime: Any,
+    source: Path,
+) -> Tuple[int, List[Dict[str, Any]]]:
+    """Put the proposed text additions to the reviewer in batches; return the number of calls and the receipts."""
     receipts = []
     calls = 0
     used = {r['id'] for r in rows}
@@ -315,6 +314,35 @@ def observe(source, native, rows, folder, runtime, save, *, maximum=64):
                     },
                 }
             )
+    return calls, receipts
+
+
+def observe(source, native, rows, folder, runtime, save, *, maximum=64):
+    proposed = candidates(source, rows, native)
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    save(
+        folder / 'candidates.json',
+        {
+            'protocol': PROTOCOL,
+            'candidates': proposed,
+            'considered': min(maximum, len(proposed)),
+            'unreviewed': max(0, len(proposed) - maximum),
+        },
+    )
+    fonts = sorted({r.get('font', 'Arial') for r in rows} | {'Arial'})
+    additions = []
+    calls, receipts = review_proposals(
+        additions=additions,
+        folder=folder,
+        fonts=fonts,
+        maximum=maximum,
+        native=native,
+        proposed=proposed,
+        rows=rows,
+        runtime=runtime,
+        source=source,
+    )
     audit = {
         'protocol': PROTOCOL,
         'candidates': len(proposed),

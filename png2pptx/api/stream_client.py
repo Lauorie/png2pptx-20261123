@@ -1,5 +1,6 @@
 """Single-attempt streaming transport with raw SSE evidence and assembled response."""
 
+from typing import Any, Dict, Tuple
 import base64
 import hashlib
 import json
@@ -12,48 +13,54 @@ from .client import save, parse_json
 from .relay_client import RelayClient
 
 
+def open_request(*, images: Any, prompt: Any, self: Any, system: Any, tag: Any) -> Tuple[Path, Dict[str, Any]]:
+    """Create the folder of one streaming call and save its request; return the folder and the payload."""
+    if self.max_attempts != 1:
+        raise ValueError('Streaming geometry experiments require exactly one attempt')
+    folder = self.root / tag
+    folder.mkdir(parents=True, exist_ok=False)
+    content = [{'type': 'text', 'text': json.dumps(prompt, ensure_ascii=False)}]
+    records = []
+    for label, path in images:
+        path = Path(path)
+        binary = path.read_bytes()
+        content += [
+            {'type': 'text', 'text': label},
+            {
+                'type': 'image_url',
+                'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(binary).decode()},
+            },
+        ]
+        records.append({'label': label, 'path': str(path.resolve()), 'sha256': hashlib.sha256(binary).hexdigest()})
+    parameters = self.request_parameters()
+    wire = {'stream': True, 'stream_options': {'include_usage': True}}
+    payload = {**parameters, **wire, 'messages': self.request_messages(system, content)}
+    save(
+        folder / 'request.json',
+        {
+            'system': system,
+            'prompt': prompt,
+            'images': records,
+            'parameters': parameters,
+            'wire_overrides': wire,
+            'base_url': self.base_url,
+            'transport': {
+                'connect_timeout_seconds': 15,
+                'read_timeout_seconds': self.read_timeout,
+                'max_attempts': 1,
+            },
+            'auth': 'Bearer key supplied in memory; value deliberately omitted'
+            if self._key
+            else 'none; direct local endpoint',
+        },
+    )
+    save(folder / 'wire_request.json', payload)
+    return folder, payload
+
+
 class StreamingRelayClient(RelayClient):
     def call(self, tag, system, prompt, images, validator=None):
-        if self.max_attempts != 1:
-            raise ValueError('Streaming geometry experiments require exactly one attempt')
-        folder = self.root / tag
-        folder.mkdir(parents=True, exist_ok=False)
-        content = [{'type': 'text', 'text': json.dumps(prompt, ensure_ascii=False)}]
-        records = []
-        for label, path in images:
-            path = Path(path)
-            binary = path.read_bytes()
-            content += [
-                {'type': 'text', 'text': label},
-                {
-                    'type': 'image_url',
-                    'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(binary).decode()},
-                },
-            ]
-            records.append({'label': label, 'path': str(path.resolve()), 'sha256': hashlib.sha256(binary).hexdigest()})
-        parameters = self.request_parameters()
-        wire = {'stream': True, 'stream_options': {'include_usage': True}}
-        payload = {**parameters, **wire, 'messages': self.request_messages(system, content)}
-        save(
-            folder / 'request.json',
-            {
-                'system': system,
-                'prompt': prompt,
-                'images': records,
-                'parameters': parameters,
-                'wire_overrides': wire,
-                'base_url': self.base_url,
-                'transport': {
-                    'connect_timeout_seconds': 15,
-                    'read_timeout_seconds': self.read_timeout,
-                    'max_attempts': 1,
-                },
-                'auth': 'Bearer key supplied in memory; value deliberately omitted'
-                if self._key
-                else 'none; direct local endpoint',
-            },
-        )
-        save(folder / 'wire_request.json', payload)
+        folder, payload = open_request(images=images, prompt=prompt, self=self, system=system, tag=tag)
         headers = {'Authorization': 'Bearer ' + self._key} if self._key else {}
         text_parts, reasoning_parts = [], []
         timing = {

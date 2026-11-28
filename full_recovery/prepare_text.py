@@ -1,38 +1,13 @@
 """Freeze the text backend and its inputs for a run."""
 
+from typing import Any
 from pathlib import Path
 import shutil
 from .json_files import read, save, sha  # noqa: F401  older modules import them from here
 
 
-def freeze_text(text_source, text, api_url='http://127.0.0.1:10089/v1'):
-    """Freeze the explicitly selected text source, never a prior shape run."""
-    text_source = Path(text_source).resolve()
-    text.mkdir(parents=True)
-    for source in text_source.glob('*.py'):
-        shutil.copy2(source, text / source.name)
-    for directory in ('src', 'tests', 'vendor'):
-        shutil.copytree(
-            text_source / directory,
-            text / directory,
-            symlinks=True,
-            ignore=shutil.ignore_patterns('__pycache__', '*.pyc'),
-        )
-    # Freeze the transport package behind the original absolute vendor link.
-    package = text / 'vendor/png2pptx'
-    if package.is_symlink():
-        original = package.resolve()
-        package.unlink()
-        shutil.copytree(original, package, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
-    shutil.copytree(text_source / '.deps', text / '.deps', ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
-    # The supplied pptbench125_glm_current_high_20261023_v1 results used
-    # explicit high effort in both inventory and local geometry/attribute calls.
-    # The source directory's current config omits these fields and falls back
-    # to low. Copying its code alone therefore does not reproduce that run.
-    text_config = read(text_source / 'config.json')
-    text_config.update(model='GLM-5.3-Flash', expected_boyue_base_url=api_url, reasoning_effort='high')
-    text_config.setdefault('texts', {})['geometry_reasoning_effort'] = 'high'
-    save(text / 'config.json', text_config)
+def adapt_text_code(*, text: Any, text_source: Any) -> None:
+    """Adapt the frozen text code to this run and record each adaptation; raise when the source no longer matches."""
     entry = text / 'run_global_ocr_review.py'
     original = entry.read_text()
     adapted = original.replace(
@@ -173,3 +148,34 @@ def freeze_text(text_source, text, api_url='http://127.0.0.1:10089/v1'):
             'local_runtime_adaptations': text_policy,
         },
     )
+
+
+def freeze_text(text_source, text, api_url='http://127.0.0.1:10089/v1'):
+    """Freeze the explicitly selected text source, never a prior shape run."""
+    text_source = Path(text_source).resolve()
+    text.mkdir(parents=True)
+    for source in text_source.glob('*.py'):
+        shutil.copy2(source, text / source.name)
+    for directory in ('src', 'tests', 'vendor'):
+        shutil.copytree(
+            text_source / directory,
+            text / directory,
+            symlinks=True,
+            ignore=shutil.ignore_patterns('__pycache__', '*.pyc'),
+        )
+    # Freeze the transport package behind the original absolute vendor link.
+    package = text / 'vendor/png2pptx'
+    if package.is_symlink():
+        original = package.resolve()
+        package.unlink()
+        shutil.copytree(original, package, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    shutil.copytree(text_source / '.deps', text / '.deps', ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    # The supplied pptbench125_glm_current_high_20261023_v1 results used
+    # explicit high effort in both inventory and local geometry/attribute calls.
+    # The source directory's current config omits these fields and falls back
+    # to low. Copying its code alone therefore does not reproduce that run.
+    text_config = read(text_source / 'config.json')
+    text_config.update(model='GLM-5.3-Flash', expected_boyue_base_url=api_url, reasoning_effort='high')
+    text_config.setdefault('texts', {})['geometry_reasoning_effort'] = 'high'
+    save(text / 'config.json', text_config)
+    adapt_text_code(text=text, text_source=text_source)

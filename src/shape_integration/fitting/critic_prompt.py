@@ -1,5 +1,6 @@
 """The request sent to the geometry reviewer for one object."""
 
+from typing import Any, Dict
 from ..scope import COMPOUND_OWNERSHIP, ARROW_OWNERSHIP, PUNCTUATION_OWNERSHIP
 from .observation import sanitize, source_clipping, IDENTITY_NOTE_SCOPE
 from .views import REVIEW_PALETTE as PALETTE
@@ -113,6 +114,73 @@ def target_context(job):
     return target
 
 
+def add_conditional_checks(*, inspection: Any, job: Dict[str, Any], local: Any, prompt: Any) -> None:
+    """Add to the review prompt the checks that apply only to some candidates."""
+    if len(local['parts']) >= 4:
+        prompt['repeated_structure_check'] = {
+            'rule': '先从原图观察每个重复单元的真实轮廓、间隙和共享连接，再对照拟合图。'
+            '分别核对形状、位置和数量；不能只数单元后接受整组，也不能把锥形或非矩形单元简化成长条。'
+            '网格外边界不计为内部行列分界；新增分隔线必须定位原图中相应的线迹及两端交点，'
+            '不能仅凭推测的行列数、均分间距或上一轮纠正意见补线。'
+            'source_observations说明实际对应的轮廓与布局。保留原图中的不规则、重叠和留白。'
+        }
+    if clipping := source_clipping(job):
+        prompt['source_clipping'] = clipping
+    if inspection and inspection.get('sample_points_shown') is False:
+        prompt['version'] = 'shape_integration.fit_check.11'
+        prompt['images'][1] = (
+            'Image 2: fitted geometry on white, same crop coordinates; '
+            'no source pixels. Colored centerlines and F labels identify actual predictions.'
+        )
+    # Only independently registered contents can explain apparent omissions.
+    # An enclosing/nearby object must not hide this target's intrinsic frame.
+    nearby = [
+        row
+        for row in job.get('input_context', {}).get('nearby_inventory', [])
+        if row.get('relation_hint') == 'inside_target'
+    ]
+    if nearby:
+        prompt['localization_context'] = {
+            'nearby_inventory': nearby,
+            'rule': 'Registry relations nominate independent peers/assets; containment alone does not establish ownership. '
+            'Match the same source feature before omitting it. Retain this target\'s distinct contour and exposed geometry. '
+            'The registry does not certify native peer reconstruction; report material ownership ambiguity as unresolved.',
+        }
+    enclosing = job.get('input_context', {}).get('registered_enclosing_shapes', [])
+    if enclosing:
+        prompt['registered_enclosing_shapes'] = enclosing
+        prompt['enclosing_ownership_rule'] = (
+            'These enclosing shapes have independent localization IDs. Check the CLEAN source to '
+            'distinguish their contours from intrinsic parts of THIS target. Do not request a second '
+            'copy of their boundary merely because it is absent from this target fit. Containment '
+            'alone never excludes a genuinely distinct intrinsic frame. If contour ownership is '
+            'ambiguous, return unresolved; a missing issue must identify a distinct source boundary.'
+        )
+    peers = job.get('input_context', {}).get('registered_peer_shapes', [])
+    if peers:
+        prompt['registered_peer_shapes'] = peers
+        prompt['peer_ownership_rule'] = (
+            'These are independently localized peers visible in the observation crop. '
+            'A peer grouping brace/frame must not be copied into this target. Match '
+            'its actual source contour before calling a part extra or missing. '
+            'Peer nodes do not cover this target\'s intrinsic wiring, and overlap '
+            'alone does not transfer ownership of an internal colored region.'
+        )
+    if local['fit_status'] != 'ok' or local['observation_status'] != 'ok':
+        prompt['incomplete_geometry'] = {
+            'observation_status': local['observation_status'],
+            'reason': local['observation'].get('reason', ''),
+            'failed_parts': [
+                {'id': f'F{i+1}', 'error': p.get('error', '')}
+                for i, p in enumerate(local['parts'])
+                if p['status'] != 'ok'
+            ],
+            'rule': 'These are recorded omissions/fitting failures, not a complete rendering. '
+            'Identify source-supported missing parts for repair; do not infer completeness '
+            'from the currently visible fitted paths.',
+        }
+
+
 def review_prompt(job, local, inspection=None):
     from .semantics import CONTAINER_CONTOUR
 
@@ -219,72 +287,7 @@ def review_prompt(job, local, inspection=None):
             'Do not justify a same-solid fold merely by a nearby separate occluder. '
             'Preserve genuine source-supported overlapping layers or transparent geometry.',
         }
-    # Localization names the outer silhouette, not necessarily its contents:
-    # a parallelogram may contain many colored cells. Conversely a grid stack
-    # may have only three closed planes plus numerous open dividers.
-    if len(local['parts']) >= 4:
-        prompt['repeated_structure_check'] = {
-            'rule': '先从原图观察每个重复单元的真实轮廓、间隙和共享连接，再对照拟合图。'
-            '分别核对形状、位置和数量；不能只数单元后接受整组，也不能把锥形或非矩形单元简化成长条。'
-            '网格外边界不计为内部行列分界；新增分隔线必须定位原图中相应的线迹及两端交点，'
-            '不能仅凭推测的行列数、均分间距或上一轮纠正意见补线。'
-            'source_observations说明实际对应的轮廓与布局。保留原图中的不规则、重叠和留白。'
-        }
-    if clipping := source_clipping(job):
-        prompt['source_clipping'] = clipping
-    if inspection and inspection.get('sample_points_shown') is False:
-        prompt['version'] = 'shape_integration.fit_check.11'
-        prompt['images'][1] = (
-            'Image 2: fitted geometry on white, same crop coordinates; '
-            'no source pixels. Colored centerlines and F labels identify actual predictions.'
-        )
-    # Only independently registered contents can explain apparent omissions.
-    # An enclosing/nearby object must not hide this target's intrinsic frame.
-    nearby = [
-        row
-        for row in job.get('input_context', {}).get('nearby_inventory', [])
-        if row.get('relation_hint') == 'inside_target'
-    ]
-    if nearby:
-        prompt['localization_context'] = {
-            'nearby_inventory': nearby,
-            'rule': 'Registry relations nominate independent peers/assets; containment alone does not establish ownership. '
-            'Match the same source feature before omitting it. Retain this target\'s distinct contour and exposed geometry. '
-            'The registry does not certify native peer reconstruction; report material ownership ambiguity as unresolved.',
-        }
-    enclosing = job.get('input_context', {}).get('registered_enclosing_shapes', [])
-    if enclosing:
-        prompt['registered_enclosing_shapes'] = enclosing
-        prompt['enclosing_ownership_rule'] = (
-            'These enclosing shapes have independent localization IDs. Check the CLEAN source to '
-            'distinguish their contours from intrinsic parts of THIS target. Do not request a second '
-            'copy of their boundary merely because it is absent from this target fit. Containment '
-            'alone never excludes a genuinely distinct intrinsic frame. If contour ownership is '
-            'ambiguous, return unresolved; a missing issue must identify a distinct source boundary.'
-        )
-    peers = job.get('input_context', {}).get('registered_peer_shapes', [])
-    if peers:
-        prompt['registered_peer_shapes'] = peers
-        prompt['peer_ownership_rule'] = (
-            'These are independently localized peers visible in the observation crop. '
-            'A peer grouping brace/frame must not be copied into this target. Match '
-            'its actual source contour before calling a part extra or missing. '
-            'Peer nodes do not cover this target\'s intrinsic wiring, and overlap '
-            'alone does not transfer ownership of an internal colored region.'
-        )
-    if local['fit_status'] != 'ok' or local['observation_status'] != 'ok':
-        prompt['incomplete_geometry'] = {
-            'observation_status': local['observation_status'],
-            'reason': local['observation'].get('reason', ''),
-            'failed_parts': [
-                {'id': f'F{i+1}', 'error': p.get('error', '')}
-                for i, p in enumerate(local['parts'])
-                if p['status'] != 'ok'
-            ],
-            'rule': 'These are recorded omissions/fitting failures, not a complete rendering. '
-            'Identify source-supported missing parts for repair; do not infer completeness '
-            'from the currently visible fitted paths.',
-        }
+    add_conditional_checks(inspection=inspection, job=job, local=local, prompt=prompt)
     if job.get('revision_context'):
         context = job['revision_context']
         prompt['revision_context'] = {

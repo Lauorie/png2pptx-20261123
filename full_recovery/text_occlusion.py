@@ -5,6 +5,7 @@ frame or shaft are reviewed; all other text remains transparent. No raster mask,
 shape trimming, broad image-error optimisation or extra pipeline is involved.
 """
 
+from typing import Any, Dict
 import copy
 import math
 from concurrent.futures import ThreadPoolExecutor
@@ -90,6 +91,69 @@ def validate(raw, candidates, palette):
     elif raw['fill'] is not None or ids:
         raise ValueError('Transparent/unresolved must have null fill and no occluded parts')
     return raw
+
+
+def occlusion_prompt(
+    *,
+    aliases: Any,
+    arrow_aliases: Any,
+    arrow_lookup: Any,
+    palette: Any,
+    row: Any,
+    scene: Dict[str, Any],
+    styles: Dict[str, Any],
+) -> Dict[str, Any]:
+    """The prompt that asks which paint covers one text row."""
+    prompt = {
+        'protocol': PROTOCOL,
+        'text': row.get('text', ''),
+        'frame_parts': [
+            {
+                'id': ident,
+                'kind': scene['parts'][key]['kind'],
+                'recovered_stroke_color': styles[key].get('stroke'),
+                'recovered_line_pattern': styles[key].get('dash'),
+                'role': 'Fitted identity hint; verify corresponding border in CLEAN',
+            }
+            for ident, key in aliases.items()
+        ],
+        'arrow_shafts': [
+            {
+                'id': ident,
+                'role': 'Possible shaft hidden by this label; endpoint heads remain protected',
+                'style': arrow_lookup[key].get('style', {}),
+            }
+            for ident, key in arrow_aliases.items()
+        ],
+        'source_palette': palette,
+        'images': ['CLEAN original crop', 'Identification only: magenta text frame and blue fitted frame parts'],
+        'task': 'Does this label hide a border or line in CLEAN? Choose transparent or a uniform native backing.',
+        'rules': [
+            'Read CLEAN first. Use fill only when a uniform label backing interrupts a named stroke; otherwise transparent. If unclear use unresolved.',
+            'A border stopping before the label and resuming after it along the same contour is evidence of a label interruption. No stroke under the glyphs is EXPECTED for an opaque backing; do not reject fill for that reason. For dashed borders distinguish one normal dash gap from a label-width interruption spanning multiple expected dashes. Check both continuations in CLEAN.',
+            'Confirm the same border/shaft in CLEAN, with a visible interruption caused by a uniform label backing. Blank background between characters or a fitted stroke crossing a glyph does not establish backing. Continuous source borders, nodes and arrowheads remain visible. Magenta is a paint proposal, not source ink.',
+            'Choose the backing pigment from source_palette, measured inside this label. The backing is below every text glyph; do not change text, geometry or fix an unrelated misplaced shape.',
+        ],
+        'output_schema': {
+            'type': 'object',
+            'additionalProperties': False,
+            'required': ['decision', 'fill', 'occluded_parts', 'evidence'],
+            'properties': {
+                'decision': {'enum': ['transparent', 'fill', 'unresolved']},
+                'fill': {
+                    'anyOf': [{'type': 'null'}, {'enum': palette}],
+                    'description': 'Use JSON null without quotes for transparent or unresolved.',
+                },
+                'occluded_parts': {
+                    'type': 'array',
+                    'uniqueItems': True,
+                    'items': {'enum': list(aliases) + list(arrow_aliases)},
+                },
+                'evidence': {'type': 'string', 'minLength': 1},
+            },
+        },
+    }
+    return prompt
 
 
 def select(
@@ -219,55 +283,15 @@ def select(
         for index in np.argsort(-counts)[:8]:
             rgb = np.median(pixels[np.all(quant == colors[index], axis=1)], axis=0).round().astype(int)
             palette.append('#' + ''.join(f'{v:02X}' for v in rgb))
-        prompt = {
-            'protocol': PROTOCOL,
-            'text': row.get('text', ''),
-            'frame_parts': [
-                {
-                    'id': ident,
-                    'kind': scene['parts'][key]['kind'],
-                    'recovered_stroke_color': styles[key].get('stroke'),
-                    'recovered_line_pattern': styles[key].get('dash'),
-                    'role': 'Fitted identity hint; verify corresponding border in CLEAN',
-                }
-                for ident, key in aliases.items()
-            ],
-            'arrow_shafts': [
-                {
-                    'id': ident,
-                    'role': 'Possible shaft hidden by this label; endpoint heads remain protected',
-                    'style': arrow_lookup[key].get('style', {}),
-                }
-                for ident, key in arrow_aliases.items()
-            ],
-            'source_palette': palette,
-            'images': ['CLEAN original crop', 'Identification only: magenta text frame and blue fitted frame parts'],
-            'task': 'Does this label hide a border or line in CLEAN? Choose transparent or a uniform native backing.',
-            'rules': [
-                'Read CLEAN first. Use fill only when a uniform label backing interrupts a named stroke; otherwise transparent. If unclear use unresolved.',
-                'A border stopping before the label and resuming after it along the same contour is evidence of a label interruption. No stroke under the glyphs is EXPECTED for an opaque backing; do not reject fill for that reason. For dashed borders distinguish one normal dash gap from a label-width interruption spanning multiple expected dashes. Check both continuations in CLEAN.',
-                'Confirm the same border/shaft in CLEAN, with a visible interruption caused by a uniform label backing. Blank background between characters or a fitted stroke crossing a glyph does not establish backing. Continuous source borders, nodes and arrowheads remain visible. Magenta is a paint proposal, not source ink.',
-                'Choose the backing pigment from source_palette, measured inside this label. The backing is below every text glyph; do not change text, geometry or fix an unrelated misplaced shape.',
-            ],
-            'output_schema': {
-                'type': 'object',
-                'additionalProperties': False,
-                'required': ['decision', 'fill', 'occluded_parts', 'evidence'],
-                'properties': {
-                    'decision': {'enum': ['transparent', 'fill', 'unresolved']},
-                    'fill': {
-                        'anyOf': [{'type': 'null'}, {'enum': palette}],
-                        'description': 'Use JSON null without quotes for transparent or unresolved.',
-                    },
-                    'occluded_parts': {
-                        'type': 'array',
-                        'uniqueItems': True,
-                        'items': {'enum': list(aliases) + list(arrow_aliases)},
-                    },
-                    'evidence': {'type': 'string', 'minLength': 1},
-                },
-            },
-        }
+        prompt = occlusion_prompt(
+            aliases=aliases,
+            arrow_aliases=arrow_aliases,
+            arrow_lookup=arrow_lookup,
+            palette=palette,
+            row=row,
+            scene=scene,
+            styles=styles,
+        )
         record['model_calls'] = 1
         try:
             reply = runtime.call(

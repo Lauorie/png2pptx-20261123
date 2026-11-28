@@ -1,5 +1,6 @@
 """Freeze the finished branches of an earlier run as the inputs of a new composition."""
 
+from typing import Any
 from pathlib import Path
 import shutil
 import time
@@ -97,6 +98,53 @@ def inspect_sources(shape_run, text_run, arrow_run, ids=None):
             }
         )
     return ready, missing
+
+
+def save_run_inputs(*, args: Any, missing: Any, ready: Any, run: Any, settings: Any) -> None:
+    """Create the run directories and save the sources and inputs; refuse a completed composition whose inputs changed."""
+    for directory in ['logs', 'jobs', 'render_locks', 'delivery', 'cases']:
+        (run / directory).mkdir(exist_ok=True)
+    save(
+        run / 'sources.json',
+        {
+            'ready': ready,
+            'missing': missing,
+            'shape_geometry_recovery': False,
+            'arrow_recovery': False,
+            'text_recognition': False,
+            'sam_requests': 0,
+        },
+    )
+    save(run / 'source_manifest.json', {'images': [r['item'] for r in ready]})
+    save(
+        run / 'delivery/missing_sources.json',
+        {'requested': settings['requested'], 'available': len(ready), 'missing': missing},
+    )
+    reused = []
+    if args.resume_from:
+        previous = args.resume_from.resolve()
+        for record in ready:
+            cid = record['item']['id']
+            case = previous / 'cases' / cid
+            marker = case / 'completed.json'
+            if not marker.is_file():
+                continue
+            done = read(marker)
+            if done['composition_protocol'] != COMPOSITION_PROTOCOL or done['sources']['sha256'] != record['sha256']:
+                raise ValueError('Completed composition has different inputs/policy: ' + cid)
+            if sha(case / 'combined.pptx') != done['pptx_sha256']:
+                raise ValueError('Completed composition changed: ' + cid)
+            (run / 'cases' / cid).symlink_to(case, target_is_directory=True)
+            (run / 'delivery' / cid).symlink_to(previous / 'delivery' / cid, target_is_directory=True)
+            reused.append(cid)
+        save(
+            run / 'continuation.json',
+            {
+                'source': str(previous),
+                'completed_cases_reused_read_only': reused,
+                'incomplete_cases_use_fresh_directories': True,
+            },
+        )
 
 
 def prepare(project, args):
@@ -211,49 +259,7 @@ def prepare(project, args):
     save(run / 'settings.json', settings)
     (backend / 'reference_fonts').symlink_to(anchor / 'backends/reference_fonts', target_is_directory=True)
     (run / 'renderer_runtime').symlink_to(anchor / 'renderer_runtime', target_is_directory=True)
-    for directory in ['logs', 'jobs', 'render_locks', 'delivery', 'cases']:
-        (run / directory).mkdir(exist_ok=True)
-    save(
-        run / 'sources.json',
-        {
-            'ready': ready,
-            'missing': missing,
-            'shape_geometry_recovery': False,
-            'arrow_recovery': False,
-            'text_recognition': False,
-            'sam_requests': 0,
-        },
-    )
-    save(run / 'source_manifest.json', {'images': [r['item'] for r in ready]})
-    save(
-        run / 'delivery/missing_sources.json',
-        {'requested': settings['requested'], 'available': len(ready), 'missing': missing},
-    )
-    reused = []
-    if args.resume_from:
-        previous = args.resume_from.resolve()
-        for record in ready:
-            cid = record['item']['id']
-            case = previous / 'cases' / cid
-            marker = case / 'completed.json'
-            if not marker.is_file():
-                continue
-            done = read(marker)
-            if done['composition_protocol'] != COMPOSITION_PROTOCOL or done['sources']['sha256'] != record['sha256']:
-                raise ValueError('Completed composition has different inputs/policy: ' + cid)
-            if sha(case / 'combined.pptx') != done['pptx_sha256']:
-                raise ValueError('Completed composition changed: ' + cid)
-            (run / 'cases' / cid).symlink_to(case, target_is_directory=True)
-            (run / 'delivery' / cid).symlink_to(previous / 'delivery' / cid, target_is_directory=True)
-            reused.append(cid)
-        save(
-            run / 'continuation.json',
-            {
-                'source': str(previous),
-                'completed_cases_reused_read_only': reused,
-                'incomplete_cases_use_fresh_directories': True,
-            },
-        )
+    save_run_inputs(args=args, missing=missing, ready=ready, run=run, settings=settings)
     manifest = {str(p.relative_to(run)): sha(p) for p in code.rglob('*') if p.is_file()}
     save(run / 'code_manifest.json', manifest)
     save(
