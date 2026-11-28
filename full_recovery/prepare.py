@@ -14,22 +14,19 @@ from .json_files import read, save, sha  # noqa: F401  older modules import them
 from .prepare_text import freeze_text  # noqa: F401  older modules import them from here
 
 
-def configure_branch_runs(
+def configure_arrow_and_text_runs(
     *,
     args: Any,
     arrow_config: Any,
     arrow_reference: Any,
-    fresh_arrow_code: Any,
     items: Any,
-    manifest: Any,
     project: Any,
     run: Any,
     sam_backend: Any,
-    shape_only: Any,
     text_config: Any,
     text_source: Any,
-) -> Tuple[Any, Dict[str, Any]]:
-    """Set up the arrow, text and shape runs of a prepared job; return the external arrow run, if any, and the settings."""
+) -> Dict[str, Any]:
+    """Create the arrow and text runs with their configs and return the settings of the shape run."""
     arrow_run = run / 'arrows'
     arrow_run.mkdir()
     arrow_config.update(
@@ -135,6 +132,36 @@ def configure_branch_runs(
         expected=len(items),
     )
     save(run / 'settings.json', settings)
+    return settings
+
+
+def configure_branch_runs(
+    *,
+    args: Any,
+    arrow_config: Any,
+    arrow_reference: Any,
+    fresh_arrow_code: Any,
+    items: Any,
+    manifest: Any,
+    project: Any,
+    run: Any,
+    sam_backend: Any,
+    shape_only: Any,
+    text_config: Any,
+    text_source: Any,
+) -> Tuple[Any, Dict[str, Any]]:
+    """Set up the arrow, text and shape runs of a prepared job; return the external arrow run, if any, and the settings."""
+    settings = configure_arrow_and_text_runs(
+        args=args,
+        arrow_config=arrow_config,
+        arrow_reference=arrow_reference,
+        items=items,
+        project=project,
+        run=run,
+        sam_backend=sam_backend,
+        text_config=text_config,
+        text_source=text_source,
+    )
     save(run / 'source_manifest.json', manifest)
     if not shape_only and fresh_arrow_code:
         # Only executable code/configuration is frozen from this reference.

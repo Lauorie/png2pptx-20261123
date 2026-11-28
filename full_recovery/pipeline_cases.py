@@ -1,6 +1,6 @@
 """Per-figure steps of the staged pipeline: run the text stage, then compose."""
 
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 import json
 import os
 from pathlib import Path
@@ -97,34 +97,20 @@ def paint_text_and_compare(
     return second
 
 
-def pipeline_compose_case(item, arrow, *, Image, code, command, editor, notify, run, settings):
-    """Compose one figure in the staged pipeline once its three branches are ready."""
-    ident = item['id']
-    folder = run / 'cases' / ident
-    folder.mkdir(parents=True, exist_ok=True)
-    marker = folder / 'completed.json'
-    if marker.exists():
-        completed = read(marker)
-        if completed.get('composition_protocol') != COMPOSITION_PROTOCOL:
-            raise ValueError('Composition policy changed; resume stages into a new run: ' + ident)
-        if sha(folder / 'combined.pptx') != completed['pptx_sha256']:
-            raise ValueError('Composed PPT changed')
-        notify(
-            ident,
-            state='completed',
-            composition='completed',
-            arrow='completed',
-            shape='completed',
-            text='completed',
-        )
-        return completed
-    if sha(item['original']) != item['source_sha256']:
-        raise ValueError('Original PNG changed')
-    shape = run / 'shape/geometry/cases' / ident / 'styling/styled.pptx'
-    text = run / 'texts' / ident / 'final/text.pptx'
-    notify(ident, composition='running')
-    shape_case = run / 'shape/geometry/cases' / ident
-    text_scene = run / 'texts' / ident / 'final/scene.json'
+def choose_and_place_images(
+    *,
+    arrow: Any,
+    editor: Any,
+    folder: Path,
+    ident: Any,
+    item: Dict[str, Any],
+    run: Any,
+    settings: Any,
+    shape: Any,
+    shape_case: Any,
+    text_scene: Any,
+) -> Tuple[Any, Dict[str, Any], Any]:
+    """Choose between native shapes and images for the case, place the images and return the first merge, the plan and the shape deck."""
     sys.path[:0] = [str(run / 'shape/code/src'), str(run / 'shape/code/vendor')]
     from shape_integration.common import Runtime
     from .quality_choice import review as choose_native
@@ -206,6 +192,49 @@ def pipeline_compose_case(item, arrow, *, Image, code, command, editor, notify, 
     )
     shutil.copy2(folder / 'vectors.pptx', folder / 'images.pptx')
     save(folder / 'images/validation.json', {'assets': texture['assets'], 'placement': placed})
+    return first, plan, shape
+
+
+def pipeline_compose_case(item, arrow, *, Image, code, command, editor, notify, run, settings):
+    """Compose one figure in the staged pipeline once its three branches are ready."""
+    ident = item['id']
+    folder = run / 'cases' / ident
+    folder.mkdir(parents=True, exist_ok=True)
+    marker = folder / 'completed.json'
+    if marker.exists():
+        completed = read(marker)
+        if completed.get('composition_protocol') != COMPOSITION_PROTOCOL:
+            raise ValueError('Composition policy changed; resume stages into a new run: ' + ident)
+        if sha(folder / 'combined.pptx') != completed['pptx_sha256']:
+            raise ValueError('Composed PPT changed')
+        notify(
+            ident,
+            state='completed',
+            composition='completed',
+            arrow='completed',
+            shape='completed',
+            text='completed',
+        )
+        return completed
+    if sha(item['original']) != item['source_sha256']:
+        raise ValueError('Original PNG changed')
+    shape = run / 'shape/geometry/cases' / ident / 'styling/styled.pptx'
+    text = run / 'texts' / ident / 'final/text.pptx'
+    notify(ident, composition='running')
+    shape_case = run / 'shape/geometry/cases' / ident
+    text_scene = run / 'texts' / ident / 'final/scene.json'
+    first, plan, shape = choose_and_place_images(
+        arrow=arrow,
+        editor=editor,
+        folder=folder,
+        ident=ident,
+        item=item,
+        run=run,
+        settings=settings,
+        shape=shape,
+        shape_case=shape_case,
+        text_scene=text_scene,
+    )
     second = paint_text_and_compare(
         Image=Image,
         arrow=arrow,

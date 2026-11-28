@@ -6,6 +6,69 @@ from .handoff import strokes, resample, distances, arrow_strokes, json_part_id
 from .choice_parts import attach_heads, colour, filled_routes, filled_terminals, port_node  # noqa: F401  older modules import them from here
 
 
+def add_part_candidate(
+    *, key: Any, length: Any, p: Any, points: Any, rows: Any, s: Any, scene: Dict[str, Any], styles: Dict[str, Any]
+) -> None:
+    """Add the shape candidate of one part, with its heads, attachments and end points, to the rows."""
+    refs = [p['object_id'] + '/' + json_part_id(key)]
+    heads = ['none', 'none']
+    attachments = []
+    node_endpoints = points[[0, -1]].copy()
+    for side, endpoint in enumerate((points[0], points[-1])):
+        dots = []
+        for k, d in scene['parts'].items():
+            ds = styles.get(k, {})
+            if d.get('object_id') != p['object_id'] or not isinstance(ds.get('fill'), str):
+                continue
+            # Triangles are attached below for simple AND compound paths,
+            # without requiring their fill to match an already-correct shaft.
+            if d.get('kind') != 'ellipse':
+                continue
+            b = np.asarray(d['bbox_2d'])
+            diameter = max(b[2:] - b[:2])
+            center = (b[:2] + b[2:]) / 2
+            if not 2 <= diameter <= max(10.0, 3 * (s.get('width_px') or 1)):
+                continue
+            if ds['fill'] != s['stroke'] and np.linalg.norm(colour(ds['fill']) - colour(s['stroke'])) > 55:
+                continue
+            if np.linalg.norm(center - endpoint) > max(4.0, diameter * 0.75):
+                continue
+            peers = []
+            for other, op in scene['parts'].items():
+                if other == key or op.get('object_id') != p['object_id']:
+                    continue
+                cs = op.get('commands', [])
+                if not cs or any(c[0] == 'Z' for c in cs):
+                    continue
+                ls = strokes(cs)
+                if len(ls) == 1 and min(np.linalg.norm(center - ls[0][i]) for i in (0, -1)) <= max(
+                    4.0, diameter * 0.75
+                ):
+                    peers.append(other)
+            if not peers:
+                dots.append(k)
+        if len(dots) == 1:
+            k = dots[0]
+            heads[side] = 'oval'
+            attachments.append(k)
+            refs.append(p['object_id'] + '/' + json_part_id(k))
+    rows.append(
+        {
+            'id': 'shape:' + key,
+            'layer': 'shape',
+            'owner': p['object_id'],
+            'key': key,
+            'keys': [key, *attachments],
+            'refs': refs,
+            'points': points,
+            'node_endpoints': node_endpoints,
+            'heads': heads,
+            'style': s,
+            'length': length,
+        }
+    )
+
+
 def candidates_of_part(*, key: Any, p: Any, rows: Any, scene: Dict[str, Any], styles: Dict[str, Any]) -> None:
     """One pass of candidates: the candidate rows one scene part contributes."""
     s = styles.get(key, {})
@@ -185,63 +248,7 @@ def candidates_of_part(*, key: Any, p: Any, rows: Any, scene: Dict[str, Any], st
     length = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
     if length < 4:
         return
-    refs = [p['object_id'] + '/' + json_part_id(key)]
-    heads = ['none', 'none']
-    attachments = []
-    node_endpoints = points[[0, -1]].copy()
-    for side, endpoint in enumerate((points[0], points[-1])):
-        dots = []
-        for k, d in scene['parts'].items():
-            ds = styles.get(k, {})
-            if d.get('object_id') != p['object_id'] or not isinstance(ds.get('fill'), str):
-                continue
-            # Triangles are attached below for simple AND compound paths,
-            # without requiring their fill to match an already-correct shaft.
-            if d.get('kind') != 'ellipse':
-                continue
-            b = np.asarray(d['bbox_2d'])
-            diameter = max(b[2:] - b[:2])
-            center = (b[:2] + b[2:]) / 2
-            if not 2 <= diameter <= max(10.0, 3 * (s.get('width_px') or 1)):
-                continue
-            if ds['fill'] != s['stroke'] and np.linalg.norm(colour(ds['fill']) - colour(s['stroke'])) > 55:
-                continue
-            if np.linalg.norm(center - endpoint) > max(4.0, diameter * 0.75):
-                continue
-            peers = []
-            for other, op in scene['parts'].items():
-                if other == key or op.get('object_id') != p['object_id']:
-                    continue
-                cs = op.get('commands', [])
-                if not cs or any(c[0] == 'Z' for c in cs):
-                    continue
-                ls = strokes(cs)
-                if len(ls) == 1 and min(np.linalg.norm(center - ls[0][i]) for i in (0, -1)) <= max(
-                    4.0, diameter * 0.75
-                ):
-                    peers.append(other)
-            if not peers:
-                dots.append(k)
-        if len(dots) == 1:
-            k = dots[0]
-            heads[side] = 'oval'
-            attachments.append(k)
-            refs.append(p['object_id'] + '/' + json_part_id(k))
-    rows.append(
-        {
-            'id': 'shape:' + key,
-            'layer': 'shape',
-            'owner': p['object_id'],
-            'key': key,
-            'keys': [key, *attachments],
-            'refs': refs,
-            'points': points,
-            'node_endpoints': node_endpoints,
-            'heads': heads,
-            'style': s,
-            'length': length,
-        }
-    )
+    add_part_candidate(key=key, length=length, p=p, points=points, rows=rows, s=s, scene=scene, styles=styles)
 
 
 def candidates(scene: Dict[str, Any], styles: Dict[str, Any], arrows: List[Any]) -> List[Any]:

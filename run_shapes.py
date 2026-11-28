@@ -4,6 +4,7 @@ Prepare on the submit host; run inference, pixel fitting and rendering in rjob.
 No historical shape/image detections, fitted scenes or semantic seeds are used.
 """
 
+from typing import Any
 import argparse
 import fcntl
 import os
@@ -23,6 +24,120 @@ sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor'), str(ROOT / 'experiment/
 from run_shapes_case import process_case  # noqa: E402
 from run_shapes_io import read, save, sha  # noqa: E402,F401
 from run_shapes_prepare import input_records, prepare  # noqa: E402,F401  callers use run_shapes.prepare
+
+
+def process_cases(
+    *,
+    Image: Any,
+    fitz: Any,
+    items: Any,
+    process_unlimited: Any,
+    progress: Any,
+    report_root: Any,
+    results: Any,
+    run: Any,
+    settings: Any,
+    zipfile: Any,
+) -> None:
+    """Process every case on the fit, style and SAM pools; raise when any case failed."""
+
+    def process(item, fit_pool, style_pool, sam_pool):
+        slot_config = settings.get('case_slot_config')
+        if slot_config:
+            from full_recovery.case_slots import CaseSlots
+
+            with CaseSlots(slot_config, 'shape').acquire(item['id']):
+                return process_unlimited(item, fit_pool, style_pool, sam_pool)
+        return process_unlimited(item, fit_pool, style_pool, sam_pool)
+
+    progress()
+    with (
+        ThreadPoolExecutor(max_workers=settings.get('fitting_workers', 24)) as fit_pool,
+        ThreadPoolExecutor(max_workers=settings.get('styling_workers', 16)) as style_pool,
+        ThreadPoolExecutor(max_workers=8) as sam_pool,
+        ThreadPoolExecutor(max_workers=settings.get('case_workers', 2)) as case_pool,
+    ):
+        pending = {case_pool.submit(process, item, fit_pool, style_pool, sam_pool): item for item in items}
+        for future in as_completed(pending):
+            item = pending[future]
+            try:
+                row = future.result()
+            except Exception as exc:
+                row = {'id': item['id'], 'state': 'failed', 'error': str(exc), 'traceback': traceback.format_exc()}
+                save(run / 'geometry/cases' / item['id'] / 'failure.json', row)
+                print('CASE_FAILED', row, flush=True)
+            results[item['id']] = row
+            progress()
+        if settings.get('resume_transport_cases_once', False):
+
+            def transient_transport(row):
+                error = row.get('error', '')
+                return (
+                    'Incomplete model transport' in error
+                    or 'Model transport failed' in error
+                    and any(f'HTTP {status}' in error for status in (408, 425, 429, 500, 502, 503, 504))
+                )
+
+            retry = [
+                item
+                for item in items
+                if results[item['id']]['state'] == 'failed' and transient_transport(results[item['id']])
+            ]
+            # Retry only interrupted streams and transient provider statuses;
+            # completed case receipts are hash-checked and skipped.
+            retried = {case_pool.submit(process, item, fit_pool, style_pool, sam_pool): item for item in retry}
+            for future in as_completed(retried):
+                item = retried[future]
+                try:
+                    row = future.result()
+                except Exception as exc:
+                    row = {'id': item['id'], 'state': 'failed', 'error': str(exc), 'traceback': traceback.format_exc()}
+                    save(run / 'geometry/cases' / item['id'] / 'failure.json', row)
+                results[item['id']] = row
+                progress()
+    bundle_root = report_root / 'delivery'
+    bundle_root.mkdir(parents=True, exist_ok=True)
+    pdf = fitz.open()
+    for item in items:
+        comparison = run / 'delivery' / item['id'] / 'comparison.png'
+        if comparison.exists():
+            with Image.open(comparison) as im:
+                w, h = im.size
+            page = pdf.new_page(width=960, height=960 * h / w + 24)
+            page.insert_text((10, 16), item['id'])
+            page.insert_image(fitz.Rect(0, 24, 960, 960 * h / w + 24), filename=str(comparison))
+    if len(pdf):
+        pdf.save(bundle_root / 'comparison_125.pdf', garbage=4, deflate=True)
+    pdf.close()
+    with zipfile.ZipFile(bundle_root / 'editable_shapes.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
+        for item in items:
+            path = run / 'delivery' / item['id'] / 'shapes.pptx'
+            if path.exists():
+                archive.write(path, item['id'] + '.pptx')
+    failed = [k for k, v in results.items() if v['state'] == 'failed']
+    final = {
+        'state': 'completed_with_failures'
+        if failed
+        else 'completed_with_unresolved'
+        if any(v['state'] != 'completed' for v in results.values())
+        else 'completed',
+        'expected': len(items),
+        'exported': len(items) - len(failed),
+        'failed': failed,
+        'cases': results,
+        'maximum_stroke_width_pt': settings['maximum_stroke_width_pt'],
+        'scope': 'shape_geometry_and_style',
+        'original_inputs_unchanged': all(sha(i['original']) == i['source_sha256'] for i in items),
+        'at': time.time(),
+        'visual_accuracy_verified': False,
+    }
+    save(report_root / 'summary.json', final)
+    if report_root == run:
+        save(run / 'delivery/validation.json', final)
+    else:
+        save(report_root / 'validation.json', final)
+    if failed:
+        raise RuntimeError(str(len(failed)) + ' cases failed; checkpoints retained')
 
 
 def execute(run, *, resume_settings=None, selected_ids=None, report_root=None):
@@ -191,103 +306,18 @@ def execute(run, *, resume_settings=None, selected_ids=None, report_root=None):
         zipfile=zipfile,
     )
 
-    def process(item, fit_pool, style_pool, sam_pool):
-        slot_config = settings.get('case_slot_config')
-        if slot_config:
-            from full_recovery.case_slots import CaseSlots
-
-            with CaseSlots(slot_config, 'shape').acquire(item['id']):
-                return process_unlimited(item, fit_pool, style_pool, sam_pool)
-        return process_unlimited(item, fit_pool, style_pool, sam_pool)
-
-    progress()
-    with (
-        ThreadPoolExecutor(max_workers=settings.get('fitting_workers', 24)) as fit_pool,
-        ThreadPoolExecutor(max_workers=settings.get('styling_workers', 16)) as style_pool,
-        ThreadPoolExecutor(max_workers=8) as sam_pool,
-        ThreadPoolExecutor(max_workers=settings.get('case_workers', 2)) as case_pool,
-    ):
-        pending = {case_pool.submit(process, item, fit_pool, style_pool, sam_pool): item for item in items}
-        for future in as_completed(pending):
-            item = pending[future]
-            try:
-                row = future.result()
-            except Exception as exc:
-                row = {'id': item['id'], 'state': 'failed', 'error': str(exc), 'traceback': traceback.format_exc()}
-                save(run / 'geometry/cases' / item['id'] / 'failure.json', row)
-                print('CASE_FAILED', row, flush=True)
-            results[item['id']] = row
-            progress()
-        if settings.get('resume_transport_cases_once', False):
-
-            def transient_transport(row):
-                error = row.get('error', '')
-                return (
-                    'Incomplete model transport' in error
-                    or 'Model transport failed' in error
-                    and any(f'HTTP {status}' in error for status in (408, 425, 429, 500, 502, 503, 504))
-                )
-
-            retry = [
-                item
-                for item in items
-                if results[item['id']]['state'] == 'failed' and transient_transport(results[item['id']])
-            ]
-            # Retry only interrupted streams and transient provider statuses;
-            # completed case receipts are hash-checked and skipped.
-            retried = {case_pool.submit(process, item, fit_pool, style_pool, sam_pool): item for item in retry}
-            for future in as_completed(retried):
-                item = retried[future]
-                try:
-                    row = future.result()
-                except Exception as exc:
-                    row = {'id': item['id'], 'state': 'failed', 'error': str(exc), 'traceback': traceback.format_exc()}
-                    save(run / 'geometry/cases' / item['id'] / 'failure.json', row)
-                results[item['id']] = row
-                progress()
-    bundle_root = report_root / 'delivery'
-    bundle_root.mkdir(parents=True, exist_ok=True)
-    pdf = fitz.open()
-    for item in items:
-        comparison = run / 'delivery' / item['id'] / 'comparison.png'
-        if comparison.exists():
-            with Image.open(comparison) as im:
-                w, h = im.size
-            page = pdf.new_page(width=960, height=960 * h / w + 24)
-            page.insert_text((10, 16), item['id'])
-            page.insert_image(fitz.Rect(0, 24, 960, 960 * h / w + 24), filename=str(comparison))
-    if len(pdf):
-        pdf.save(bundle_root / 'comparison_125.pdf', garbage=4, deflate=True)
-    pdf.close()
-    with zipfile.ZipFile(bundle_root / 'editable_shapes.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
-        for item in items:
-            path = run / 'delivery' / item['id'] / 'shapes.pptx'
-            if path.exists():
-                archive.write(path, item['id'] + '.pptx')
-    failed = [k for k, v in results.items() if v['state'] == 'failed']
-    final = {
-        'state': 'completed_with_failures'
-        if failed
-        else 'completed_with_unresolved'
-        if any(v['state'] != 'completed' for v in results.values())
-        else 'completed',
-        'expected': len(items),
-        'exported': len(items) - len(failed),
-        'failed': failed,
-        'cases': results,
-        'maximum_stroke_width_pt': settings['maximum_stroke_width_pt'],
-        'scope': 'shape_geometry_and_style',
-        'original_inputs_unchanged': all(sha(i['original']) == i['source_sha256'] for i in items),
-        'at': time.time(),
-        'visual_accuracy_verified': False,
-    }
-    save(report_root / 'summary.json', final)
-    if report_root == run:
-        save(run / 'delivery/validation.json', final)
-    else:
-        save(report_root / 'validation.json', final)
-    if failed:
-        raise RuntimeError(str(len(failed)) + ' cases failed; checkpoints retained')
+    process_cases(
+        Image=Image,
+        fitz=fitz,
+        items=items,
+        process_unlimited=process_unlimited,
+        progress=progress,
+        report_root=report_root,
+        results=results,
+        run=run,
+        settings=settings,
+        zipfile=zipfile,
+    )
 
 
 def main() -> None:

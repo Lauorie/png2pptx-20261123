@@ -35,77 +35,10 @@ def isolate_repair_parts(raw: Dict[str, Any], scene: Dict[str, Any]) -> Dict[str
     return result
 
 
-def review(scene, item, workspace, folder, runtime, options, existing, assets, threshold, round_index):
-    folder.mkdir(parents=True, exist_ok=True)
-    size = item['input_size']
-    mode = coordinate_mode(options)
-    objects = [{**o, 'bbox_2d': mapped_box(o['bbox_2d'], item['source_size'], size)} for o in existing]
-    with Image.open(workspace / item['input']) as image:
-        overlay(image, objects, folder / 'inventory.png')
-    # Source pixels inside an overlay conceal precisely the missing children
-    # this existing coverage stage needs to find.
-    from .views import geometry_only
-
-    geometry_only(
-        {'parts': list(scene['parts'].values())}, item['source_size'], folder / 'geometry_original.png', labels=False
-    )
-    with Image.open(folder / 'geometry_original.png') as image:
-        image.resize(tuple(size), Image.Resampling.LANCZOS).save(folder / 'fit.png')
-    candidate_spec = schema(
-        {
-            'label': {'type': 'string', 'minLength': 1},
-            'kind': {'type': 'string', 'minLength': 1},
-            'bbox_2d': {'type': 'array', 'minItems': 4, 'maxItems': 4, 'items': {'type': 'number'}},
-            'reason': {'type': 'string', 'minLength': 1},
-        }
-    )
-    pair = schema(
-        {
-            'object_ids': {
-                'type': 'array',
-                'items': {'type': 'string'},
-                'minItems': 2,
-                'maxItems': 2,
-                'uniqueItems': True,
-            },
-            'reason': {'type': 'string', 'minLength': 1},
-        }
-    )
-    repair = schema(
-        {
-            'object_id': {'type': 'string'},
-            'issues': {
-                'type': 'array',
-                'minItems': 1,
-                'items': schema(
-                    {
-                        'kind': {'enum': ['missing', 'extra']},
-                        'part_ids': {'type': 'array', 'items': {'type': 'string'}, 'uniqueItems': True},
-                        'evidence': {'type': 'string', 'minLength': 1},
-                        'action': {'type': 'string', 'minLength': 1},
-                    }
-                ),
-            },
-        }
-    )
-    repair['properties']['source_extent'] = {'type': 'array', 'minItems': 4, 'maxItems': 4, 'items': {'type': 'number'}}
-    spec = schema(
-        {
-            'status': {'enum': ['complete', 'uncertain']},
-            'new_objects': {
-                'type': 'array',
-                'items': candidate_spec,
-                'maxItems': options['max_new_candidates_per_round'],
-            },
-            'possible_duplicates': {'type': 'array', 'items': pair},
-            'uncertain': {'type': 'array', 'items': {'type': 'string'}},
-            'repair_existing': {'type': 'array', 'items': repair},
-        }
-    )
-    ids = {o['id'] for o in existing}
-    if ids:
-        pair['properties']['object_ids']['items']['enum'] = sorted(ids)
-        repair['properties']['object_id']['enum'] = sorted(ids)
+def coverage_prompt(
+    *, assets: Any, existing: Any, item: Dict[str, Any], scene: Dict[str, Any], size: Any, spec: Any
+) -> Dict[str, Any]:
+    """The prompt of the coverage review: scope, image size, fitted objects and image assets."""
     prompt = {
         'version': 'shape_integration.fit_coverage.12',
         'scope': SHAPE_SCOPE,
@@ -179,6 +112,81 @@ def review(scene, item, workspace, folder, runtime, options, existing, assets, t
             }
             for a in assets
         ]
+    return prompt
+
+
+def review(scene, item, workspace, folder, runtime, options, existing, assets, threshold, round_index):
+    folder.mkdir(parents=True, exist_ok=True)
+    size = item['input_size']
+    mode = coordinate_mode(options)
+    objects = [{**o, 'bbox_2d': mapped_box(o['bbox_2d'], item['source_size'], size)} for o in existing]
+    with Image.open(workspace / item['input']) as image:
+        overlay(image, objects, folder / 'inventory.png')
+    # Source pixels inside an overlay conceal precisely the missing children
+    # this existing coverage stage needs to find.
+    from .views import geometry_only
+
+    geometry_only(
+        {'parts': list(scene['parts'].values())}, item['source_size'], folder / 'geometry_original.png', labels=False
+    )
+    with Image.open(folder / 'geometry_original.png') as image:
+        image.resize(tuple(size), Image.Resampling.LANCZOS).save(folder / 'fit.png')
+    candidate_spec = schema(
+        {
+            'label': {'type': 'string', 'minLength': 1},
+            'kind': {'type': 'string', 'minLength': 1},
+            'bbox_2d': {'type': 'array', 'minItems': 4, 'maxItems': 4, 'items': {'type': 'number'}},
+            'reason': {'type': 'string', 'minLength': 1},
+        }
+    )
+    pair = schema(
+        {
+            'object_ids': {
+                'type': 'array',
+                'items': {'type': 'string'},
+                'minItems': 2,
+                'maxItems': 2,
+                'uniqueItems': True,
+            },
+            'reason': {'type': 'string', 'minLength': 1},
+        }
+    )
+    repair = schema(
+        {
+            'object_id': {'type': 'string'},
+            'issues': {
+                'type': 'array',
+                'minItems': 1,
+                'items': schema(
+                    {
+                        'kind': {'enum': ['missing', 'extra']},
+                        'part_ids': {'type': 'array', 'items': {'type': 'string'}, 'uniqueItems': True},
+                        'evidence': {'type': 'string', 'minLength': 1},
+                        'action': {'type': 'string', 'minLength': 1},
+                    }
+                ),
+            },
+        }
+    )
+    repair['properties']['source_extent'] = {'type': 'array', 'minItems': 4, 'maxItems': 4, 'items': {'type': 'number'}}
+    spec = schema(
+        {
+            'status': {'enum': ['complete', 'uncertain']},
+            'new_objects': {
+                'type': 'array',
+                'items': candidate_spec,
+                'maxItems': options['max_new_candidates_per_round'],
+            },
+            'possible_duplicates': {'type': 'array', 'items': pair},
+            'uncertain': {'type': 'array', 'items': {'type': 'string'}},
+            'repair_existing': {'type': 'array', 'items': repair},
+        }
+    )
+    ids = {o['id'] for o in existing}
+    if ids:
+        pair['properties']['object_ids']['items']['enum'] = sorted(ids)
+        repair['properties']['object_id']['enum'] = sorted(ids)
+    prompt = coverage_prompt(assets=assets, existing=existing, item=item, scene=scene, size=size, spec=spec)
     if mode == 'norm1000':
         prompt.pop('image_size')
         prompt['local_coordinates'] = {'convention': NORM1000_BOX_CONVENTION}

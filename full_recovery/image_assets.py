@@ -1,6 +1,6 @@
 """One owner, one visual decision, one raster commit (including old registries)."""
 
-from typing import Any, Dict
+from typing import Any, Dict, Set, Tuple
 
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -36,48 +36,10 @@ from .image_review_owner import ASSET_SCOPE_PROTOCOL, review_owner  # noqa: F401
 from .part_extent import part_extent
 
 
-def review(
-    scene,
-    styles,
-    arrows,
-    texts,
-    source,
-    native_preview,
-    folder,
-    runtime,
-    *,
-    images=(),
-    selected=None,
-    protected_keys=(),
-    editor=None,
-    cached_assets=(),
-    defer_cleanup=False,
-    preserve_icon_pixels=False,
-):
-    """The old registry is evidence for this decision, not a later insertion queue."""
-    from shape_integration.common import save, sha
-    from .image_edit import transparent_exterior
-
-    # Failed fits remain in the source scene for geometry repair, but have no
-    # native footprint to compare, replace or protect. Keep their owners and
-    # localized source bounds: an empty/partial owner still needs review.
-    unfitted = {k: p for k, p in scene['parts'].items() if p.get('status', 'ok') != 'ok' or p.get('bbox_2d') is None}
-    if unfitted:
-        scene = {**scene, 'parts': {k: p for k, p in scene['parts'].items() if k not in unfitted}}
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    with Image.open(source) as im:
-        clean = im.convert('RGB')
-    with Image.open(native_preview) as im:
-        native = im.convert('RGB')
-    if native.size != clean.size:
-        raise ValueError('Asset review requires original coordinates')
-    from .source_ellipsis import observe as observe_ellipsis, clear_image_copies
-
-    native_ellipsis = observe_ellipsis(clean, texts, arrows)
-    matched, unmatched = owner_matches(scene, images)
-    ids = set(texture_candidates(scene, editor is not None) if selected is None else selected)
-    ids.update(matched)
+def nominate_registry_parts(
+    *, ids: Any, scene: Dict[str, Any], unmatched: Any
+) -> Tuple[Set[Any], Set[Any], Dict[str, Any]]:
+    """Find the objects delegated to images or left incomplete, and the parts each registered image covers."""
     ids.update(oid for oid in scene['objects'] if compact_unit(scene, oid))
     # A selected partial fit can retain a correct frame while omitting its
     # payload. Its existing completeness record nominates the same visual
@@ -131,6 +93,52 @@ def review(
         ]
         if keys:
             registry_parts[a['id']] = keys
+    return delegated_only, incomplete, registry_parts
+
+
+def review(
+    scene,
+    styles,
+    arrows,
+    texts,
+    source,
+    native_preview,
+    folder,
+    runtime,
+    *,
+    images=(),
+    selected=None,
+    protected_keys=(),
+    editor=None,
+    cached_assets=(),
+    defer_cleanup=False,
+    preserve_icon_pixels=False,
+):
+    """The old registry is evidence for this decision, not a later insertion queue."""
+    from shape_integration.common import save, sha
+    from .image_edit import transparent_exterior
+
+    # Failed fits remain in the source scene for geometry repair, but have no
+    # native footprint to compare, replace or protect. Keep their owners and
+    # localized source bounds: an empty/partial owner still needs review.
+    unfitted = {k: p for k, p in scene['parts'].items() if p.get('status', 'ok') != 'ok' or p.get('bbox_2d') is None}
+    if unfitted:
+        scene = {**scene, 'parts': {k: p for k, p in scene['parts'].items() if k not in unfitted}}
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    with Image.open(source) as im:
+        clean = im.convert('RGB')
+    with Image.open(native_preview) as im:
+        native = im.convert('RGB')
+    if native.size != clean.size:
+        raise ValueError('Asset review requires original coordinates')
+    from .source_ellipsis import observe as observe_ellipsis, clear_image_copies
+
+    native_ellipsis = observe_ellipsis(clean, texts, arrows)
+    matched, unmatched = owner_matches(scene, images)
+    ids = set(texture_candidates(scene, editor is not None) if selected is None else selected)
+    ids.update(matched)
+    delegated_only, incomplete, registry_parts = nominate_registry_parts(ids=ids, scene=scene, unmatched=unmatched)
     covered = {k for keys in registry_parts.values() for k in keys}
     # A matched image can contain subowners too. Include their complete native
     # footprint in the same representation decision, within the existing crop.

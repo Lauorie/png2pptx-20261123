@@ -80,35 +80,10 @@ def scope_item(
         issues.append(local_receipts[-1])
 
 
-def review_scope(
-    region,
-    *,
-    arrow_pptx,
-    assets,
-    clean,
-    folder,
-    image_contains,
-    punctuation,
-    render_native,
-    runtime,
-    save,
-    scene,
-    shape_pptx,
-    shared_native,
-    styles,
-):
-    """Review one region of the source: list what is drawn there, then map it to the native parts that realise it."""
-    local = folder / region['id']
-    local.mkdir(parents=True, exist_ok=True)
-    box = tuple(np.rint(region['box']).astype(int))
-    crop = clean.crop(box)
-    factor = min(3.0, 1600 / max(crop.size))
-    if max(crop.size) * factor < 900:
-        factor = 900 / max(crop.size)
-    size = tuple(max(2, round(v * factor)) for v in crop.size)
-    scale = np.array(size) / np.array(crop.size)
-    crop.resize(size, Image.Resampling.LANCZOS).save(local / 'source.png')
-    asset_meta = []
+def scope_inventory_prompt(
+    *, asset_meta: Any, assets: Any, box: Any, punctuation: Any, scale: Any, size: Any
+) -> Tuple[Any, Dict[str, Any]]:
+    """Collect the image assets inside the review box and build the inventory prompt; return the asset ids and the prompt."""
     for asset in assets:
         b = np.asarray(asset['source_box_half_open'], float)
         if np.any(b[:2] > box[2:]) or np.any(np.asarray(box[:2]) > b[2:]):
@@ -171,6 +146,41 @@ def review_scope(
             'uncertain': [],
         },
     }
+    return asset_ids, inventory_prompt
+
+
+def review_scope(
+    region,
+    *,
+    arrow_pptx,
+    assets,
+    clean,
+    folder,
+    image_contains,
+    punctuation,
+    render_native,
+    runtime,
+    save,
+    scene,
+    shape_pptx,
+    shared_native,
+    styles,
+):
+    """Review one region of the source: list what is drawn there, then map it to the native parts that realise it."""
+    local = folder / region['id']
+    local.mkdir(parents=True, exist_ok=True)
+    box = tuple(np.rint(region['box']).astype(int))
+    crop = clean.crop(box)
+    factor = min(3.0, 1600 / max(crop.size))
+    if max(crop.size) * factor < 900:
+        factor = 900 / max(crop.size)
+    size = tuple(max(2, round(v * factor)) for v in crop.size)
+    scale = np.array(size) / np.array(crop.size)
+    crop.resize(size, Image.Resampling.LANCZOS).save(local / 'source.png')
+    asset_meta = []
+    asset_ids, inventory_prompt = scope_inventory_prompt(
+        asset_meta=asset_meta, assets=assets, box=box, punctuation=punctuation, scale=scale, size=size
+    )
     observer = runtime.for_stage(reasoning_effort='low') if hasattr(runtime, 'for_stage') else runtime
     inventory = observer.call(
         local / 'source_calls',
