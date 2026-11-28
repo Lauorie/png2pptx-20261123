@@ -130,3 +130,19 @@ def test_modules_split_off_since_the_finished_run_are_staged_with_their_siblings
     assert not (code / "unrelated").exists() and not (code / "run.py").exists()
     manifest = json.loads((world["target"] / "shape/code_sha256.json").read_text())
     assert manifest["src/shape_parts.py"] == _sha(code / "src/shape_parts.py")
+
+
+def test_a_module_split_off_a_root_entry_script_is_staged_with_it(world: dict) -> None:
+    listing = world["source"] / "shape/code_sha256.json"
+    entry = _write(world["source"] / "shape/code/run_shapes.py", "OLD = 1\n")
+    listing.write_text(json.dumps({**json.loads(listing.read_text()), "run_shapes.py": _sha(entry)}))
+    _write(world["project"] / "run_shapes.py", "CURRENT = 1\n")
+    _write(world["project"] / "run_shapes_case.py", "SPLIT_OFF = 2\n")
+    _write(world["project"] / "run_other.py", "NOT_SHAPE_CODE = 1\n")
+    stage(world["source"], world["target"], {})
+    code = world["target"] / "shape/code"
+    assert (code / "run_shapes.py").read_text() == "CURRENT = 1\n"
+    assert (code / "run_shapes_case.py").read_text() == "SPLIT_OFF = 2\n"
+    assert not (code / "run_other.py").exists()
+    manifest = json.loads((world["target"] / "shape/code_sha256.json").read_text())
+    assert manifest["run_shapes_case.py"] == _sha(code / "run_shapes_case.py")

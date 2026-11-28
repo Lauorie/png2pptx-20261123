@@ -17,6 +17,7 @@ import logging
 import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Mapping
+from .shape_entry import shape_entry_files
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +72,10 @@ def _stage_shape_code(project: Path, source: Path, target: Path) -> None:
             if relative not in manifest:
                 shutil.copy2(current, new / relative)
                 manifest[relative] = _sha(new / relative)
+    if 'run_shapes.py' in manifest:
+        for current in shape_entry_files(project):
+            shutil.copy2(current, new / current.name)
+            manifest[current.name] = _sha(new / current.name)
     _save(target / 'shape/code_sha256.json', manifest)
     shutil.copy2(source / 'shape/pipeline_config.json', target / 'shape/pipeline_config.json')
 

@@ -7,6 +7,7 @@ import shutil
 import time
 
 from .json_files import read, save, sha
+from .shape_entry import shape_entry_files
 from .text_product_validation import verify
 
 
@@ -77,7 +78,8 @@ def prepare(source, run, key_file):
             'api_gateway.py',
         ):
             shutil.copy2(project / 'full_recovery' / name, run / 'code/full_recovery' / name)
-        shutil.copy2(project / 'run_shapes.py', run / 'shape/code/run_shapes.py')
+        for entry in shape_entry_files(project):
+            shutil.copy2(entry, run / 'shape/code' / entry.name)
         shutil.copy2(project / 'full_recovery/case_slots.py', run / 'shape/code/full_recovery/case_slots.py')
         (run / 'code/branches_only.py').write_text(
             'from full_recovery.branches_only import main\nif __name__ == "__main__": main()\n'
