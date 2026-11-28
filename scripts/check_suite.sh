@@ -34,3 +34,13 @@ if [ -n "$NEW" ]; then
   exit 1
 fi
 echo "no new failures ($(wc -l < "$NOW") known)"
+# Layout is checked when the formatter is installed; see scripts/normalize.py.
+RUFF="${PNG2PPTX_TOOLS:-$REPO/../tools-venv}/bin/ruff"
+if [ -x "$RUFF" ]; then
+  LIVE=(full_recovery src png2pptx scripts experiment experiments chat_to_messages_adapter images_edits_adapter vendor tests tests_text_backend)
+  if ! "$PYTHON" scripts/normalize.py --check --ruff "$RUFF" "${LIVE[@]}" *.py > "$LOG" 2>&1 || grep -q "would reformat" "$LOG"; then
+    grep -E "would reformat|REFUSED" "$LOG" | grep -v "sam_evidence.py"
+    if grep -E "would reformat" "$LOG" > /dev/null; then echo "run scripts/normalize.py on the files above"; exit 1; fi
+  fi
+  echo "layout is normal"
+fi

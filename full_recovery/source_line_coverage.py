@@ -5,7 +5,7 @@ arrow because another branch happens to contain more geometry.
 """
 
 import numpy as np
-from .handoff import distances
+from .stroke_geometry import distances
 
 
 def visible_points(row, rgb):

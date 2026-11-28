@@ -40,7 +40,7 @@ def source_unique_pattern(centers, extents, xy, diam, rgb, pigment):
 
 
 def resolve(scene, styles, rows, source, arrows=()):
-    from .handoff import strokes
+    from .stroke_geometry import strokes
     from .source_ellipsis import observe
 
     with Image.open(source) as opened:

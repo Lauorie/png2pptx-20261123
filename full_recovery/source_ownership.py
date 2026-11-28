@@ -78,7 +78,7 @@ def scopes(rows, size, scene=None):
             # A crossing or a large bounding box is context, not a reason to
             # join disconnected line reviews into one enormous network call.
             # This only locates competitors; source pixels still decide them.
-            from .handoff import distances
+            from .stroke_geometry import distances
 
             related = False
             for shape in region['rows']:
@@ -639,7 +639,7 @@ def select_mapping(runtime, local, prompt, images, objects, aliases, assets, box
         supplied = dict(list((k, aliases[k]) for k in aliases if k in keys)[:64])
         prior = {k: v['keep_ids'] for k, v in (previous or {}).items()}
         if previous is not None:
-            from .handoff import distances
+            from .stroke_geometry import distances
 
             fresh = [aliases[k] for k in supplied]
             visible_prior = {}

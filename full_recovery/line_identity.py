@@ -27,7 +27,7 @@ def compatible(shape_style, arrow_style):
 
 def distinct_source_routes(rgb, a, b):
     """Protect two independently visible paths even when they share both nodes."""
-    from .handoff import distances
+    from .stroke_geometry import distances
 
     def supported(row, other):
         points = np.asarray(row['points'], float)

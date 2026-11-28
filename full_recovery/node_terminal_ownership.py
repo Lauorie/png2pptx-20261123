@@ -8,7 +8,7 @@ directional heads, arrow algorithms and other nodes are outside this decision.
 import numpy as np
 from PIL import Image
 from shapely.geometry import Point, Polygon
-from .handoff import strokes
+from .stroke_geometry import strokes
 
 
 def observe(scene, styles, arrows, source, excluded=()):

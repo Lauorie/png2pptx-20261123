@@ -7,11 +7,11 @@
     "experiment/style_line_sam/evaluate.py": 478,
     "full_recovery/api_gateway.py": 498,
     "full_recovery/compose.py": 703,
-    "full_recovery/handoff.py": 1338,
+    "full_recovery/handoff.py": 1297,
     "full_recovery/image_assets.py": 1448,
     "full_recovery/merge_existing.py": 765,
     "full_recovery/pipeline.py": 512,
-    "full_recovery/prepare.py": 479,
+    "full_recovery/prepare.py": 468,
     "full_recovery/quality_choice.py": 2339,
     "full_recovery/source_ownership.py": 1301,
     "full_recovery/split_coordinator.py": 442,
@@ -37,18 +37,6 @@
     "src/shape_integration/styling/occlusion.py": 562
   },
   "full_recovery_mutual_imports": [
-    [
-      "handoff",
-      "line_identity"
-    ],
-    [
-      "handoff",
-      "node_terminal_ownership"
-    ],
-    [
-      "handoff",
-      "source_dot_ownership"
-    ],
     [
       "image_assets",
       "image_edit"
