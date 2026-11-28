@@ -12,6 +12,7 @@ from ..common import save, read, sha, digest, now, usage, intersect
 from ..fitting.paths import sample_commands
 from . import PROTOCOL
 from . import geometry as geo, contracts, prompts, model, export
+import functools
 
 
 def discover(source, folder, runtime, opt, pool):
@@ -415,6 +416,33 @@ def duplicate(a, b, tolerance):
     return True
 
 
+def publish_case(final=False, *, base, folder, records, source, stage, total):
+    values = [records[k] for k in sorted(records) if records[k].get('geometry') and records[k].get('styles')]
+    save(
+        folder / 'scene.json',
+        {
+            'source_sha256': sha(source),
+            'objects': values,
+            'records': records,
+            'state': 'finished' if final else 'running',
+        },
+    )
+    if values:
+        with Image.open(source) as im:
+            size = im.size
+        temp = folder / 'arrows.partial.pptx'
+        export.write(values, size, temp)
+        temp.replace(folder / 'arrows.pptx')
+        if base:
+            temp = folder / 'combined.partial.pptx'
+            export.write(values, size, temp, base)
+            temp.replace(folder / 'combined.pptx')
+    save(
+        folder / 'progress.json',
+        {'stage': 'finished' if final else stage, 'done': len(records), 'total': total, 'updated_utc': now()},
+    )
+
+
 def run_case(
     source,
     folder,
@@ -498,31 +526,9 @@ def run_case(
     save(folder / 'progress.json', {'stage': stage, 'done': len(records), 'total': total})
     progress(stage, len(records), total)
 
-    def publish(final=False):
-        values = [records[k] for k in sorted(records) if records[k].get('geometry') and records[k].get('styles')]
-        save(
-            folder / 'scene.json',
-            {
-                'source_sha256': sha(source),
-                'objects': values,
-                'records': records,
-                'state': 'finished' if final else 'running',
-            },
-        )
-        if values:
-            with Image.open(source) as im:
-                size = im.size
-            temp = folder / 'arrows.partial.pptx'
-            export.write(values, size, temp)
-            temp.replace(folder / 'arrows.pptx')
-            if base:
-                temp = folder / 'combined.partial.pptx'
-                export.write(values, size, temp, base)
-                temp.replace(folder / 'combined.pptx')
-        save(
-            folder / 'progress.json',
-            {'stage': 'finished' if final else stage, 'done': len(records), 'total': total, 'updated_utc': now()},
-        )
+    publish = functools.partial(
+        publish_case, base=base, folder=folder, records=records, source=source, stage=stage, total=total
+    )
 
     for fut in as_completed(jobs):
         c = jobs[fut]

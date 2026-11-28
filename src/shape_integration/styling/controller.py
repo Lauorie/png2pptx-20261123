@@ -26,6 +26,8 @@ from .live import publish
 from .native_stroke import NativeFitter, PROTOCOL as NATIVE_PROTOCOL
 from .width_limit import limit as limit_width
 from .stroke_fit import fit as fit_stroke
+import functools
+from .controller_steps import apply_style, fit_style_key, observed_order, render_style  # noqa: F401  older modules import them from here
 
 SCHEDULING_PROTOCOL = 'semantic_then_native_fit_reviewed_commit.21'
 LINE_PROTOCOL = NATIVE_PROTOCOL
@@ -273,33 +275,6 @@ def affected_review_units(units, table, previous, current, previous_order, curre
             keys = list(unit['keys'])
         result.append({**unit, 'review_keys': keys})
     return result, changed, reordered
-
-
-def observed_order(table, geoms, relations, key, behind=(), in_front_of=(), origin='critic', *, scene=None):
-    """Apply a part observation only to its named parts, including across owners."""
-    before = copy.deepcopy((relations.get('internal_model_edges', []), relations.get('cross_part_model_edges', [])))
-    edges = list(relations.get('internal_model_edges', []))
-    for back, front in [(key, p) for p in behind] + [(p, key) for p in in_front_of]:
-        if back == front or not geoms[back].intersects(geoms[front]):
-            continue
-        back_owner, front_owner = table[back]['object_id'], table[front]['object_id']
-        if back_owner != front_owner:
-            cross = [e for e in relations.get('cross_part_model_edges', []) if (e['back'], e['front']) != (front, back)]
-            if not any((e['back'], e['front']) == (back, front) for e in cross):
-                cross.append({'back': back, 'front': front, 'origin': origin})
-            relations['cross_part_model_edges'] = cross
-            continue
-        enclosure = table[front]['kind'] in ('rectangle', 'rounded_rectangle', 'ellipse')
-        if enclosure and geoms[front].area > geoms[back].area and geoms[front].covers(geoms[back]):
-            relations.setdefault('rejected_internal_orders', []).append(
-                {'back': back, 'front': front, 'origin': origin, 'reason': 'contained_part_behind_own_container'}
-            )
-            continue
-        edges = [e for e in edges if (e['back'], e['front']) != (front, back)]
-        if not any((e['back'], e['front']) == (back, front) for e in edges):
-            edges.append({'back': back, 'front': front, 'origin': origin})
-    relations['internal_model_edges'] = edges
-    return before != (relations.get('internal_model_edges', []), relations.get('cross_part_model_edges', []))
 
 
 def order_feedback(key, value, order):
@@ -888,111 +863,54 @@ def run_case(
     visual_pattern_feedback = {}
     source_patterns = {}
 
-    def fit_key(key, value, feedback=None):
-        # A coarse rule proposal has not established a broken stroke. Only a
-        # confirmed numerical measurement or explicit critic category survives
-        # an inconclusive refit; unknown does not promote the rule's guess.
-        feedback = list(feedback or [])
-        if key in visual_pattern_feedback and not any(r.get('sam_visual_evidence') for r in feedback):
-            feedback.append(visual_pattern_feedback[key])
-        previous_confirmed = key in confirmed_patterns
-        previous = confirmed_patterns.get(key, {'dash': 'solid'})
-        value = {**value, 'dash': previous['dash']}
-        value.pop('dash_pattern_px', None)
-        if previous.get('dash_pattern_px'):
-            value['dash_pattern_px'] = previous['dash_pattern_px']
-        if feedback and value.get('width_px') is None and any(row.get('expected_stroke_width') for row in feedback):
-            value['width_px'] = styles[key].get('width_px')
-        with pixel_slots or nullcontext():
-            hidden = excluded(key, styles)
-            fitted, line = fitter.fit(
-                key,
-                value,
-                feedback=feedback,
-                excluded=lookup(hidden),
-                visibility_id=digest(hidden.wkb_hex),
-                source_pattern=source_patterns.get(key),
-            )
-        evidence[key]['line'] = line
-        if line.get('dash_reliable') or line.get('pattern_origin') in (
-            'critic_category_with_unknown_numeric_pattern',
-            'glm_sam_rgb_visual_observation',
-            'critic_source_render_observation',
-            'source_style_with_conflicting_numeric_pattern',
-        ):
-            confirmed_patterns[key] = {
-                field: copy.deepcopy(fitted[field]) for field in ('dash', 'dash_pattern_px') if field in fitted
-            }
-        line['pattern_prior_origin'] = 'confirmed_result' if previous_confirmed else 'unconfirmed_default'
-        return fitted
+    fit_key = functools.partial(
+        fit_style_key,
+        confirmed_patterns=confirmed_patterns,
+        evidence=evidence,
+        excluded=excluded,
+        fitter=fitter,
+        lookup=lookup,
+        pixel_slots=pixel_slots,
+        source_patterns=source_patterns,
+        styles=styles,
+        visual_pattern_feedback=visual_pattern_feedback,
+    )
 
-    def apply(unit, results, origin, feedback=None):
-        """Shared semantics, independent per-member numerical fits."""
-        before = {k: copy.deepcopy(styles[k]) for k in unit['keys']}
-        previous_order = copy.deepcopy((relations.get('internal_model_edges', []), relations.get('edges', [])))
-        for key, result in results.items():
-            value = result['value']
-            if value is None:
-                continue
-            value = copy.deepcopy(value)
-            if origin in ('model_selection', 'model_refine') and value.get('dash') in (
-                'solid',
-                'dash',
-                'dot',
-                'dash_dot',
-            ):
-                source_patterns[key] = value['dash']
-            behind = value.pop('_behind_parts', None)
-            if behind is not None and origin == 'model_selection':
-                observed_order(table, geoms, relations, key, behind=behind, origin=origin, scene=scene)
-            if value.get('issue'):
-                records[key].setdefault('issues', []).append(value['issue'])
-            with pixel_slots or nullcontext():
-                value, audit = fitter.supported_stroke_colour(
-                    [key], value, excluded=lookup(excluded(key, styles)), paint=styles
-                )
-            if audit:
-                records[key]['history'].append({'stage': 'source_stroke_colour_validation', 'origin': origin, **audit})
-            styles[key] = fit_key(key, value, (feedback or {}).get(key))
-            records[key]['origin'] = origin
-        floor(unit['keys'], origin)
-        return any(before[k] != styles[k] for k in unit['keys']) or previous_order != (
-            relations.get('internal_model_edges', []),
-            relations.get('edges', []),
-        )
+    apply = functools.partial(
+        apply_style,
+        excluded=excluded,
+        fit_key=fit_key,
+        fitter=fitter,
+        floor=floor,
+        geoms=geoms,
+        lookup=lookup,
+        pixel_slots=pixel_slots,
+        records=records,
+        relations=relations,
+        scene=scene,
+        source_patterns=source_patterns,
+        styles=styles,
+        table=table,
+    )
 
     snapshots = []
 
-    def render(tag):
-        stage_start = time.monotonic()
-        # Apply before both rendering and critic; the saved style is exactly
-        # what PowerPoint displays. A cap leaves every thinner width untouched.
-        for key in styles:
-            styles[key], capped = limit_width(styles[key], image.width, options)
-            if capped:
-                records[key]['history'].append({'stage': 'maximum_stroke_width', 'revision': tag, **capped})
-            styles[key], dropped = fit_stroke(styles[key], geoms[key].bounds)
-            if dropped:
-                records[key]['history'].append({'stage': 'outline_wider_than_part', 'revision': tag, **dropped})
-        relations.update(
-            occlusion.order_internal_by_paint(
-                scene, table, relations, styles, geoms, options['geometry_tolerance_px'], source=image
-            )
-        )
-        save(folder / 'occlusion.json', relations)
-        snapshot = {
-            'root': folder / 'snapshots' / f'snapshot_{len(snapshots):02d}_{tag}_{digest(styles)[:12]}',
-            'styles': copy.deepcopy(styles),
-            'order': list(relations['flat_order']),
-            'internal_model_edges': copy.deepcopy(relations.get('internal_model_edges', [])),
-        }
-        save(snapshot['root'] / 'styles.json', snapshot['styles'])
-        export(scene, snapshot['styles'], relations, snapshot['root'], source, options, render_slots)
-        save(snapshot['root'] / 'calibration.json', {'enabled': False, 'reason': 'replaced_by_line_measurement'})
-        publish(folder, snapshot['root'], len(snapshots))
-        snapshots.append(snapshot)
-        elapsed('render_' + tag, stage_start)
-        return snapshot
+    render = functools.partial(
+        render_style,
+        elapsed=elapsed,
+        folder=folder,
+        geoms=geoms,
+        image=image,
+        options=options,
+        records=records,
+        relations=relations,
+        render_slots=render_slots,
+        scene=scene,
+        snapshots=snapshots,
+        source=source,
+        styles=styles,
+        table=table,
+    )
 
     checks = {}
     selection_errors = {}
