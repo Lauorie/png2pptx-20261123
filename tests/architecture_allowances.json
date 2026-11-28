@@ -1,10 +1,5 @@
 {
   "long_files": {
-    "experiment/shape_sam_guided/legacy_geometry.py": 434,
-    "experiment/shape_sam_guided/report.py": 417,
-    "experiment/shape_sam_guided/test_fixed.py": 434,
-    "experiment/shape_sam_guided/test_forward.py": 513,
-    "experiment/style_line_sam/evaluate.py": 478,
     "png2pptx/full_pipeline.py": 874
   },
   "long_functions": {
