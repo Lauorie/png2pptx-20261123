@@ -2,9 +2,9 @@
 
 import copy
 from contextlib import nullcontext
-from . import rules, occlusion, views, model, grouping, lines
-from .geometry import parts, closed, raster, bounds
-from .native_stroke import NativeFitter, PROTOCOL as NATIVE_PROTOCOL
+from . import rules
+from .geometry import closed
+from .native_stroke import PROTOCOL as NATIVE_PROTOCOL
 
 
 def rule_styles(

@@ -2,8 +2,8 @@
 
 import copy
 from pathlib import Path
-from ..common import read, save, sha, digest, now
-from .native_stroke import NativeFitter, PROTOCOL as NATIVE_PROTOCOL
+from ..common import read, sha, digest
+from .native_stroke import PROTOCOL as NATIVE_PROTOCOL
 
 
 LINE_PROTOCOL = NATIVE_PROTOCOL

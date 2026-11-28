@@ -2,8 +2,8 @@
 
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps, ImageChops
-from .handoff import strokes, resample, distances, arrow_strokes, json_part_id
+from PIL import Image
+from .handoff import resample, distances
 from .choice_candidates import candidates  # noqa: F401  older modules import them from here
 
 

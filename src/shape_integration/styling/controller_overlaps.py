@@ -1,8 +1,8 @@
 """Ask which of two partly overlapping parts is in front, in batches."""
 
 from concurrent.futures import as_completed
-from ..common import read, save, sha, digest, now
-from . import rules, occlusion, views, model, grouping, lines
+from ..common import save
+from . import occlusion, views, model
 
 
 def resolve_overlaps(

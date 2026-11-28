@@ -2,7 +2,7 @@
 
 import heapq
 import numpy as np
-from shapely.geometry import GeometryCollection, Point, box
+from shapely.geometry import Point, box
 
 
 def stable_order(ids, edges):

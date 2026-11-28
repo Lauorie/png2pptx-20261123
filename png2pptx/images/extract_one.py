@@ -5,8 +5,8 @@ import shutil
 import numpy as np
 from PIL import Image, ImageDraw
 from ..frames import resized_size
-from ..scene import new_scene, save
-from .clients import EDIT_ENDPOINT, EDIT_MODEL, SenseNovaClient, digest, file_sha, make_detector
+from ..scene import save
+from .clients import file_sha
 from .planning import plan_edit, NeedsContext
 from .matte import checkerboard, choose_key, chroma_alpha
 

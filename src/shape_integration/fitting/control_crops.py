@@ -6,8 +6,8 @@ import shutil
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 from PIL import Image, ImageDraw, ImageFont
-from ..common import read, save, sha, now, overlay, valid_box, RequestTimeout
-from .local import prepare_candidate, observe_and_fit
+from ..common import read, save, overlay, valid_box
+from .local import prepare_candidate
 from .observation import sanitize, sanitize_feedback, source_clipping
 from .contracts import protocol_error
 from .paths import sample_commands, command_strokes

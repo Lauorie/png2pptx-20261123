@@ -3,11 +3,11 @@
 import copy
 from contextlib import nullcontext
 import numpy as np
-from ..common import read, save, sha, digest, now
-from . import rules, occlusion, views, model, grouping, lines
-from .geometry import parts, closed, raster, bounds
-from .export import export, pattern
-from .native_stroke import NativeFitter, PROTOCOL as NATIVE_PROTOCOL
+from ..common import save, sha, digest
+from . import rules, views, model
+from .geometry import closed, raster, bounds
+from .export import pattern
+from .native_stroke import PROTOCOL as NATIVE_PROTOCOL
 from .controller_findings import numeric_findings_only
 
 

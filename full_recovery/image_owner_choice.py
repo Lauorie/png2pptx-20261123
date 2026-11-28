@@ -6,8 +6,8 @@ from PIL import Image
 import re
 import numpy as np
 from shapely.geometry import box, LineString
-from .handoff import json_part_id, strokes, arrow_strokes
-from .texture_patterns import PATTERNS, polygon, texture_candidates
+from .handoff import json_part_id, strokes
+from .texture_patterns import PATTERNS, polygon
 from .part_extent import part_extent
 
 

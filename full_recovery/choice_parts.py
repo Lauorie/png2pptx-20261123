@@ -2,7 +2,7 @@
 
 import numpy as np
 from shapely.geometry import Polygon, LineString
-from .handoff import strokes, resample, distances, arrow_strokes, json_part_id
+from .handoff import resample, distances, json_part_id
 
 
 def filled_terminals(scene, styles, key, ends, width, pigments):

@@ -32,6 +32,9 @@ from .control_crops import (
     validate,
     withheld_source_context,
 )  # noqa: F401  older modules import them from here
+from .control_settle import settle_selection  # noqa: F401  older modules import them from here
+from .control_open import open_record  # noqa: F401  older modules import them from here
+from .control_observe import observe_revision  # noqa: F401  older modules import them from here
 
 
 class ObjectOwnershipError(RuntimeError):
@@ -114,96 +117,34 @@ def _process_object(
         seed = reviewed_addition_seed(seed, review_seed)
     expanded_source = input_context.get('coverage_source_extent_original') is not None
     expanded_edit = None
-    if seed and expanded_source:
-        # A coverage scope can already fit inside the available clean crop.
-        # Keep its verified geometry and the ordinary partial-edit path.
-        old_crop = read(Path(seed['path']) / 'job.json')['frame']['source_crop_half_open']
-        extent = input_context['coverage_source_extent_original']
-        expanded_source = any(extent[i] < old_crop[i] or extent[i + 2] > old_crop[i + 2] - 1 for i in (0, 1))
-        if not expanded_source:
-            save(
-                root / 'source_scope_reuse.json',
-                {
-                    'requested_extent_original': extent,
-                    'existing_source_crop_half_open': old_crop,
-                    'geometry_reused': bool(seed.get('fit_reused')),
-                    'reason': 'complete_requested_source_scope_already_in_existing_crop',
-                },
-            )
-    if seed and expanded_source:
-        # Local-coordinate geometry cannot be reused after the observation
-        # frame changes. Observe the complete source extent in a NEW frame;
-        # retain the immutable old fit only as an explicitly unresolved fallback.
-        checked_job(seed, candidate, item)
-        if (
-            seed.get('fit_reused')
-            and seed.get('source_state') == 'accepted_by_model'
-            and review_seed
-            and review_seed.get('decision') == 'revise'
-        ):
-            from .revision import plan_revision
-
-            expanded_edit = plan_revision(Path(seed['path']), review_seed)
-        seed = {**seed, 'fit_reused': False}
-        save(root / 'source_scope_seed.json', seed)
-    seed_job = (
-        import_seed(seed, root / 'revision_00', candidate, item, input_context=input_context)
-        if seed and not expanded_source
-        else None
+    (
+        contexts,
+        corrections,
+        crop,
+        evidence,
+        feedback,
+        guard_enabled,
+        history,
+        observer,
+        record,
+        revision_context,
+        sam_checked,
+        seed,
+        seed_job,
+        seen_geometry,
+        selected,
+    ) = open_record(
+        candidate=candidate,
+        expanded_edit=expanded_edit,
+        expanded_source=expanded_source,
+        input_context=input_context,
+        item=item,
+        options=options,
+        review_seed=review_seed,
+        root=root,
+        runtime=runtime,
+        seed=seed,
     )
-    save(root / 'input_context.json', input_context)
-    observer = (
-        runtime.for_stage(shape_schema_retries=options.get('protocol_retries', 1)) if runtime is not None else None
-    )
-    history, feedback, crop, revision_context = [], [], None, None
-    if expanded_edit is not None:
-        revision_context = expanded_edit
-        feedback = revision_feedback(review_seed)
-        original_scope = read(Path(seed['path']) / 'job.json')['frame']['source_crop_half_open']
-        extent = input_context['coverage_source_extent_original']
-        crop = [
-            min(original_scope[0], math.floor(extent[0])),
-            min(original_scope[1], math.floor(extent[1])),
-            max(original_scope[2], math.ceil(extent[2]) + 1),
-            max(original_scope[3], math.ceil(extent[3]) + 1),
-        ]
-    if seed_job:
-        feedback = seed_job.get('revision_feedback', [])
-        crop = seed_job['frame']['source_crop_half_open']
-    selected = None
-    corrections = 0
-    contexts = 0
-    sam_checked = False
-    evidence = getattr(runtime, 'spatial_evidence', None)
-    guard_enabled = options.get('geometry_guard_enabled', evidence is not None)
-    if expanded_edit is not None:
-        # Keep an immutable usable fallback before requesting the bounded
-        # patch. Failure in the larger crop cannot erase accepted source parts.
-        fallback = root / 'source_fallback'
-        fallback.mkdir(exist_ok=True)
-        for name in ('fit_local.json', 'fit_original.json', 'observation.json', 'job.json', 'clean.png', 'status.json'):
-            source_file = Path(seed['path']) / name
-            if source_file.exists():
-                shutil.copy2(source_file, fallback / name)
-        save(
-            fallback / 'reused_revision.json',
-            {
-                **seed,
-                'fit_reused': True,
-                'fallback_only': True,
-                'reason': 'immutable_source_fallback_for_expanded_bounded_edit',
-            },
-        )
-        selected = fallback.name
-    seen_geometry = {}
-    record = {
-        'object_id': candidate['id'],
-        'state': 'pending',
-        'selected_revision': None,
-        'visual_status': 'unreviewed',
-        'history': history,
-        'candidate': candidate,
-    }
     for revision in range(1 + options['max_revisions'] + options['max_context_rounds']):
         folder = root / f'revision_{revision:02d}'
         job = (
@@ -226,39 +167,18 @@ def _process_object(
             save(root / 'record.json', record)
             return record
         try:
-            reused = revision == 0 and seed is not None and seed['fit_reused']
-            status = (
-                read(folder / 'status.json')
-                if reused
-                else observe_and_fit(
-                    job,
-                    folder,
-                    observer,
-                    namespace=namespace + f'/revision_{revision:02d}',
-                    max_tokens=options['max_tokens'],
-                )
+            entry, reused, status = observe_revision(
+                evidence=evidence,
+                folder=folder,
+                history=history,
+                job=job,
+                namespace=namespace,
+                observer=observer,
+                options=options,
+                review_seed=review_seed,
+                revision=revision,
+                seed=seed,
             )
-            if reused and not review_seed and options.get('source_frame_refinement', True):
-                from .frame_edges import refine
-                from .adapter import transform_fit
-
-                fitted = read(folder / 'fit_local.json')
-                with Image.open(folder / 'clean.png') as clean:
-                    measured = refine(fitted, job, clean, evidence)
-                    from .rounded_corners import refine as refine_radius
-
-                    radii = refine_radius(fitted, job, clean.convert('RGB'), evidence)
-                save(folder / 'frame_edge_refinement.json', measured)
-                save(folder / 'radius_refinement.json', radii)
-                if any(row['applied'] for row in measured + radii):
-                    save(folder / 'fit_local.json', fitted)
-                    save(folder / 'fit_original.json', transform_fit(fitted))
-                    status['source_refined_from_seed'] = True
-                    save(folder / 'status.json', status)
-            entry = {'revision': revision, 'directory': folder.name, 'observation': status}
-            if reused:
-                entry['observation_reused_from'] = seed['path']
-            history.append(entry)
             if status.get('failed_replacements'):
                 record.update(
                     state='unresolved',
@@ -536,139 +456,18 @@ def _process_object(
         finally:
             record['selected_revision'] = selected
             save(root / 'record.json', record)
-    if selected and record.get('stop_reason') == 'revision_budget_exhausted' and record.get('unaccepted_revision'):
-        # A critic finding on one new part must not erase unrelated additions
-        # when every previous native contour was preserved exactly.
-        from .partial_additions import select as select_additions
-        from .adapter import transform_fit
-
-        attempted = root / record['unaccepted_revision']
-        reviewed = read(attempted / 'review.json') if (attempted / 'review.json').exists() else {}
-        attempted_job = read(attempted / 'job.json')
-        partial = select_additions(
-            read(root / selected / 'fit_local.json'),
-            read(attempted / 'fit_local.json'),
-            reviewed,
-            attempted_job.get('revision_context'),
-        )
-        if partial:
-            fitted, audit = partial
-            target = root / 'partial_additions'
-            target.mkdir(exist_ok=True)
-            save(target / 'fit_local.json', fitted)
-            save(target / 'fit_original.json', transform_fit(fitted))
-            for name in attempted_job['input_sha256']:
-                destination = target / name
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(attempted / name, destination)
-            save(target / 'job.json', attempted_job)
-            save(target / 'observation.json', fitted['observation'])
-            save(
-                target / 'status.json',
-                {
-                    'status': 'finished',
-                    'observation_status': 'partial',
-                    'fit_status': 'partial',
-                    'part_counts': fitted['part_counts'],
-                    'partial_additions': audit,
-                },
-            )
-            save(
-                target / 'selection.json',
-                {**audit, 'baseline_revision': selected, 'attempted_revision': record['unaccepted_revision']},
-            )
-            record.update(
-                partial_additions_commit=audit, selection_reason='retain_reviewed_additions_preserve_old_geometry'
-            )
-            selected = target.name
-    from .seed import reviewed_coverage_recovery
-
-    recovered = reviewed_coverage_recovery(history, selected)
-    if recovered:
-        record['coverage_recovery_retained'] = selected
-    fresh = seed and not seed['fit_reused'] and seed.get('fallback_fit_available') and not recovered
-    shrunk = False
-    if fresh and selected and record['state'] == 'accepted_by_model':
-        from .repair_guard import discards_base
-
-        # An accepted repair that was only asked to add parts must not drop the rest.
-        shrunk = discards_base(
-            (input_context or {}).get('coverage_source_requests', []),
-            read(Path(seed['path']) / 'fit_original.json'),
-            read(root / selected / 'fit_original.json'),
-        )
-    if fresh and (record['state'] != 'accepted_by_model' or shrunk):
-        # Fresh observation must be free to change the decomposition. Its
-        # failed attempt must not erase the previous usable geometry, however.
-        import_seed({**seed, 'fit_reused': True}, root / 'revision_baseline', candidate, item)
-        record.update(
-            attempted_revision=selected,
-            state='unresolved',
-            selection_reason='repair_discarded_previous_geometry'
-            if shrunk
-            else 'fresh_observation_not_accepted_preserve_previous_geometry',
-        )
-        selected = 'revision_baseline'
-    if selected and options.get('source_frame_refinement', True):
-        from .source_boxes import register
-        from .adapter import transform_fit
-
-        previous = root / selected
-        fitted = read(previous / 'fit_local.json')
-        job = read(previous / 'job.json')
-        from .frames import FitFrame
-
-        frame = FitFrame.from_metadata(job['frame'])
-        owned_regions = [frame.to_local(a['bbox_2d'][:2]) + frame.to_local(a['bbox_2d'][2:]) for a in image_assets]
-        with Image.open(previous / 'clean.png') as clean:
-            registration = register(fitted, job, clean, owned_regions=owned_regions)
-        save(root / 'source_registration.json', registration)
-        conflicts = [
-            r
-            for r in registration
-            if r.get('reason') in ('compact_source_count_conflict', 'source_primitive_count_conflict')
-            and not r.get('missing_members_recovered')
-        ]
-        if conflicts:
-            # The existing coverage review owns missing content. Preserve the
-            # measured disagreement there without inventing another member or
-            # launching a second reviewer inside numerical registration.
-            record['source_registration_conflicts'] = conflicts
-        else:
-            record.pop('source_registration_conflicts', None)
-        geometry_applied = any(r.get('applied') for r in registration)
-        metadata_parts = [r['part_id'] for r in registration if r.get('metadata_only')]
-        if geometry_applied or metadata_parts:
-            registered = root / 'source_registered'
-            if not registered.exists():
-                shutil.copytree(previous, registered)
-            save(registered / 'fit_before_registration.json', read(previous / 'fit_original.json'))
-            save(registered / 'fit_local.json', fitted)
-            save(registered / 'fit_original.json', transform_fit(fitted))
-            save(registered / 'observation.json', fitted['observation'])
-            status_path = registered / 'status.json'
-            if status_path.exists():
-                source_status = read(status_path)
-                source_status.update(part_counts=fitted['part_counts'])
-                if geometry_applied:
-                    source_status['source_primitive_registration'] = True
-                if metadata_parts:
-                    source_status['declared_ownership_repaired'] = True
-                save(status_path, source_status)
-            save(registered / 'source_registration.json', registration)
-            record['source_registration'] = {
-                'source_revision': selected,
-                'applied_parts': [r['part_id'] for r in registration if r.get('applied')],
-                'evidence': (
-                    'one_to_one_source_identity_and_four_stroke_sides'
-                    if geometry_applied
-                    else 'confirmed_source_family_role_metadata'
-                ),
-                'model_acceptance_unchanged': True,
-            }
-            if metadata_parts:
-                record['source_registration']['metadata_only_parts'] = metadata_parts
-            selected = 'source_registered'
+    selected = settle_selection(
+        candidate=candidate,
+        history=history,
+        image_assets=image_assets,
+        input_context=input_context,
+        item=item,
+        options=options,
+        record=record,
+        root=root,
+        seed=seed,
+        selected=selected,
+    )
     record.update(selected_revision=selected, finished_utc=now(), context_rounds=contexts, corrections=corrections)
     save(root / 'record.json', record)
     hashes = {

@@ -1,26 +1,16 @@
 """Decide how one owner is shown: kept native, as a native pattern, or as a picture."""
 
-from pathlib import Path
-import re
-import shutil
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
-from shapely.geometry import box, LineString
+from shapely.geometry import box
 from .foreground_candidates import overlapping as foreground_candidates
 from .handoff import json_part_id, strokes, arrow_strokes
-from .texture_patterns import PATTERNS, polygon, texture_candidates
+from .texture_patterns import PATTERNS, polygon
 from png2pptx.images.ownership import IMAGE_OWNERSHIP
 from .image_scope import (
-    clip_asset_scope,
-    clip_owned_crop,
-    clip_source_edge,
     compact_unit,
     connected_owner,
-    matched_subowners,
     native_frames,
-    owner_matches,
-    registry_groups,
-    remove_frame_copies,
 )  # noqa: F401  older modules import them from here
 import functools
 from .image_owner_choice import chosen_image_scope, validate_owner_choice, whole_pixel_box  # noqa: F401  older modules import them from here

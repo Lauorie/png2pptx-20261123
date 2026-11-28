@@ -3,9 +3,9 @@
 import copy
 import time
 from contextlib import nullcontext
-from ..common import read, save, sha, digest, now
-from . import rules, occlusion, views, model, grouping, lines
-from .export import export, pattern
+from ..common import save, digest
+from . import occlusion
+from .export import export
 from .live import publish
 from .width_limit import limit as limit_width
 from .stroke_fit import fit as fit_stroke

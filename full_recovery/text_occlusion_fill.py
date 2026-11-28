@@ -1,17 +1,14 @@
 """Decide where a label backing may be painted without erasing visible source strokes."""
 
 import numpy as np
-from shapely.geometry import Polygon, LineString, box
-from .handoff import strokes, arrow_strokes, json_part_id, surviving_scene
+from shapely.geometry import box
+from .handoff import arrow_strokes
 from .text_occlusion_geometry import (
     arrow_region,
-    frame_candidates,
     head_region,
     part_geometry,
     part_strokes,
     region,
-    stroke_backing,
-    stroke_candidates,
 )  # noqa: F401  older modules import them from here
 
 

@@ -5,21 +5,10 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from lxml import etree
 from .compose_package import (
     A,
-    CT,
-    MC,
     P,
-    PR,
-    R,
-    RELS,
     SLIDE,
-    filter_objects,
     matches_name,
-    normalize_group_frames,
     read_package,
-    rel_path,
-    resolve,
-    sha,
-    size,
     subset,
     xml_bytes,
 )  # noqa: F401  older modules import them from here

@@ -1,7 +1,7 @@
 """Write one decided picture into the slide package, replacing the parts it stands for."""
 
 import numpy as np
-from .handoff import json_part_id, strokes, arrow_strokes
+from .handoff import json_part_id
 from .texture_layer import above_covering, behind_contained, opaque_boxes
 
 

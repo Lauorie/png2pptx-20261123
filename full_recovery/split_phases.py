@@ -11,7 +11,7 @@ import time
 from types import SimpleNamespace
 from .atomic_json import save
 from .json_files import read, sha
-from .partition_resume import validate_partition, prepare_partition, all_shape_products, merge_collection
+from .partition_resume import prepare_partition, all_shape_products, merge_collection
 
 
 def acquire_released_slots(root, total, cancel, progress):

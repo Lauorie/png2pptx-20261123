@@ -3,19 +3,13 @@
 from pathlib import Path
 import shutil
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw
 from shapely.geometry import box, LineString
-from .handoff import json_part_id, strokes, arrow_strokes
+from .handoff import json_part_id, arrow_strokes
 from .image_scope import (
     clip_asset_scope,
     clip_owned_crop,
     clip_source_edge,
-    compact_unit,
-    connected_owner,
-    matched_subowners,
-    native_frames,
-    owner_matches,
-    registry_groups,
     remove_frame_copies,
 )  # noqa: F401  older modules import them from here
 

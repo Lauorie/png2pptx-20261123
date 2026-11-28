@@ -3,7 +3,7 @@
 import numpy as np
 from .stroke_geometry import distances, strokes  # noqa: F401  older modules import them from here
 from PIL import Image
-from shapely.geometry import Polygon, Point
+from shapely.geometry import Polygon
 from shapely.ops import unary_union
 from .stroke_geometry import arrow_strokes, resample  # noqa: F401  older modules import them from here
 

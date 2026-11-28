@@ -1,7 +1,7 @@
 """Audit, report and freeze a finished batch of figures."""
 
 import shutil
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 from .common import *
 
 

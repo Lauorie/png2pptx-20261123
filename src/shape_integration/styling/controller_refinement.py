@@ -4,7 +4,7 @@ import copy
 import numpy as np
 from PIL import Image
 from shapely.geometry import box as shape_box
-from .geometry import parts, closed, raster, bounds
+from .geometry import raster, bounds
 
 
 def resolve_pattern_consensus(styles, checks, evidence):

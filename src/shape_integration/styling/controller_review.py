@@ -3,8 +3,8 @@
 import copy
 import time
 from concurrent.futures import as_completed
-from ..common import read, save, sha, digest, now
-from . import rules, occlusion, views, model, grouping, lines
+from ..common import save, digest
+from . import occlusion, views, model
 import functools
 from .controller_steps import apply_style, fit_style_key, observed_order, render_style  # noqa: F401  older modules import them from here
 from .controller_findings import numeric_findings_only

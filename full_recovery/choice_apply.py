@@ -1,7 +1,7 @@
 """Apply reviewed choices: keep the selected branch in each overlap and everything outside it."""
 
 import numpy as np
-from .handoff import strokes, resample, distances, arrow_strokes, json_part_id
+from .handoff import distances
 
 
 def apply_choices(rows, choices):

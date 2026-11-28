@@ -1,7 +1,7 @@
 """The request sent to the geometry reviewer for one object."""
 
 from ..scope import COMPOUND_OWNERSHIP, ARROW_OWNERSHIP, PUNCTUATION_OWNERSHIP
-from .observation import sanitize, sanitize_feedback, source_clipping, IDENTITY_NOTE_SCOPE
+from .observation import sanitize, source_clipping, IDENTITY_NOTE_SCOPE
 from .views import REVIEW_PALETTE as PALETTE
 from .semantics import CONNECTION_EVIDENCE
 from .critic_schema import ACTIONABLE, KINDS, _object, review_schema, validate_review  # noqa: F401  older modules import them from here

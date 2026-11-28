@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 import fitz
 from PIL import Image
-from ..common import save, read, sha, digest, compare
+from ..common import sha
 
 
 PDF_CROP_PROTOCOL = 'direct_pdf_crop.1'

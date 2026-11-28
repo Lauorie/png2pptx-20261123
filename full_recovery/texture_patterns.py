@@ -1,8 +1,8 @@
 """Which native fill patterns exist, and which parts of a scene may carry a texture."""
 
 import re
-from shapely.geometry import Polygon, LineString, box as rectangle
-from .handoff import strokes, json_part_id
+from shapely.geometry import Polygon
+from .handoff import strokes
 
 
 PATTERNS = ('smCheck', 'smGrid', 'diagCross', 'ltDnDiag', 'ltUpDiag', 'pct25', 'pct50')

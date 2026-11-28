@@ -3,21 +3,14 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps, ImageChops
+from PIL import Image, ImageDraw, ImageOps
 from .compose import selection_subset, subset, merge
-from .handoff import strokes, resample, distances, arrow_strokes, json_part_id
+from .handoff import json_part_id
 from .choice_nomination import nominate, shared_native_span  # noqa: F401  older modules import them from here
 from .choice_groups import (
-    allowed_branches,
-    candidate_branch_labels,
-    candidate_components,
-    comparison_box,
     comparison_groups,
     connection_route,
-    enclosing_context_keys,
     protect_parallel_pairs,
-    source_span_evidence,
-    validate_choice,
 )  # noqa: F401  older modules import them from here
 from .choice_selection import observe_source, validate_selection, validate_source_inventory, validate_source_selection  # noqa: F401  older modules import them from here
 from .choice_apply import apply_choices  # noqa: F401  older modules import them from here

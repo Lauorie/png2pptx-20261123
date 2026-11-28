@@ -4,7 +4,7 @@ import numpy as np
 from shapely import affinity
 from shapely.geometry import Polygon, LineString, box
 from shapely.ops import unary_union
-from .handoff import strokes, arrow_strokes, json_part_id, surviving_scene
+from .handoff import strokes, arrow_strokes
 
 
 def region(row):

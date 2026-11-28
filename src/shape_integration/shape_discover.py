@@ -2,7 +2,7 @@
 
 import copy
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 from native_qwen.element_protocol import protocol, validator as global_validator
 from .reply_ids import with_distinct_ids

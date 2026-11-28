@@ -5,7 +5,7 @@ import re
 import shutil
 from pathlib import Path
 from PIL import Image
-from .common import read, save, sha, compare
+from .common import read, save, sha
 
 
 PROTOCOL = 'shape_integration.complete.1'

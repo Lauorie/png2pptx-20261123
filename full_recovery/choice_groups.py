@@ -1,8 +1,8 @@
 """Group competing candidates and describe what a reviewer is shown and may choose."""
 
 import numpy as np
-from shapely.geometry import Polygon, LineString
-from .handoff import strokes, resample, distances, arrow_strokes, json_part_id
+from shapely.geometry import LineString
+from .handoff import resample, distances
 
 
 def protect_parallel_pairs(rows, pairs, rgb):

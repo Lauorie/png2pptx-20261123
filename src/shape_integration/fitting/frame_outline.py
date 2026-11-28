@@ -2,7 +2,7 @@
 
 import math
 import numpy as np
-from scipy.ndimage import map_coordinates, gaussian_filter1d
+from scipy.ndimage import map_coordinates
 
 
 def refine_outline(local, job, clean, evidence=None):

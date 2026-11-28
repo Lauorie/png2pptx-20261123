@@ -3,20 +3,16 @@
 from typing import Any, Dict, Sequence
 
 import copy
-from PIL import Image, ImageDraw
+from PIL import Image
 from ..frames import Crop
 from ..scene import save
 from .detect import validate_inventory
 from .prompts import (
-    COVERAGE_SYSTEM,
     IMAGE_LABELS,
-    PENDING_REGION_REASON,
     SEARCH_REASONS,
-    coverage_audit_prompt,
-    global_detection_prompt,
     local_detection_prompt,
 )
-from .search import contains, union_boxes, gap_regions, native_crop, split_box, coverage_fraction
+from .search import contains, union_boxes, native_crop, split_box, coverage_fraction
 
 
 def validate_local(raw, size, known, required):

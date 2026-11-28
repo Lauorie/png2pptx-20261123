@@ -3,7 +3,7 @@
 import os
 from pathlib import Path
 from PIL import Image
-from .common import read, save, sha, digest, now, usage, valid_box
+from .common import read, save, sha, now, usage
 from .fitting.coordinates import coordinate_mode, NORM1000_CONVENTION
 
 

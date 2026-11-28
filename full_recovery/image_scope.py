@@ -1,11 +1,11 @@
 """Bound what a picture owns: its crop, its frames, and the parts it may replace."""
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw
 from shapely.geometry import box, LineString
 from shapely.ops import unary_union
-from .handoff import json_part_id, strokes, arrow_strokes
-from .texture_patterns import PATTERNS, polygon, texture_candidates
+from .handoff import strokes, arrow_strokes
+from .texture_patterns import polygon
 from .part_extent import part_extent
 
 

@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 import time
 from types import SimpleNamespace
-from .compose import merge, sha, COMPOSITION_PROTOCOL
+from .compose import sha, COMPOSITION_PROTOCOL
 from .merge_case import compose_case, read, save  # noqa: F401  older modules import them from here
 
 

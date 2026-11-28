@@ -1,8 +1,8 @@
 """Nominate whole native routes that duplicate each other for comparison."""
 
 import numpy as np
-from shapely.geometry import Polygon, LineString
-from .handoff import strokes, resample, distances, arrow_strokes, json_part_id
+from shapely.geometry import Polygon
+from .handoff import distances
 from .choice_parts import shared_native_span
 
 

@@ -1,8 +1,8 @@
 """What the shape pipeline takes in: the source manifest and imported localizations."""
 
 import shutil
-from .common import read, save, sha, digest, now, usage, valid_box
-from .fitting.control import process_object, safe_id, ObjectOwnershipError
+from .common import read, save, sha, valid_box
+from .fitting.control import safe_id
 
 
 IMPORT_FILES = [

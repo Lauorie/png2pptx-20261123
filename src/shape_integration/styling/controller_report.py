@@ -1,7 +1,7 @@
 """Write the records, summary and report of one styled figure."""
 
 import copy
-from ..common import read, save, sha, digest, now
+from ..common import save, sha, digest, now
 
 
 SCHEDULING_PROTOCOL = 'semantic_then_native_fit_reviewed_commit.21'

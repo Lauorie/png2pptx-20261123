@@ -1,8 +1,8 @@
 """Merge nested picture proposals that share a native owner into one commit."""
 
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageOps
-from shapely.geometry import box, LineString
+from PIL import Image
+from shapely.geometry import box
 
 
 def consolidate_nested_assets(assets, folder=None):
