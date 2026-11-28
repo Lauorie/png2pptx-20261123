@@ -68,21 +68,28 @@ deploy/standalone/run_job.sh
 
 ## 4. `full_recovery/` 内部
 
-151 个模块平铺在一层，文件名前缀就是模块边界。新模块按下表取前缀：
+153 个模块平铺在一层，文件名前缀就是模块边界。新模块按下表取前缀；
+`tests/test_module_groups.py` 读的就是这张表：每个模块必须恰好属于一组（写出全名的条目优先于通配），
+表里的每个条目也必须还对得上模块。
 
 | 前缀 | 职责 | 入口模块 |
 | --- | --- | --- |
-| `prepare*`、`fresh_*`、`*_resume`、`pipeline`、`api_worker`、`split_coordinator` | 准备、冻结、调度、续跑 | `prepare`、`api_worker` |
+| `prepare*`、`fresh_*`、`*_resume`、`pipeline`、`api_worker`、`split_coordinator`、`resume`、`advance_shape`、`branches_only`、`case_slots`、`pipeline_cases`、`split_phases`、`shape_entry`、`renderer_probe`、`stream_merge` | 准备、冻结、调度、续跑 | `prepare`、`api_worker` |
 | `api_*`、`request_*`、`transport_retry`、`service_endpoints`、`inference_profile` | 模型请求的转发、限额、重试、复用 | `api_gateway` |
 | `text_*`、`formula_text`、`math_alphabets`、`fonts`、`glyph_alignment` | 文字：读取、定位、遮挡、补漏、排版 | `text_stage`（分发）→ `text_stage_paint`、`text_stage_repairs` |
 | `source_*` | 以原图像素为准的归属判断 | `source_ownership` |
-| `choice_*`、`quality_choice`、`line_group_choice` | 两个分支恢复出同一条线时，选哪一个 | `quality_choice.review` |
-| `duplicate_*`、`handoff`、`scene_parts`、`shape_duplicates` | 分支之间的重复对象对账 | `handoff.reconcile` |
+| `choice_*`、`quality_choice`、`line_group_choice`、`line_identity` | 两个分支恢复出同一条线时，选哪一个 | `quality_choice.review` |
+| `duplicate_*`、`handoff`、`scene_parts`、`shape_duplicates`、`node_terminal_ownership` | 分支之间的重复对象对账 | `handoff.reconcile` |
 | `arrow_*`、`compound_routes`、`external_arrow_products`、`stroke_measure` | 箭头：冻结、修复、样式 | `fresh_arrow` |
 | `image_*`、`texture_*`、`asset_occlusion`、`foreground_candidates`、`surface_patterns` | 位图素材的决定、编辑、层级 | `image_assets.review` → `image_review_owner` → `image_owner_choice`、`image_asset_make` |
 | `compose*`、`merge_*`、`residual`、`native_*` | 合成：把各分支的原生对象写进一个 PPT | `merge_existing` → `merge_prepare`、`merge_case` |
-| `json_files`、`atomic_json`、`stroke_geometry` | 不依赖包内其他模块的基础工具 | |
-| `fidelity`、`text_fidelity`、`text_reader`、`replay_composition` | 评分与重放工具 | |
+| `json_files`、`atomic_json`、`stroke_geometry`、`part_extent` | 不依赖包内其他模块的基础工具 | |
+| `fidelity`、`text_fidelity`、`text_reader`、`replay_composition`、`shape_replay`、`shape_experiment`、`timeout_experiment` | 评分与重放工具 | |
+
+**为什么不分子包**：任务目录里冻结的代码、续跑时按名字补的文件、重放时按旧清单刷新的文件，
+用的都是 `full_recovery/<模块>.py` 这个路径；`text_stage.py`、`api_worker.py` 等还以脚本方式按路径启动。
+把模块搬进子目录会让所有已完成的任务不能再重放或续跑，而重放是合成阶段最便宜的验证手段。
+所以边界用前缀表达、用上面的测试守住，不用目录。
 
 **依赖方向**：基础工具不导入包内任何模块；入口模块可以导入同组和基础模块；
 `quality_choice`、`handoff`、`image_assets`、`source_ownership`、`compose` 这几个入口
