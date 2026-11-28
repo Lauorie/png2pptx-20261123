@@ -10,6 +10,13 @@ import math
 import numpy as np
 from scipy.ndimage import map_coordinates, gaussian_filter1d
 from .frame_outline import refine_outline  # noqa: F401  older modules import them from here
+import functools
+
+
+def edge_pixels(offset, *, axis, gray, source_scale, xy):
+    q = xy.copy()
+    q[:, :, axis] += offset * source_scale
+    return map_coordinates(gray, [q[:, :, 1], q[:, :, 0]], order=1, mode='constant', cval=255.0)
 
 
 def measure(
@@ -57,10 +64,7 @@ def measure(
         xy[:, :, axis] = normal[None, :]
         xy[:, :, tangent] = along[:, None]
 
-        def pixels(offset):
-            q = xy.copy()
-            q[:, :, axis] += offset * source_scale
-            return map_coordinates(gray, [q[:, :, 1], q[:, :, 0]], order=1, mode='constant', cval=255.0)
+        pixels = functools.partial(edge_pixels, axis=axis, gray=gray, source_scale=source_scale, xy=xy)
 
         core = pixels(0)
         # A stroke must be darker than BOTH sides, unlike an arbitrary fill step.

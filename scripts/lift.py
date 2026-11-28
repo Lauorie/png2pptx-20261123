@@ -2,8 +2,9 @@
 """Take a long function apart without editing a line of its body.
 
     python scripts/lift.py closure FILE OUTER INNER NEW_NAME
-        Turn the function INNER nested directly in OUTER into a module-level
-        function NEW_NAME. Every variable of OUTER it read implicitly becomes
+        Turn the function INNER nested in OUTER into a module-level function
+        NEW_NAME. INNER may sit in a branch; in a loop only when it is called,
+        never handed on, and only after its definition within the same pass. Every variable of OUTER it read implicitly becomes
         a keyword argument of the same name; OUTER binds them with
         functools.partial where the nested definition used to be.
 
@@ -63,6 +64,7 @@ from lift_analysis import (
     scope_stores,
     stores_with_lines,
 )
+from lift_closure_place import check_called_within_its_pass, definition_of
 from lift_edit import check_closures, find, insert_module_function
 from lift_loop import extract_loop
 from lift_nested import Place, locate, nested_plan
@@ -82,10 +84,8 @@ def lift_closure(path: Path, outer_path: str, inner_name: str, new_name: str) ->
     lines = text.split('\n')
     tree = ast.parse(text)
     outer = find(tree, outer_path)
-    inner = [n for n in outer.body if isinstance(n, FUNCTIONS) and n.name == inner_name]
-    if len(inner) != 1:
-        raise SystemExit(f'{inner_name} is not a function defined directly in the body of {outer_path}')
-    inner = inner[0]
+    inner, loops = definition_of(outer, inner_name, outer_path)
+    check_called_within_its_pass(outer, inner, loops)
     if inner.decorator_list:
         raise SystemExit('decorated nested functions are not supported')
     if any(isinstance(n, (ast.Nonlocal, ast.Global)) for n in ast.walk(inner)):

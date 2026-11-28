@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 from shapely.geometry import LineString, box as footprint
+import functools
 
 
 def outside(row, asset):
@@ -23,6 +24,11 @@ def incident(row, asset):
     b = np.asarray(asset['source_box_half_open'], float)
     tolerance = max(4.0, 0.05 * float(min(b[2:] - b[:2])))
     return LineString(row['points']).distance(footprint(*b)) <= tolerance
+
+
+def repair_wholly_visible(ident, *, aliases, bounds, box, focus, scale):
+    b = (bounds(aliases[ident]) - np.tile(box[:2], 2)) * np.tile(scale, 2)
+    return bool(np.all(b[:2] >= focus[:2] - 1) and np.all(b[2:] <= focus[2:] + 1))
 
 
 def repair(inventory, mapping, aliases, assets, images, source, box, scale, folder, runtime, save, *, maximum=2):
@@ -211,9 +217,9 @@ def repair(inventory, mapping, aliases, assets, images, source, box, scale, fold
 
             # A local observation cannot authorize deletion of an entire
             # native object whose unseen extent leaves this inspection view.
-            def wholly_visible(ident):
-                b = (bounds(aliases[ident]) - np.tile(box[:2], 2)) * np.tile(scale, 2)
-                return bool(np.all(b[:2] >= focus[:2] - 1) and np.all(b[2:] <= focus[2:] + 1))
+            wholly_visible = functools.partial(
+                repair_wholly_visible, aliases=aliases, bounds=bounds, box=box, focus=focus, scale=scale
+            )
 
             local_aliases = {k: aliases[k] for k in aliases if k in eligible and wholly_visible(k)}
             if not local_aliases:

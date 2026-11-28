@@ -5,11 +5,13 @@ the gaps between them. A continuous shaft, geometric overlap or a class label
 cannot witness deletion. No arrow product or source geometry is changed.
 """
 
+from typing import Any, Dict
 from copy import deepcopy
 
 import cv2
 import numpy as np
 from scipy.optimize import linear_sum_assignment
+import functools
 
 
 def candidates(rows):
@@ -146,6 +148,164 @@ def observe(source, native, rows, scene, styles, arrow_scene, plan, glyph_native
     return [r for r in rows if r['id'] not in considered or r['id'] in selected], receipts
 
 
+def mark_in_occurrence(part, *, box, lo):
+    center = part['center'] + lo
+    return np.all(center >= box[:2] - 1) and np.all(center <= box[2:] + 1)
+
+
+def mark_agreement(mask, *, kernel, original):
+    recall = float(cv2.dilate(mask.astype('uint8'), kernel)[original].mean())
+    precision = float(cv2.dilate(original.astype('uint8'), kernel)[mask].mean())
+    return recall, precision
+
+
+def observe_row(
+    *,
+    arrow_scene: Any,
+    glyph_pixels: Any,
+    plan: Any,
+    receipts: Any,
+    rendered: Any,
+    retired: Any,
+    rgb: Any,
+    row: Any,
+    scene: Dict[str, Any],
+    styles: Dict[str, Any],
+) -> None:
+    """One pass of _observe: measure the punctuation marks of one text row against the source pixels."""
+    record = {'text_id': row['id'], 'action': 'preserve', 'replacement_refs': []}
+    receipts.append(record)
+    color = row.get('color')
+    if not isinstance(color, str) or len(color) != 7:
+        record['reason'] = 'no_source_pigment'
+        return
+    pigment = np.array([int(color[i : i + 2], 16) for i in (1, 3, 5)])
+    box = np.asarray(row['bbox_2d'], float)
+    span = box[2:] - box[:2]
+    if min(span) <= 0:
+        record['reason'] = 'invalid_source_neighborhood'
+        return
+    margin = max(2.0, min(span) / 2, 0.25 * max(span))
+    lo = np.maximum(0, np.floor(box[:2] - margin)).astype(int)
+    hi = np.minimum(rgb.shape[1::-1], np.ceil(box[2:] + margin)).astype(int)
+    if np.any(hi <= lo):
+        record['reason'] = 'empty_source_neighborhood'
+        return
+    source_parts = components(rgb[lo[1] : hi[1], lo[0] : hi[0]], pigment)
+    native_parts = components(rendered[lo[1] : hi[1], lo[0] : hi[0]], pigment)
+
+    # Padding exposes context; it must not turn a neighboring label into
+    # another component of this occurrence. Keep complete components whose
+    # centers lie in its nominated ink box. No contour is clipped, and each
+    # retained source component still requires a surviving native witness.
+    in_occurrence = functools.partial(mark_in_occurrence, box=box, lo=lo)
+
+    source_parts = [part for part in source_parts if in_occurrence(part)]
+    native_parts = [part for part in native_parts if in_occurrence(part)]
+    record.update(
+        source_component_count=len(source_parts),
+        native_component_count=len(native_parts),
+        source_box_half_open=[*lo.tolist(), *hi.tolist()],
+    )
+    if not 1 <= len(source_parts) <= 8 or len(source_parts) != len(native_parts):
+        record['reason'] = 'source_and_native_component_counts_do_not_agree'
+        return
+    samples = []
+    owners = []
+    for index, part in enumerate(source_parts):
+        yy, xx = np.where(part['mask'])
+        stride = max(1, int(np.ceil(len(xx) / 16)))
+        points = np.column_stack((xx[::stride], yy[::stride])) + lo
+        samples.extend(points)
+        owners.extend([index] * len(points))
+    sample_refs = replacement_refs(np.asarray(samples), pigment, scene, styles, arrow_scene['arrows'], plan)
+    owner_support = [
+        sum(bool(ref) for owner, ref in zip(owners, sample_refs) if owner == i) / sum(owner == i for owner in owners)
+        for i in range(len(source_parts))
+    ]
+    # Native fitting may shift a thin contour slightly. The same .9
+    # bidirectional ink support required below bounds this nomination;
+    # every component still needs a named surviving replacement.
+    record['native_owner_support'] = owner_support
+    if min(owner_support) < 0.9:
+        record['reason'] = 'no_surviving_native_reference_for_every_component'
+        return
+    refs = [
+        sorted({ref for owner, group in zip(owners, sample_refs) if owner == i for ref in group})
+        for i in range(len(source_parts))
+    ]
+    cost = np.linalg.norm(
+        np.array([p['center'] for p in source_parts])[:, None] - np.array([p['center'] for p in native_parts])[None],
+        axis=2,
+    )
+    si, ni = linear_sum_assignment(cost)
+    evidence = []
+    valid = True
+    for i, j in zip(si, ni):
+        a, b = source_parts[i], native_parts[j]
+        tolerance = max(1.0, min(2.0, 0.3 * float(a['extent'].max())))
+        extents_match = np.all(np.abs(a['extent'] - b['extent']) <= np.maximum(1.0, 0.35 * a['extent']))
+        area_ratio = b['area'] / a['area']
+        # Bidirectional one-pixel support prevents a hollow ring or a
+        # different component shape from borrowing the same bounding box.
+        kernel = np.ones((3, 3), 'uint8')
+        support = float(cv2.dilate(b['mask'].astype('uint8'), kernel)[a['mask']].mean())
+        reverse = float(cv2.dilate(a['mask'].astype('uint8'), kernel)[b['mask']].mean())
+        valid &= cost[i, j] <= tolerance and extents_match and 0.5 <= area_ratio <= 2.0 and min(support, reverse) >= 0.9
+        evidence.append(
+            {
+                'source_center': (a['center'] + lo).tolist(),
+                'native_center': (b['center'] + lo).tolist(),
+                'source_extent': a['extent'].tolist(),
+                'native_extent': b['extent'].tolist(),
+                'area_ratio': area_ratio,
+                'source_support': support,
+                'native_support': reverse,
+                'replacement_refs': refs[i],
+            }
+        )
+    record['components'] = evidence
+    if not valid and glyph_pixels is not None and min(e['source_support'] for e in evidence) >= 0.9:
+        # An isolated, named native occurrence can fit imperfectly and
+        # still dominate a misplaced glyph in BOTH source recall and
+        # source precision. Its fit error cannot authorize adding a second
+        # representation of that source occurrence.
+        glyph_parts = components(glyph_pixels[lo[1] : hi[1], lo[0] : hi[0]], pigment)
+        if len(glyph_parts) == len(source_parts):
+            original = np.logical_or.reduce([p['mask'] for p in source_parts])
+            native_mask = np.logical_or.reduce([p['mask'] for p in native_parts])
+            glyph_mask = np.logical_or.reduce([p['mask'] for p in glyph_parts])
+            kernel = np.ones((3, 3), 'uint8')
+
+            agreement = functools.partial(mark_agreement, kernel=kernel, original=original)
+
+            native_score = agreement(native_mask)
+            glyph_score = agreement(glyph_mask)
+            dominates = all(a >= b for a, b in zip(native_score, glyph_score)) and any(
+                a > b + 1e-6 for a, b in zip(native_score, glyph_score)
+            )
+            record['rendered_source_arbitration'] = {
+                'native_recall': native_score[0],
+                'native_precision': native_score[1],
+                'glyph_recall': glyph_score[0],
+                'glyph_precision': glyph_score[1],
+                'native_dominates': dominates,
+                'physical_component_count': len(source_parts),
+                'native_fit_still_unresolved': True,
+            }
+            if dominates:
+                valid = True
+    if not valid:
+        record['reason'] = 'rendered_native_ink_does_not_replace_source_components'
+        return
+    record.update(
+        action='retire_duplicate_text',
+        reason='Surviving native references already render these original visible components and gaps',
+        replacement_refs=sorted({ref for group in refs for ref in group}),
+    )
+    retired.add(row['id'])
+
+
 def _observe(source, native, rows, scene, styles, arrow_scene, plan, glyph_native=None, *, pixels=None):
     if source.size != native.size:
         raise ValueError('Punctuation witnesses require the same source/native canvas')
@@ -163,144 +323,16 @@ def _observe(source, native, rows, scene, styles, arrow_scene, plan, glyph_nativ
     retired = set()
     receipts = []
     for row in candidates(rows):
-        record = {'text_id': row['id'], 'action': 'preserve', 'replacement_refs': []}
-        receipts.append(record)
-        color = row.get('color')
-        if not isinstance(color, str) or len(color) != 7:
-            record['reason'] = 'no_source_pigment'
-            continue
-        pigment = np.array([int(color[i : i + 2], 16) for i in (1, 3, 5)])
-        box = np.asarray(row['bbox_2d'], float)
-        span = box[2:] - box[:2]
-        if min(span) <= 0:
-            record['reason'] = 'invalid_source_neighborhood'
-            continue
-        margin = max(2.0, min(span) / 2, 0.25 * max(span))
-        lo = np.maximum(0, np.floor(box[:2] - margin)).astype(int)
-        hi = np.minimum(rgb.shape[1::-1], np.ceil(box[2:] + margin)).astype(int)
-        if np.any(hi <= lo):
-            record['reason'] = 'empty_source_neighborhood'
-            continue
-        source_parts = components(rgb[lo[1] : hi[1], lo[0] : hi[0]], pigment)
-        native_parts = components(rendered[lo[1] : hi[1], lo[0] : hi[0]], pigment)
-
-        # Padding exposes context; it must not turn a neighboring label into
-        # another component of this occurrence. Keep complete components whose
-        # centers lie in its nominated ink box. No contour is clipped, and each
-        # retained source component still requires a surviving native witness.
-        def in_occurrence(part):
-            center = part['center'] + lo
-            return np.all(center >= box[:2] - 1) and np.all(center <= box[2:] + 1)
-
-        source_parts = [part for part in source_parts if in_occurrence(part)]
-        native_parts = [part for part in native_parts if in_occurrence(part)]
-        record.update(
-            source_component_count=len(source_parts),
-            native_component_count=len(native_parts),
-            source_box_half_open=[*lo.tolist(), *hi.tolist()],
+        observe_row(
+            arrow_scene=arrow_scene,
+            glyph_pixels=glyph_pixels,
+            plan=plan,
+            receipts=receipts,
+            rendered=rendered,
+            retired=retired,
+            rgb=rgb,
+            row=row,
+            scene=scene,
+            styles=styles,
         )
-        if not 1 <= len(source_parts) <= 8 or len(source_parts) != len(native_parts):
-            record['reason'] = 'source_and_native_component_counts_do_not_agree'
-            continue
-        samples = []
-        owners = []
-        for index, part in enumerate(source_parts):
-            yy, xx = np.where(part['mask'])
-            stride = max(1, int(np.ceil(len(xx) / 16)))
-            points = np.column_stack((xx[::stride], yy[::stride])) + lo
-            samples.extend(points)
-            owners.extend([index] * len(points))
-        sample_refs = replacement_refs(np.asarray(samples), pigment, scene, styles, arrow_scene['arrows'], plan)
-        owner_support = [
-            sum(bool(ref) for owner, ref in zip(owners, sample_refs) if owner == i)
-            / sum(owner == i for owner in owners)
-            for i in range(len(source_parts))
-        ]
-        # Native fitting may shift a thin contour slightly. The same .9
-        # bidirectional ink support required below bounds this nomination;
-        # every component still needs a named surviving replacement.
-        record['native_owner_support'] = owner_support
-        if min(owner_support) < 0.9:
-            record['reason'] = 'no_surviving_native_reference_for_every_component'
-            continue
-        refs = [
-            sorted({ref for owner, group in zip(owners, sample_refs) if owner == i for ref in group})
-            for i in range(len(source_parts))
-        ]
-        cost = np.linalg.norm(
-            np.array([p['center'] for p in source_parts])[:, None]
-            - np.array([p['center'] for p in native_parts])[None],
-            axis=2,
-        )
-        si, ni = linear_sum_assignment(cost)
-        evidence = []
-        valid = True
-        for i, j in zip(si, ni):
-            a, b = source_parts[i], native_parts[j]
-            tolerance = max(1.0, min(2.0, 0.3 * float(a['extent'].max())))
-            extents_match = np.all(np.abs(a['extent'] - b['extent']) <= np.maximum(1.0, 0.35 * a['extent']))
-            area_ratio = b['area'] / a['area']
-            # Bidirectional one-pixel support prevents a hollow ring or a
-            # different component shape from borrowing the same bounding box.
-            kernel = np.ones((3, 3), 'uint8')
-            support = float(cv2.dilate(b['mask'].astype('uint8'), kernel)[a['mask']].mean())
-            reverse = float(cv2.dilate(a['mask'].astype('uint8'), kernel)[b['mask']].mean())
-            valid &= (
-                cost[i, j] <= tolerance and extents_match and 0.5 <= area_ratio <= 2.0 and min(support, reverse) >= 0.9
-            )
-            evidence.append(
-                {
-                    'source_center': (a['center'] + lo).tolist(),
-                    'native_center': (b['center'] + lo).tolist(),
-                    'source_extent': a['extent'].tolist(),
-                    'native_extent': b['extent'].tolist(),
-                    'area_ratio': area_ratio,
-                    'source_support': support,
-                    'native_support': reverse,
-                    'replacement_refs': refs[i],
-                }
-            )
-        record['components'] = evidence
-        if not valid and glyph_pixels is not None and min(e['source_support'] for e in evidence) >= 0.9:
-            # An isolated, named native occurrence can fit imperfectly and
-            # still dominate a misplaced glyph in BOTH source recall and
-            # source precision. Its fit error cannot authorize adding a second
-            # representation of that source occurrence.
-            glyph_parts = components(glyph_pixels[lo[1] : hi[1], lo[0] : hi[0]], pigment)
-            if len(glyph_parts) == len(source_parts):
-                original = np.logical_or.reduce([p['mask'] for p in source_parts])
-                native_mask = np.logical_or.reduce([p['mask'] for p in native_parts])
-                glyph_mask = np.logical_or.reduce([p['mask'] for p in glyph_parts])
-                kernel = np.ones((3, 3), 'uint8')
-
-                def agreement(mask):
-                    recall = float(cv2.dilate(mask.astype('uint8'), kernel)[original].mean())
-                    precision = float(cv2.dilate(original.astype('uint8'), kernel)[mask].mean())
-                    return recall, precision
-
-                native_score = agreement(native_mask)
-                glyph_score = agreement(glyph_mask)
-                dominates = all(a >= b for a, b in zip(native_score, glyph_score)) and any(
-                    a > b + 1e-6 for a, b in zip(native_score, glyph_score)
-                )
-                record['rendered_source_arbitration'] = {
-                    'native_recall': native_score[0],
-                    'native_precision': native_score[1],
-                    'glyph_recall': glyph_score[0],
-                    'glyph_precision': glyph_score[1],
-                    'native_dominates': dominates,
-                    'physical_component_count': len(source_parts),
-                    'native_fit_still_unresolved': True,
-                }
-                if dominates:
-                    valid = True
-        if not valid:
-            record['reason'] = 'rendered_native_ink_does_not_replace_source_components'
-            continue
-        record.update(
-            action='retire_duplicate_text',
-            reason='Surviving native references already render these original visible components and gaps',
-            replacement_refs=sorted({ref for group in refs for ref in group}),
-        )
-        retired.add(row['id'])
     return [deepcopy(r) for r in rows if r['id'] not in retired], receipts
