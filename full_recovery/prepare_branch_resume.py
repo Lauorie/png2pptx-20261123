@@ -174,7 +174,7 @@ def freeze(run):
     )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-run', type=Path, required=True)
     parser.add_argument('--run-dir', type=Path, required=True)

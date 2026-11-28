@@ -209,7 +209,7 @@ def execute(run):
         stop()
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run-dir', type=Path, required=True)
     parser.add_argument('--prepare', action='store_true')

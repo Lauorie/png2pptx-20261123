@@ -24,7 +24,7 @@ def normalize(row):
     return out
 
 
-def install():
+def install() -> None:
     from shape_integration.texts import layout
 
     if getattr(layout.fit_all, '_source_horizontal_spacing', False):

@@ -223,7 +223,7 @@ def review_boundaries(client, source_path, inventory, size, folder, max_calls=64
     purposes = {a['id']: 'initial_review' for a in result['assets']}
     previous_crops = {}
 
-    def checkpoint():
+    def checkpoint() -> None:
         pending = [i for i, r in records.items() if r['status'] != 'model_review_complete']
         state['status'] = 'not_needed' if not records else 'unresolved' if pending else 'model_review_complete'
         state['unresolved_ids'] = pending

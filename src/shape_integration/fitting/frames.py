@@ -13,7 +13,7 @@ class FitFrame:
     original_size: tuple
     crop_bounds: tuple
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for size in (self.input_size, self.global_size, self.original_size):
             input_dimensions(size)
         b = self.crop_bounds

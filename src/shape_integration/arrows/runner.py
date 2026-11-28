@@ -119,7 +119,7 @@ def run(workspace, root, config, items, runtime, *, style_source=None, arrow_sou
         mutex = threading.Lock()
         slots = threading.BoundedSemaphore(opt['render_workers'])
 
-        def report():
+        def report() -> None:
             with mutex:
                 stage = (
                     'running'

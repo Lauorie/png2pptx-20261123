@@ -155,7 +155,7 @@ def run(workspace, root, config, items, runtime, *, source=None):
                 states[ident] = {'stage': stage, 'done': done, 'total': total, 'updated_utc': now()}
             print(f'TEXT {ident} {stage} {done}/{total}', flush=True)
 
-        def report():
+        def report() -> None:
             with mutex:
                 stage = (
                     'running'

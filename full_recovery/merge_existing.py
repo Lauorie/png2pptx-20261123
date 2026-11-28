@@ -189,7 +189,7 @@ def execute(run, *, record_stream=None):
         raise RuntimeError('Composition failures retained for resume')
 
 
-def main():
+def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--run-dir', type=Path, required=True)
     p.add_argument('--prepare', action='store_true')

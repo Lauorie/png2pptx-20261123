@@ -56,7 +56,7 @@ class CaseSlots:
                 fcntl.flock(handle, fcntl.LOCK_UN)
                 handle.close()
 
-    def drained(self):
+    def drained(self) -> None:
         path = self.root / (self.branch + '_drained.json')
         temp = path.with_suffix('.tmp')
         temp.write_text(json.dumps({'at': time.time(), 'pid': os.getpid()}))

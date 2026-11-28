@@ -22,7 +22,7 @@ def normalize(raw):
     return result
 
 
-def install():
+def install() -> None:
     from shape_integration.texts import two_stage_crop
 
     if getattr(two_stage_crop, '_angle_transport_protocol', None) == PROTOCOL:

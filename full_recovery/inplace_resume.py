@@ -77,7 +77,7 @@ def load_module(name, path):
     return module
 
 
-def main():
+def main() -> None:
     try:
         Path('/proc/self/oom_score_adj').write_text('0')
     except OSError:

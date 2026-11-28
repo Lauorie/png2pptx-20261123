@@ -149,7 +149,7 @@ class ApiRelay:
                     idle = self.settings.get('api_idle_timeout_seconds', 300)
                     with opener.open(request, timeout=max(0.1, min(idle, deadline - time.monotonic()))) as response:
 
-                        def close_expired_response():
+                        def close_expired_response() -> None:
                             # A blocked idle read must end at the same total
                             # deadline as an actively streaming response.
                             raw = getattr(getattr(response, 'fp', None), 'raw', None)

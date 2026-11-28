@@ -58,7 +58,7 @@ def renderer(project, code):
     }
 
 
-def main():
+def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument('--run-dir', type=Path, required=True)
     run = p.parse_args().run_dir.resolve()

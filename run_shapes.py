@@ -147,7 +147,7 @@ def execute(run, *, resume_settings=None, selected_ids=None, report_root=None):
     state_lock = threading.Lock()
     pdf_lock = threading.Lock()
 
-    def progress():
+    def progress() -> None:
         save(
             report_root / 'progress.json',
             {
@@ -290,7 +290,7 @@ def execute(run, *, resume_settings=None, selected_ids=None, report_root=None):
         raise RuntimeError(str(len(failed)) + ' cases failed; checkpoints retained')
 
 
-def main():
+def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--run-dir', type=Path, required=True)
     p.add_argument('--input-root', type=Path)

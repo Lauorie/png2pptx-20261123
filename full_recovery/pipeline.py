@@ -102,10 +102,10 @@ def execute(run):
 
     shape_env = {**stage_env, 'SHAPE_REFERENCE_ROOT': str(run / 'shape/code')}
 
-    def shape_batch():
+    def shape_batch() -> None:
         command('shape_batch', [run / 'shape/code/run_shapes.py', '--run-dir', run / 'shape'], shape_env)
 
-    def arrow_batch():
+    def arrow_batch() -> None:
         remaining = [i['id'] for i in items if not arrow_complete(i)]
         if not remaining:
             return

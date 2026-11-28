@@ -27,7 +27,7 @@ def save(path, data):
     tmp.replace(path)
 
 
-def main():
+def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument('--run-dir', type=Path, required=True)
     run = p.parse_args().run_dir.resolve()
@@ -109,7 +109,7 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
 
-    def sample_usage():
+    def sample_usage() -> None:
         while not sampler_stop.is_set():
             try:
                 measured = subprocess.run(

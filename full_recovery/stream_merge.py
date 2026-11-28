@@ -6,7 +6,7 @@ import time
 from .merge_existing import execute, inspect_sources, read, save
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run-dir', type=Path, required=True)
     run = parser.parse_args().run_dir.resolve()

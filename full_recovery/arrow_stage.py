@@ -7,7 +7,7 @@ import runpy
 import sys
 
 
-def main():
+def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument('--backend', type=Path, required=True)
     p.add_argument('--test', action='store_true')

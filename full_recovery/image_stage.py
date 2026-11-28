@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 
-def main():
+def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument('--backend', type=Path, required=True)
     p.add_argument('--job', type=Path, required=True)

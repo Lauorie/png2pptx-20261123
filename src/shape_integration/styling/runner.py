@@ -15,7 +15,7 @@ from .controller import run_case
 def heartbeat(callback):
     stop = threading.Event()
 
-    def tick():
+    def tick() -> None:
         while not stop.wait(5):
             callback()
 
@@ -105,7 +105,7 @@ def run(workspace, root, config, items, runtime, *, source, selected=None, rules
                 )
                 print(f'STYLE {ident} {stage} {done}/{total}', flush=True)
 
-        def refresh():
+        def refresh() -> None:
             with mutex:
                 save(
                     root / 'progress.json',
@@ -118,7 +118,7 @@ def run(workspace, root, config, items, runtime, *, source, selected=None, rules
                 )
                 report()
 
-        def report():
+        def report() -> None:
             save(
                 root / 'summary.json',
                 {

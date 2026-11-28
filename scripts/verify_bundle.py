@@ -17,7 +17,7 @@ def sha(path):
     return digest.hexdigest()
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--weights", action="store_true")
     args = parser.parse_args()

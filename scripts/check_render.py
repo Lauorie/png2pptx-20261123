@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 from full_recovery.fonts import configure
 
 
-def main():
+def main() -> None:
     with tempfile.TemporaryDirectory(prefix="png2pptx-native-render-") as directory:
         tmp = Path(directory)
         portable = tmp / "portable"

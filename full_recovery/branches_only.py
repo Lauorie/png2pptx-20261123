@@ -262,7 +262,7 @@ def execute(run, *, shape_resume_settings=None, shape_pending_ids=None):
             stop()
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run-dir', type=Path, required=True)
     execute(parser.parse_args().run_dir.resolve())

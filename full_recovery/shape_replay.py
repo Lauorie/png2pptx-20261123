@@ -133,7 +133,7 @@ def replay(record, destination, render_slots):
     return done
 
 
-def main():
+def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument('--run-dir', type=Path, required=True)
     args = p.parse_args()

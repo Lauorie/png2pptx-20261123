@@ -58,7 +58,7 @@ def spans(source, bold=None, italic=None, color=None, family=None):
     result = []
     buffer = []
 
-    def flush():
+    def flush() -> None:
         if buffer:
             result.append((''.join(buffer), bold, italic, color, family))
             buffer.clear()
@@ -166,7 +166,7 @@ def restore(tree, replacements):
     return tree
 
 
-def install():
+def install() -> None:
     """Use the same balanced parser in future runs without editing old freezes."""
     from shape_integration.texts import math_text, omml
 

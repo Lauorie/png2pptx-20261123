@@ -95,7 +95,7 @@ def apply_reply(rows, reply, f, history, opt):
     return result
 
 
-def install():
+def install() -> None:
     from shape_integration.texts import inventory_audit
 
     if getattr(inventory_audit, '_source_occurrence_protocol', None) == PROTOCOL:

@@ -164,7 +164,7 @@ def detect_with_coverage(client, image_path, size, folder, repair_rounds=2, sour
 
     refresh = functools.partial(coverage_refresh, nodes=nodes, size=size, state=state)
 
-    def checkpoint():
+    def checkpoint() -> None:
         refresh()
         save(folder / 'state.json', state)
         save(

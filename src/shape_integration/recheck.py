@@ -134,7 +134,7 @@ def run(workspace, root, config, items, runtime, *, source, prepare_only=False):
             if finished:
                 summaries[case] = summary
 
-        def progress():
+        def progress() -> None:
             with activity_lock:
                 activity = {'active_objects_by_image': active.copy(), 'peak_objects_by_image': peak.copy()}
             save(

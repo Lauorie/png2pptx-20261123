@@ -58,7 +58,7 @@ def source_attributes(prompt):
     return result
 
 
-def install():
+def install() -> None:
     from shape_integration.texts import two_stage_crop
 
     if getattr(two_stage_crop, '_source_attribute_protocol', None) == PROTOCOL:

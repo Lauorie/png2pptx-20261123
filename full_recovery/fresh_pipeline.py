@@ -229,7 +229,7 @@ def execute(run, *, code_root=None):
                 argv.append('--resume')
             command('fresh_text_' + item['id'], argv)
 
-    def arrow_batch():
+    def arrow_batch() -> None:
         if settings.get('arrow_driver') == 'frozen_geometry_first':
             argv = [
                 Path(settings['fresh_arrow_root']) / 'code/run_full125.py',

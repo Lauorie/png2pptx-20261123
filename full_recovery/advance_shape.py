@@ -301,7 +301,7 @@ def activate(capsule):
         return result
 
 
-def main():
+def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument('--base-run', type=Path, required=True)
     p.add_argument('--snapshot', required=True)

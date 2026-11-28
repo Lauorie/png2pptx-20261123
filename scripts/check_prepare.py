@@ -14,12 +14,12 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def main():
+def main() -> None:
     template = json.loads((ROOT / "deploy/sam/config.template.json").read_text())
     checkpoint = template["checkpoint_sha256"]
 
     class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):
+        def do_GET(self) -> None:
             body = json.dumps(
                 {
                     "phase": "ready",

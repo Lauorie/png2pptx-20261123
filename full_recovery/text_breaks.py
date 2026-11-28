@@ -8,7 +8,7 @@ do not modify the shared environment or the evaluator's libraries.
 from functools import wraps
 
 
-def install():
+def install() -> None:
     from pptx.oxml.text import CT_TextParagraph
 
     for name in ('add_r', 'add_br'):

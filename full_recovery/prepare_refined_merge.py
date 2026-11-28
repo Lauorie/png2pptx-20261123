@@ -71,7 +71,7 @@ def collect(project, target):
     return target
 
 
-def main():
+def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument('--run-dir', type=Path, required=True)
     p.add_argument('--arrow-run', type=Path, required=True)

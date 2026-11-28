@@ -179,7 +179,7 @@ def review_boundaries(
     completed_calls = 0
     pending_jobs = {}
 
-    def checkpoint():
+    def checkpoint() -> None:
         pending = [i for i, r in records.items() if r['status'] != 'model_review_complete']
         state['status'] = 'not_needed' if not records else 'unresolved' if pending else 'model_review_complete'
         state['unresolved_ids'] = pending
