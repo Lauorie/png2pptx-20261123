@@ -81,7 +81,7 @@ def test_a_returning_branch_becomes_a_function_with_the_same_result(module_path:
 
 def test_a_branch_that_can_fall_through_is_refused(tmp_path: Path) -> None:
     path = tmp_path / 'falls.py'
-    path.write_text('def f(a):\n    if a:\n        a += 1\n    return a\n')
+    path.write_text('def f(a):\n    if a:\n        a += 1\n    a *= 2\n    return a\n')
     done = run('branch', str(path), 'f', '2', 'f_branch')
     assert done.returncode != 0
     assert 'fall through' in done.stderr
@@ -93,3 +93,114 @@ def test_a_closure_whose_default_reads_an_outer_variable_is_refused(tmp_path: Pa
     done = run("closure", str(path), "f", "g", "f_g")
     assert done.returncode != 0
     assert "default" in done.stderr
+
+
+TAIL = '''
+def f(data, keys):
+    def scope():
+        return len(keys)
+
+    def clip(v):
+        return max(0, v)
+
+    d = {'n': scope()}
+    if data:
+        before = scope()
+        keys = [k for k in keys if k]
+        d['m'] = clip(before - len(keys))
+        MIDDLE
+    return d
+'''
+
+
+def tail_module(tmp_path: Path, middle: str) -> Path:
+    path = tmp_path / 'tail.py'
+    path.write_text(TAIL.replace('MIDDLE', middle))
+    return path
+
+
+def test_a_branch_followed_by_the_final_return_takes_the_return_with_it(tmp_path: Path) -> None:
+    path = tail_module(tmp_path, 'd["k"] = keys')
+    cases = [(1, ['a', '', 'b']), (0, ['a', ''])]
+    expected = [load(path).f(*case) for case in cases]
+    done = run('branch', str(path), 'f', '10', 'f_data')
+    assert done.returncode == 0, done.stderr
+    assert [load(path).f(*case) for case in cases] == expected
+    assert 'return f_data(' in path.read_text()
+
+
+def test_a_branch_that_rebinds_what_a_closure_it_calls_later_reads_is_refused(tmp_path: Path) -> None:
+    path = tail_module(tmp_path, 'd["k"] = scope()')
+    before = path.read_text()
+    done = run('branch', str(path), 'f', '10', 'f_data')
+    assert done.returncode != 0
+    assert 'scope' in done.stderr and 'keys' in done.stderr
+    assert path.read_text() == before
+
+
+def test_a_closure_handed_to_other_code_needs_the_caller_to_vouch_for_it(tmp_path: Path) -> None:
+    path = tmp_path / 'escape.py'
+    path.write_text(
+        'def f(data, keys, check):\n'
+        '    def scope():\n        return len(keys)\n\n'
+        '    d = {"n": check(scope)}\n'
+        '    if data:\n        keys = []\n        d["k"] = keys\n'
+        '    return d\n'
+    )
+    refused = run('branch', str(path), 'f', '6', 'f_data')
+    assert refused.returncode != 0
+    assert '--not-retained' in refused.stderr
+    expected = load(path).f(1, [1, 2], lambda g: g())
+    done = run('branch', str(path), 'f', '6', 'f_data', '--not-retained', 'scope')
+    assert done.returncode == 0, done.stderr
+    assert load(path).f(1, [1, 2], lambda g: g()) == expected
+
+
+def test_a_branch_reading_what_a_closure_writes_through_nonlocal_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / 'counter.py'
+    path.write_text(
+        'def f(data):\n    count = 0\n\n'
+        '    def bump():\n        nonlocal count\n        count += 1\n\n'
+        '    if data:\n        bump()\n        return count\n'
+        '    return -1\n'
+    )
+    done = run('branch', str(path), 'f', '8', 'f_data')
+    assert done.returncode != 0
+    assert 'nonlocal' in done.stderr
+
+
+def test_a_loop_variable_reused_by_the_block_is_not_an_input(tmp_path: Path) -> None:
+    path = tmp_path / 'loops.py'
+    path.write_text(
+        'def f(first, second):\n'
+        '    total = 0\n'
+        '    for item in first:\n        total += item\n'
+        '    if second:\n'
+        '        for item in second:\n            total += item * 2\n'
+        '        with open(__file__) as handle:\n            size = len(handle.read()) > 0\n'
+        '        return total, size\n'
+        '    return total, None\n'
+    )
+    cases = [([], [1]), ([1], [2, 3]), ([4], [])]
+    expected = [load(path).f(*case) for case in cases]
+    done = run('branch', str(path), 'f', '5', 'f_second')
+    assert done.returncode == 0, done.stderr
+    assert [load(path).f(*case) for case in cases] == expected
+    assert 'return f_second(second=second, total=total)' in path.read_text()
+
+
+def test_an_input_that_may_not_be_bound_yet_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / 'maybe.py'
+    path.write_text(
+        'def f(a, b):\n'
+        '    if a:\n        note = "a"\n'
+        '    if b:\n'
+        '        if a:\n            return note\n'
+        '        return "b"\n'
+        '    return None\n'
+    )
+    before = path.read_text()
+    done = run('branch', str(path), 'f', '4', 'f_b')
+    assert done.returncode != 0
+    assert 'note' in done.stderr and 'may not be bound' in done.stderr
+    assert path.read_text() == before

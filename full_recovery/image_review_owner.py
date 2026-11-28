@@ -22,9 +22,9 @@ from .image_scope import (
     registry_groups,
     remove_frame_copies,
 )  # noqa: F401  older modules import them from here
-
-
-ASSET_SCOPE_PROTOCOL = 'visual_unit.19'
+import functools
+from .image_owner_choice import chosen_image_scope, validate_owner_choice, whole_pixel_box  # noqa: F401  older modules import them from here
+from .image_asset_make import ASSET_SCOPE_PROTOCOL, make_image_asset  # noqa: F401  older modules import them from here
 
 
 def review_owner(
@@ -238,187 +238,36 @@ def review_owner(
         },
     }
 
-    def image_scope(d):
-        if d.get('edit_box'):
-            return d['edit_box']
-        replace = d['replace_parts']
-        if replace and set(replace) != set(keys):
-            bounds = [scene['parts'][k]['bbox_2d'] for k in replace]
-            return [
-                min(v[0] for v in bounds),
-                min(v[1] for v in bounds),
-                max(v[2] for v in bounds),
-                max(v[3] for v in bounds),
-            ]
-        return target_box
+    image_scope = functools.partial(chosen_image_scope, keys=keys, scene=scene, target_box=target_box)
 
-    def pixel_box(scope):
-        return [
-            max(0, int(np.floor(scope[0]))),
-            max(0, int(np.floor(scope[1]))),
-            min(clean.width, int(np.ceil(scope[2]))),
-            min(clean.height, int(np.ceil(scope[3]))),
-        ]
+    pixel_box = functools.partial(whole_pixel_box, clean=clean)
 
-    def validate(d):
-        if (
-            not isinstance(d, dict)
-            or d.get('action') not in ('keep_native', 'native_pattern', 'image')
-            or not d.get('reason')
-        ):
-            raise ValueError('Choose one action and visible reason')
-        if not keys and d['action'] == 'native_pattern':
-            raise ValueError('Native pattern requires an existing surface')
-        if isinstance(d.get('replace_parts'), list):
-            if not all(isinstance(k, str) for k in d['replace_parts']):
-                raise ValueError('replace_parts must contain part IDs')
-            d['replace_parts'] = [aliases.get(k, k) for k in d['replace_parts']]
-        if isinstance(d.get('surface_part'), str):
-            d['surface_part'] = aliases.get(d['surface_part'], d['surface_part'])
-        if d['action'] == 'image':
-            if not allowed:
-                raise ValueError('This owner must stay native')
-            if d.get('role') not in ('background', 'texture', 'icon') or d.get('method') not in ('crop', 'edit'):
-                raise ValueError('Choose image role and method')
-            if d['method'] == 'edit' and editor is None:
-                raise ValueError('Editor unavailable')
-            if d['method'] == 'edit':
-                if not isinstance(d.get('edit_target'), str) or not d['edit_target'].strip():
-                    raise ValueError('Describe the non-text edit_target')
-                if not isinstance(d.get('remove_overlays', []), list) or not all(
-                    isinstance(v, str) for v in d.get('remove_overlays', [])
-                ):
-                    raise ValueError('remove_overlays must list external overlays')
-            owned = d.get('replace_arrows', [] if not contained else None)
-            if (
-                not isinstance(owned, list)
-                or any(not isinstance(v, str) for v in owned)
-                or not set(owned) <= {a['id'] for a in contained}
-            ):
-                raise ValueError('image requires replace_arrows from contained candidates (or explicit [])')
-            if d['role'] == 'background' and owned:
-                raise ValueError('Background cannot own foreground arrows')
-            if owned and any(p.get('owner') == 'arrow' for p in ownership.get('delegated_parts', [])):
-                raise ValueError('Source-delegated arrows retain native ownership; image cannot reclaim them')
-            d['replace_arrows'] = list(dict.fromkeys(owned))
-            replace = d.get('replace_parts', [] if not keys else None)
-            if not isinstance(replace, list) or not set(replace) <= set(keys) - set(frames) - set(protected_keys):
-                raise ValueError('Image replace_parts must name only failed, unprotected parts')
-            d['replace_parts'] = replace
-            if network:
-                if d.get('role') == 'icon' or d['replace_arrows']:
-                    raise ValueError(
-                        'Connected units keep editable nodes and native connections; only local background or texture can be imaged'
-                    )
-                if (
-                    not replace
-                    or set(replace) == set(keys)
-                    or any(
-                        scene['parts'][k].get('kind') in ('ellipse', 'rectangle', 'rounded_rectangle')
-                        and k not in owner_frames
-                        for k in replace
-                    )
-                ):
-                    raise ValueError(
-                        'Local image must replace only the background/texture part, retaining node bodies and connections'
-                    )
-            foreground = d.get('foreground_parts', [])
-            if not isinstance(foreground, list) or not all(isinstance(k, str) for k in foreground):
-                raise ValueError('foreground_parts must be a list of overlapping part IDs')
-            foreground = [foreign_aliases.get(k, k) for k in foreground]
-            if not set(foreground) <= {p['key'] for p in foreign}:
-                raise ValueError('Unknown foreground part')
-            d['foreground_parts'] = foreground
-            requested = d.get('edit_box')
-            if requested == '' or requested == []:
-                d.pop('edit_box', None)
-                requested = None
-            # The full observation crop is context, not a requested local
-            # repair. Accept that exact full-crop spelling as whole-target
-            # editing; the committed pixels still use target_box.
-            if d.get('method') == 'edit' and requested == b:
-                d.pop('edit_box', None)
-                requested = None
-            if requested is not None:
-                if (
-                    not isinstance(requested, list)
-                    or len(requested) != 4
-                    or not all(isinstance(x, (int, float)) and np.isfinite(x) for x in requested)
-                ):
-                    raise ValueError('edit_box must be four finite source coordinates')
-                if (
-                    requested[2] <= requested[0]
-                    or requested[3] <= requested[1]
-                    or not box(*target_box).buffer(1).covers(box(*requested))
-                ):
-                    raise ValueError(
-                        'edit_box leaves target_box. For whole-target editing omit edit_box; source_box is observation context only.'
-                    )
-            replacement_scope = box(*image_scope(d)).buffer(1)
-            if any(not replacement_scope.covers(box(*scene['parts'][k]['bbox_2d'])) for k in replace):
-                raise ValueError(
-                    'Image scope does not cover complete replace_parts. Expand edit_box to cover those parts, or retain the parts outside the edit region.'
-                )
-            if requested and not keys and registered and d['method'] == 'edit':
-                # Retained source pixels must not reintroduce native labels.
-                # Their underlying pigment belongs to the editor, not a
-                # later transparent rectangle cut from the restored icon.
-                if any(
-                    not replacement_scope.covers(box(*t['bbox']).intersection(box(*target_box)))
-                    for t in labels
-                    if box(*t['bbox']).intersection(box(*target_box)).area > 0
-                ):
-                    raise ValueError(
-                        'Local edit must include native labels inside the retained target. Expand edit_box to remove those labels and restore their underlying background; do not erase label rectangles.'
-                    )
-            existing = len(registered) == 1 and registered[0].get('extraction_method') == 'existing_rgba'
-            # Observation padding is not retained image ownership. Labels
-            # outside the final clip cannot require generative removal.
-            retained_labels = [
-                label for label in labels if box(*image_scope(d)).intersection(box(*label['bbox'])).area > 0
-            ]
-            if d['method'] == 'crop' and retained_labels and not existing:
-                # Check feasibility in the existing decision validator so
-                # its normal correction can select edit. Do not accept an
-                # impossible removal request and discard the asset later.
-                bounds = pixel_box(image_scope(d))
-                alpha = np.asarray(
-                    transparent_exterior(clean.crop(bounds), tolerance=0, adaptive=False).getchannel('A')
-                )
-                for text in labels:
-                    g = box(*text['bbox']).intersection(box(*bounds))
-                    if g.is_empty or g.area < 4:
-                        continue
-                    x0, y0, x1, y1 = g.bounds
-                    mask = alpha[
-                        max(0, int(y0 - bounds[1])) : int(np.ceil(y1 - bounds[1])),
-                        max(0, int(x0 - bounds[0])) : int(np.ceil(x1 - bounds[0])),
-                    ]
-                    if mask.size and np.mean(mask > 0) > 0.1:
-                        raise ValueError(
-                            'Crop contains separate native text; choose edit to remove the label while preserving the target, or keep_native when available.'
-                        )
-        if d['action'] == 'native_pattern':
-            key = d.get('surface_part')
-            replace = d.get('replace_parts')
-            if (
-                key not in surfaces
-                or not isinstance(replace, list)
-                or not set(replace) <= set(keys) - set(surfaces) - set(protected_keys)
-            ):
-                raise ValueError('Pattern needs an owned surface and only unprotected open hatch parts')
-            surface = polygon(scene['parts'][key])
-            for k in replace:
-                lines = strokes(scene['parts'][k].get('commands', []))
-                if not lines or not all(surface.buffer(1).covers(LineString(p)) for p in lines):
-                    raise ValueError('Hatch leaves surface')
-            if d.get('pattern') not in PATTERNS or any(
-                not re.fullmatch('#[0-9a-fA-F]{6}', str(d.get(k, ''))) for k in ('foreground', 'background')
-            ):
-                raise ValueError('Use a native pattern and RGB colors')
-            d['shape_name'] = oid + '/' + json_part_id(key)
-            d['replace_names'] = [scene['parts'][k]['object_id'] + '/' + json_part_id(k) for k in replace]
-        return d
+    validate = functools.partial(
+        validate_owner_choice,
+        aliases=aliases,
+        allowed=allowed,
+        b=b,
+        clean=clean,
+        contained=contained,
+        editor=editor,
+        foreign=foreign,
+        foreign_aliases=foreign_aliases,
+        frames=frames,
+        image_scope=image_scope,
+        keys=keys,
+        labels=labels,
+        network=network,
+        oid=oid,
+        owner_frames=owner_frames,
+        ownership=ownership,
+        pixel_box=pixel_box,
+        protected_keys=protected_keys,
+        registered=registered,
+        scene=scene,
+        surfaces=surfaces,
+        target_box=target_box,
+        transparent_exterior=transparent_exterior,
+    )
 
     if preserve_icon_pixels and registered and not keys and not foreign:
         # There is no native alternative to vote on. The registered
@@ -453,281 +302,30 @@ def review_owner(
     d.update(owner=oid, registry_ids=[a['id'] for a in registered])
     save(local / 'decision.json', d)
     if d['action'] == 'image':
-        asset_box = image_scope(d)
-        all_keys = keys
-        keys = d['replace_parts']
-        # Sampling bounds are integer; ownership clipping retains the exact
-        # original target, including targets without a native enclosure.
-        b = pixel_box(asset_box)
-        edit_context = (
-            pixel_box(target_box) if d['method'] == 'edit' and d.get('edit_box') and registered and not all_keys else b
+        return make_image_asset(
+            arrows=arrows,
+            cached_assets=cached_assets,
+            clean=clean,
+            clear_image_copies=clear_image_copies,
+            d=d,
+            defer_cleanup=defer_cleanup,
+            editor=editor,
+            frames=frames,
+            ident=ident,
+            image_scope=image_scope,
+            keys=keys,
+            labels=labels,
+            local=local,
+            native_ellipsis=native_ellipsis,
+            oid=oid,
+            pixel_box=pixel_box,
+            preserve_icon_pixels=preserve_icon_pixels,
+            registered=registered,
+            save=save,
+            scene=scene,
+            sha=sha,
+            styles=styles,
+            target_box=target_box,
+            transparent_exterior=transparent_exterior,
         )
-        edit_request = None
-        source_enclosure = None
-        if registered and not all_keys and len(registered) == 1 and d['role'] == 'icon' and d['method'] == 'edit':
-            from .source_enclosures import ellipse as source_ellipse
-
-            source_enclosure = source_ellipse(clean, asset_box)
-        if d['method'] == 'edit':
-            local_box = lambda bounds: [bounds[i] - edit_context[i % 2] for i in range(4)]
-            edit_request = {
-                'target': d['edit_target'],
-                'remove_overlays': d.get('remove_overlays', []),
-                'native_labels': [
-                    {'text': t['text'], 'box': local_box(t['bbox'])}
-                    for t in labels
-                    if box(*edit_context).intersection(box(*t['bbox'])).area > 0
-                ],
-                'native_frames': bool(frames or source_enclosure),
-                'edit_box': local_box(asset_box) if edit_context != b else None,
-            }
-            if source_enclosure:
-                edit_request['source_enclosure'] = source_enclosure
-                edit_request['target'] = '仅保留原生外框内部的复杂图形；外框只作定位参照。' + edit_request['target']
-            if d['role'] == 'icon' and (preserve_icon_pixels or registered and not all_keys):
-                edit_request['source_pixels_policy'] = 'explicit_cleanup_masks.1'
-                edit_request['removal_paths'] = []
-                for arrow in arrows:
-                    if arrow['id'] in d.get('replace_arrows', []):
-                        continue
-                    paths = arrow_strokes(arrow)
-                    if not paths:
-                        continue
-                    points = np.concatenate(paths)
-                    bb = np.r_[points.min(0), points.max(0)]
-                    if box(*asset_box).buffer(1).covers(box(*bb)):
-                        continue  # Internal source content belongs to the image.
-                    if not any(LineString(p).intersects(box(*asset_box)) for p in paths if len(p) > 1):
-                        continue
-                    edit_request['removal_paths'].extend(
-                        {
-                            'points': [[float(p[0] - edit_context[0]), float(p[1] - edit_context[1])] for p in path],
-                            'width_px': arrow.get('style', {}).get('width_px') or 1.0,
-                            'native_id': arrow['id'],
-                        }
-                        for path in paths
-                        if len(path) > 1
-                    )
-        # An explicitly supplied successful asset is reusable only for the
-        # same source, target, placement request, role and replacement set.
-        previous_asset = None
-        for asset in cached_assets:
-            if (
-                asset.get('owner') == oid
-                and asset.get('source_sha256') == scene['source_sha256']
-                and asset.get('scope_protocol') == ASSET_SCOPE_PROTOCOL
-                and asset.get('source_box_half_open') == b
-                and asset.get('role') == d['role']
-                and asset.get('extraction_method') == d['method']
-                and set(asset.get('registry_ids', [])) == set(d['registry_ids'])
-                and set(asset.get('replace_parts', [])) == set(keys)
-                and set(asset.get('replace_arrows', [])) == set(d.get('replace_arrows', []))
-                and asset.get('edit', {}).get('separate_foreground_parts', []) == d.get('foreground_parts', [])
-                and asset.get('edit', {}).get('preserved_native_frames', []) == frames
-                and Path(asset['path']).is_file()
-                and sha(asset['path']) == asset['sha256']
-            ):
-                if asset.get('edit_request') == edit_request:
-                    d.update(asset=asset, reused_validated_asset=True)
-                    return d
-                # A rejected new edit must not erase an image-only target.
-                # Only the description may differ: native text ownership,
-                # crop, foreground, replacement sets and bytes stay fixed.
-                old_request = asset.get('edit_request') or {}
-                if (
-                    not all_keys
-                    and edit_request is not None
-                    and (
-                        not edit_request.get('source_pixels_policy')
-                        or asset.get('edit', {}).get('source_pixels_preserved')
-                    )
-                    and all(
-                        old_request.get(k) == edit_request.get(k)
-                        for k in ('native_labels', 'native_frames', 'edit_box')
-                    )
-                ):
-                    previous_asset = asset
-        try:
-            crop = clean.crop(edit_context)
-            crop.save(local / 'source.png')
-            path = local / 'image.png'
-            placement = b
-            if defer_cleanup and d['method'] == 'edit':
-                crop.convert('RGBA').save(path)
-                d['asset'] = {
-                    'id': 'U_' + ident,
-                    'owner': oid,
-                    'role': d['role'],
-                    'path': str(path.resolve()),
-                    'sha256': sha(path),
-                    'scope_protocol': ASSET_SCOPE_PROTOCOL,
-                    'edit_request': edit_request,
-                    'native_enclosure': source_enclosure,
-                    'native_ellipsis': native_ellipsis,
-                    'source_size': scene['source_size'],
-                    'source_sha256': scene['source_sha256'],
-                    'source_box_half_open': b,
-                    'placement_source_half_open': edit_context,
-                    'edit_context_half_open': edit_context,
-                    'pending_edit': True,
-                    'replace_parts': keys,
-                    'replace_names': [scene['parts'][k]['object_id'] + '/' + json_part_id(k) for k in keys],
-                    'replace_arrows': d.get('replace_arrows', []),
-                    'extraction_method': d['method'],
-                    'registry_ids': d['registry_ids'],
-                    'edit': {
-                        'pending_source_ownership': True,
-                        'owned_box': asset_box,
-                        'preserved_native_frames': frames,
-                        'separate_foreground_parts': d.get('foreground_parts', []),
-                    },
-                }
-                return d
-            if d['method'] == 'edit':
-                edited = local / 'edited.png'
-                try:
-                    receipt = editor.edit(crop, edit_request, edited, role=d['role'])
-                except Exception:
-                    if not edit_request.get('source_pixels_policy'):
-                        raise
-                    receipt = {'source_offset_xy': [0, 0], 'source_extent_wh': list(crop.size), 'requests': 1}
-                    edited = None
-                if edit_request.get('source_pixels_policy'):
-                    from .image_edit import source_locked_icon
-
-                    opened = Image.open(edited) if edited is not None else None
-                    try:
-                        locked, audit = source_locked_icon(
-                            crop, opened, [*receipt['source_offset_xy'], *receipt['source_extent_wh']], edit_request
-                        )
-                    finally:
-                        if opened is not None:
-                            opened.close()
-                    locked.save(local / 'source_locked.png')
-                    edited = local / 'source_locked.png'
-                    receipt.update(audit, source_offset_xy=[0, 0], source_extent_wh=list(crop.size))
-                shutil.copy2(edited, path)
-                x, y = [edit_context[i] + receipt['source_offset_xy'][i] for i in (0, 1)]
-                w, h = receipt['source_extent_wh']
-                placement = [x, y, x + w, y + h]
-                clipped = clip_source_edge(path, placement, clean.size, edit_context)
-                if clipped != placement:
-                    receipt = {
-                        **receipt,
-                        'slide_clip': {
-                            'before': placement,
-                            'after': clipped,
-                            'original_editor_output': str(edited.resolve()),
-                        },
-                    }
-                placement = clipped
-            else:
-                existing = (
-                    registered[0]
-                    if len(registered) == 1 and registered[0].get('extraction_method') == 'existing_rgba'
-                    else None
-                )
-                if existing:
-                    with Image.open(existing['path']) as im:
-                        result = im.convert('RGBA')
-                    placement = existing['placement_source_half_open']
-                else:
-                    result = transparent_exterior(crop, tolerance=0, adaptive=False)
-                boundary = None
-                if not existing:
-                    result, boundary = clip_owned_crop(result, b, scene, styles, keys, owned_box=asset_box)
-                result.save(path)
-                receipt = {
-                    'method': 'source_crop',
-                    'alpha_method': 'border_connected_white',
-                    'native_crop_boundary': boundary,
-                    'requests': 0,
-                }
-            foreground = d.get('foreground_parts', []) if d['role'] != 'background' else []
-            with Image.open(path) as im:
-                scoped = clip_asset_scope(
-                    im.convert('RGBA'), placement, asset_box, scene, styles, frames, foreground, keys
-                )
-            if (
-                not all_keys
-                and registered
-                and d['method'] == 'edit'
-                and d.get('edit_box')
-                and not box(*asset_box).covers(box(*target_box))
-            ):
-                # Editing an interior must not regenerate or discard the
-                # registered outer silhouette. Retain those source pixels.
-                outer = [
-                    int(np.floor(target_box[0])),
-                    int(np.floor(target_box[1])),
-                    int(np.ceil(target_box[2])),
-                    int(np.ceil(target_box[3])),
-                ]
-                original = transparent_exterior(clean.crop(outer), tolerance=0, adaptive=False)
-                erase = ImageDraw.Draw(original)
-                erase.rectangle(
-                    (
-                        asset_box[0] - outer[0],
-                        asset_box[1] - outer[1],
-                        asset_box[2] - outer[0],
-                        asset_box[3] - outer[1],
-                    ),
-                    fill=(0, 0, 0, 0),
-                )
-                size = (max(1, round(placement[2] - placement[0])), max(1, round(placement[3] - placement[1])))
-                original.alpha_composite(
-                    scoped.resize(size, Image.Resampling.LANCZOS),
-                    (round(placement[0] - outer[0]), round(placement[1] - outer[1])),
-                )
-                scoped = clip_asset_scope(original, outer, target_box, scene, styles, foreground=foreground)
-                placement = outer
-                receipt['unedited_registry_pixels_preserved'] = True
-            if source_enclosure:
-                from .source_enclosures import clip_interior
-
-                scoped = clip_interior(scoped, placement, source_enclosure)
-                receipt['source_enclosure'] = source_enclosure
-            # A registry may own only an enclosure's interior. Its source
-            # crop can still copy the retained outer frame where fitted
-            # and original boundaries differ. Remove that source ring,
-            # rather than clipping the complete icon to the fitted frame.
-            scoped, frame_copies = remove_frame_copies(scoped, placement, clean, scene, frames, keys)
-            if frame_copies:
-                receipt['removed_retained_frame_copies'] = frame_copies
-            scoped, ellipsis_cleanup = clear_image_copies(scoped, placement, native_ellipsis)
-            if ellipsis_cleanup:
-                receipt['native_ellipsis_cleanup'] = ellipsis_cleanup
-            scoped.save(path)
-            receipt.update(owned_box=asset_box, preserved_native_frames=frames, separate_foreground_parts=foreground)
-            d['asset'] = {
-                'id': 'U_' + ident,
-                'owner': oid,
-                'role': d['role'],
-                'path': str(path.resolve()),
-                'sha256': sha(path),
-                'scope_protocol': ASSET_SCOPE_PROTOCOL,
-                'edit_request': edit_request,
-                'native_enclosure': source_enclosure,
-                'native_ellipsis': native_ellipsis,
-                'source_size': scene['source_size'],
-                'source_sha256': scene['source_sha256'],
-                'source_box_half_open': b,
-                'placement_source_half_open': placement,
-                'replace_parts': keys,
-                'replace_names': [scene['parts'][k]['object_id'] + '/' + json_part_id(k) for k in keys],
-                'replace_arrows': d.get('replace_arrows', []),
-                'extraction_method': d['method'],
-                'registry_ids': d['registry_ids'],
-                'edit': receipt,
-            }
-        except Exception as exc:
-            d.update(action='keep_native' if keys else 'unresolved', asset_error=str(exc))
-            if previous_asset is not None:
-                d.update(
-                    action='image',
-                    asset=previous_asset,
-                    fallback_previous_asset=True,
-                    fallback_reason='New edit rejected; same source/scope/native ownership, previous validated pixels preserved',
-                )
-            save(local / 'asset_failure.json', d)
     return d
