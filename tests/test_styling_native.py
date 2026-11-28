@@ -149,7 +149,7 @@ class NativeFits(unittest.TestCase):
             part = {'id': 'a', 'object_id': 'A', 'kind': 'path', 'commands': [['M', 10, 39.5], ['L', 290, 39.5]]}
             fitter = NativeFitter(source, {'k': part}, None, 'test', root)
             with patch(
-                'shape_integration.styling.native_stroke.classify_pattern',
+                'shape_integration.styling.native_stroke_fit.classify_pattern',
                 return_value={'dash': 'dash', 'dash_reliable': True, 'dash_pattern_px': [4.0, 22.0]},
             ):
                 out, audit = fitter.fit(
@@ -182,7 +182,7 @@ class NativeFits(unittest.TestCase):
             fitter = NativeFitter(source, {'k': part}, None, 'test', root)
             style = {'fill': None, 'stroke': '#000000', 'width_px': 2.0, 'dash': 'solid'}
             with patch(
-                'shape_integration.styling.native_stroke.classify_pattern',
+                'shape_integration.styling.native_stroke_fit.classify_pattern',
                 return_value={
                     'dash': 'dash_dot',
                     'dash_reliable': True,
@@ -275,7 +275,7 @@ class NativeFits(unittest.TestCase):
                 'width_reliable': False,
                 'source_colour': '#000000',
             }
-            with patch('shape_integration.styling.native_stroke.fit_profiles', return_value=measured):
+            with patch('shape_integration.styling.native_stroke_fit.fit_profiles', return_value=measured):
                 out, evidence = fitter.fit('k', {'fill': None, 'stroke': '#000000', 'width_px': 1.7, 'dash': 'solid'})
             self.assertEqual(out['width_px'], 1.7)
             self.assertFalse(evidence['width_measurement_applied'])

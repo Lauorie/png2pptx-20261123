@@ -612,7 +612,7 @@ class ControllerContext(retained_base()):
             ThreadPoolExecutor(max_workers=2) as pool,
             patch('shape_integration.styling.controller.export', self.fake_export),
             patch(
-                'shape_integration.styling.native_stroke.classify_pattern',
+                'shape_integration.styling.native_stroke_fit.classify_pattern',
                 return_value={'dash': 'solid', 'dash_reliable': True},
             ),
         ):

@@ -29,7 +29,7 @@ class VisualPatternTests(unittest.TestCase):
             style = {'fill': None, 'stroke': '#000000', 'width_px': 3, 'dash': 'solid'}
             hint = {'verdict': 'revise', 'affected_fields': ['line_pattern'], 'expected_line_pattern': 'solid'}
             with patch(
-                'shape_integration.styling.native_stroke.classify_pattern',
+                'shape_integration.styling.native_stroke_fit.classify_pattern',
                 return_value={'dash': 'dash', 'dash_reliable': True, 'dash_pattern_px': [8.0, 4.0]},
             ):
                 numeric, n = fitter.fit(key, style, feedback=[hint])

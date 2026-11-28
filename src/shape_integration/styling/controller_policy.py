@@ -4,6 +4,7 @@ from typing import Dict, List
 import copy
 from pathlib import Path
 from ..common import read, sha, digest
+from .code_family import family_files
 from .native_stroke import PROTOCOL as NATIVE_PROTOCOL
 
 
@@ -56,11 +57,8 @@ POLICY_STEMS = ('controller', 'model', 'native_stroke', 'occlusion', 'views', 'e
 
 
 def policy_files(folder: Path) -> List[Path]:
-    """The modules whose text decides a style, each with the modules split off it (`stem_*.py`)."""
-    found = {folder / f'{stem}.py' for stem in POLICY_STEMS}
-    for stem in POLICY_STEMS:
-        found.update(folder.glob(f'{stem}_*.py'))
-    return sorted(found)
+    """The modules whose text decides a style, each with the modules split off it."""
+    return sorted({path for stem in POLICY_STEMS for path in family_files(folder, stem)})
 
 
 def style_policy() -> Dict[str, str]:

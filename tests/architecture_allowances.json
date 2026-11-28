@@ -6,8 +6,7 @@
     "experiment/shape_sam_guided/test_forward.py": 513,
     "experiment/style_line_sam/evaluate.py": 478,
     "png2pptx/full_pipeline.py": 874,
-    "src/shape_integration/fitting/control.py": 477,
-    "src/shape_integration/styling/native_stroke.py": 983
+    "src/shape_integration/fitting/control.py": 477
   },
   "long_functions": {
     "experiment/shape_sam_guided/runtime.py::ForwardRuntime.call": 213,
@@ -88,8 +87,7 @@
     "src/shape_integration/styling/controller_request.py::style_request": 246,
     "src/shape_integration/styling/controller_review.py::review_and_refine": 352,
     "src/shape_integration/styling/lines.py::measure": 174,
-    "src/shape_integration/styling/native_stroke.py::NativeFitter.fit": 224,
-    "src/shape_integration/styling/native_stroke.py::fit_profiles": 223,
+    "src/shape_integration/styling/native_stroke_profiles.py::fit_profiles": 223,
     "src/shape_integration/styling/occlusion_paint_order.py::order_internal_by_paint": 157,
     "src/shape_integration/styling/repair.py::run_case": 179,
     "src/shape_integration/styling/runner.py::run": 205,
