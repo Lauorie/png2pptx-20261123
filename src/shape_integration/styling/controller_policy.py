@@ -1,5 +1,6 @@
 """Which styles a run may change, and how parts are grouped into units of bounded size."""
 
+from typing import Dict, List
 import copy
 from pathlib import Path
 from ..common import read, sha, digest
@@ -51,11 +52,20 @@ def unchanged_styles(scene, table, root, assets=()):
     return matched, {**identity, 'reused_parts': len(matched)}
 
 
-def style_policy():
-    return {
-        name: sha(Path(__file__).with_name(name))
-        for name in ('controller.py', 'model.py', 'native_stroke.py', 'occlusion.py', 'views.py', 'export.py')
-    }
+POLICY_STEMS = ('controller', 'model', 'native_stroke', 'occlusion', 'views', 'export')
+
+
+def policy_files(folder: Path) -> List[Path]:
+    """The modules whose text decides a style, each with the modules split off it (`stem_*.py`)."""
+    found = {folder / f'{stem}.py' for stem in POLICY_STEMS}
+    for stem in POLICY_STEMS:
+        found.update(folder.glob(f'{stem}_*.py'))
+    return sorted(found)
+
+
+def style_policy() -> Dict[str, str]:
+    """The fingerprint of the styling code; earlier styles are reused only while it is unchanged."""
+    return {path.name: sha(path) for path in policy_files(Path(__file__).parent)}
 
 
 def bounded_units(units, limit):
