@@ -1,7 +1,8 @@
 from copy import deepcopy
 import numpy as np
 from PIL import Image, ImageDraw
-from shape_integration.fitting.source_primitives import register, update
+from shape_integration.fitting.source_primitive_steps import update
+from shape_integration.fitting.source_primitives import register
 from full_recovery.source_route_nomination import nominate
 
 

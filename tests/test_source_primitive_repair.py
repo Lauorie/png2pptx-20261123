@@ -3,7 +3,8 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 from shape_integration.fitting.source_ellipses import measure
-from shape_integration.fitting.source_primitives import register, update
+from shape_integration.fitting.source_primitive_steps import update
+from shape_integration.fitting.source_primitives import register
 
 
 @pytest.mark.parametrize('axes,angle,outlined', [(20, 0, True), (12, 0, False), (20, 35, True)])

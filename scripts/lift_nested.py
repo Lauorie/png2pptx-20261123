@@ -4,7 +4,17 @@ import ast
 from dataclasses import dataclass
 from typing import Iterator, List, Optional, Set, Tuple
 
-from lift_analysis import ASSIGNED, FUNCTIONS, READ, first_use, free_names, own_nodes, parameters, scope_stores
+from lift_analysis import (
+    ASSIGNED,
+    FUNCTIONS,
+    READ,
+    UNTOUCHED,
+    first_use,
+    free_names,
+    own_nodes,
+    parameters,
+    scope_stores,
+)
 from lift_analysis import stores_with_lines
 
 LOOPS = (ast.For, ast.AsyncFor, ast.While)
@@ -19,6 +29,7 @@ class Step:
     owner: ast.AST
     block: List[ast.stmt]
     preceding: List[ast.stmt]
+    following: List[ast.stmt]
 
 
 @dataclass(frozen=True)
@@ -66,7 +77,9 @@ def locate(block: List[ast.stmt], first_line: int, last_line: int, path: Tuple[S
         ):
             continue
         for owner, inner in blocks_of(statement):
-            found = locate(inner, first_line, last_line, (*path, Step(statement, owner, inner, block[:index])))
+            found = locate(
+                inner, first_line, last_line, (*path, Step(statement, owner, inner, block[:index], block[index + 1 :]))
+            )
             if found:
                 return found
     return None
@@ -136,27 +149,39 @@ def check_cut_short(function: ast.AST, place: Place, outputs: List[str], seen_by
         )
 
 
+def read_later(place: Place, name: str) -> bool:
+    """Whether code that can run after the span may read the name before assigning it again."""
+    state = first_use(place.block[place.end + 1 :], name)
+    for step in reversed(place.path):
+        if state != UNTOUCHED:
+            break
+        statement = step.statement
+        maybe: List[List[ast.stmt]] = []
+        if isinstance(statement, LOOPS):
+            maybe.append([statement])
+        if isinstance(statement, ast.Try):
+            blocks = [statement.body, statement.orelse, statement.finalbody, *(h.body for h in statement.handlers)]
+            maybe.extend(b for b in blocks if b is not step.block)
+        if any(first_use(block, name) == READ for block in maybe):
+            return True
+        state = first_use(step.following, name)
+    return state == READ
+
+
 def nested_plan(
     function: ast.AST, place: Place, outer_names: Set[str], seen_by_closures: Set[str]
 ) -> Tuple[List[str], List[str]]:
     """The inputs and outputs of a span that is not directly in the function body, or a refusal.
 
-    Later code is taken to be everything outside the span, since a loop can bring any of it round again.
+    Later code is what can run once the span is done: the rest of its block, a loop around it coming
+    round again, the other blocks of a try around it, and what follows each statement around it.
     """
     span = place.span
     first, last = span[0].lineno, span[-1].end_lineno
     if leaves_outer_loop(list(span)):
         raise SystemExit('the span has a break or continue for a loop outside it')
     stores = scope_stores(span)
-    loads_outside = {
-        n.id
-        for n in ast.walk(function)
-        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and not first <= n.lineno <= last
-    }
-    in_loop = any(isinstance(step.statement, LOOPS) for step in place.path)
-    outputs = sorted(
-        n for n in stores if n in loads_outside or n in seen_by_closures or (in_loop and first_use(span, n) == READ)
-    )
+    outputs = sorted(n for n in stores if n in seen_by_closures or read_later(place, n))
     on_the_way = bound_on_the_way(place.path)
     given = parameters(function) | outer_names | on_the_way
     elsewhere = {name for name, at in stores_with_lines(function) if not first <= at <= last}

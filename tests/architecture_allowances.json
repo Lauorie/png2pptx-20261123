@@ -8,7 +8,6 @@
     "png2pptx/full_pipeline.py": 874,
     "run_shapes.py": 735,
     "src/shape_integration/fitting/control.py": 477,
-    "src/shape_integration/fitting/source_primitives.py": 461,
     "src/shape_integration/styling/native_stroke.py": 983
   },
   "long_functions": {
@@ -82,7 +81,7 @@
     "src/shape_integration/fitting/local.py::observe_and_fit": 196,
     "src/shape_integration/fitting/local.py::prepare_candidate": 170,
     "src/shape_integration/fitting/source_boxes.py::register_compact": 164,
-    "src/shape_integration/fitting/source_primitives.py::register": 388,
+    "src/shape_integration/fitting/source_primitives.py::register": 191,
     "src/shape_integration/pipeline.py::run_case": 296,
     "src/shape_integration/recheck.py::run": 255,
     "src/shape_integration/shape.py::run_shape": 236,

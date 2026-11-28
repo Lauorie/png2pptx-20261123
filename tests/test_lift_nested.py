@@ -143,3 +143,66 @@ def test_a_branch_of_an_if_can_be_cut_too(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stderr
     assert results(path, cases) == expected
     assert 'c = f_part(a=a)' in path.read_text()
+
+
+def test_a_scratch_name_that_other_loops_reuse_is_not_handed_back(tmp_path: Path) -> None:
+    text = (
+        'def f(groups):\n'
+        '    out = []\n'
+        '    for group in groups:\n'
+        '        for item in group:\n'
+        '            m = item * 2\n'
+        '            out.append(m)\n'
+        '        for item in group:\n'
+        '            if item > 1:\n'
+        '                m = item + 1\n'
+        '                out.append(m)\n'
+        '    return out\n'
+    )
+    path = write(tmp_path, text)
+    cases = [([[1, 2], [3]],), ([],), ([[]],)]
+    expected = results(path, cases)
+    done = run('span', str(path), 'f', '7', '7', 'f_second')
+    assert done.returncode == 0, done.stderr
+    assert results(path, cases) == expected
+    assert chr(10) + chr(32) * 8 + "f_second(group=group, out=out)" + chr(10) in path.read_text()
+
+
+def test_a_name_read_on_the_next_pass_before_the_span_is_handed_back(tmp_path: Path) -> None:
+    text = (
+        'def f(rows):\n'
+        '    last = None\n'
+        '    out = []\n'
+        '    for row in rows:\n'
+        '        out.append(last)\n'
+        '        doubled = row * 2\n'
+        '        last = doubled + 1\n'
+        '    return out\n'
+    )
+    path = write(tmp_path, text)
+    cases = [([1, 2, 3],), ([],)]
+    expected = results(path, cases)
+    done = run('span', str(path), 'f', '6', '7', 'f_step')
+    assert done.returncode == 0, done.stderr
+    assert results(path, cases) == expected
+    assert 'last = f_step(row=row)' in path.read_text()
+
+
+def test_a_name_a_handler_of_the_enclosing_try_reads_is_handed_back(tmp_path: Path) -> None:
+    text = (
+        'def f(a):\n'
+        '    try:\n'
+        '        shown = a + 1\n'
+        '        note = str(shown)\n'
+        '        ratio = 1 // a\n'
+        '    except ZeroDivisionError:\n'
+        '        return note\n'
+        '    return ratio\n'
+    )
+    path = write(tmp_path, text)
+    cases = [(1,), (0,)]
+    expected = results(path, cases)
+    done = run('span', str(path), 'f', '3', '4', 'f_note')
+    assert done.returncode == 0, done.stderr
+    assert results(path, cases) == expected
+    assert 'note = f_note(a=a)' in path.read_text()
