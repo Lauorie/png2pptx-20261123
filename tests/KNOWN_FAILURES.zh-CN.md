@@ -16,7 +16,7 @@
 | `test_generalized_composition::test_source_visible_face_boundary_prevents_pattern_occlusion` | 两个互相重叠的不透明方框，期望层级 back < front，实际没有得到任何先后关系，顺序就是输入顺序（front、ticks、back） | **可能是真缺口，需要负责人判断。** 测试要求出现来源为 `source_visible_face_boundary` 的边，而这个名字在整个代码库里不存在（现有的来源只有 `contains`、`opaque_internal_contains`、`source_visible_frame_order`、`divider_follows_observed_face_order`、`attached_line_behind_opaque_node`）。相近的 `source_visible_frame_order` 在这个输入上没有产出边。治理前的提交 `cb89c22` 上结果相同，不是重构引入的。原图里 front 的边框明显压在 back 上，按输入顺序画会把 back 盖在上面 |
 | `test_integration::test_frozen_13_unique_inputs` | 期望 13 张冻结输入，找到 0 张 | 依赖交接时没有带过来的数据 |
 | `test_normalized_coordinates::test_recrop_then_refine_uses_normalized_wire_and_pixel_critic_images` | 期望 `accepted_by_model`，得到 `unresolved` | 测试落后于实现 |
-| `test_representation_receipts::test_wholly_delegated_observation_survives_history_and_empty_scene` | 断言不成立 | 未查 |
+| `test_representation_receipts::test_wholly_delegated_observation_survives_history_and_empty_scene` | 断言不成立 | **需要负责人判断。** 测试期望角色为 connection 的观测整体委托给箭头分支；现行代码没有把这个角色委托出去。是测试落后还是委托规则漏了这个角色，要看设计意图 |
 | `test_sam_retry_evidence::test_committed_evidence_is_byte_identical_on_retry` | 比对的报错文字已改 | 测试钉住了已变更的文字 |
 | `test_second10_repairs::test_editor_json_api_data_uri_and_cache_do_not_repeat_generation` | 比对图像编辑提示词原文，提示词已改 | 测试钉住了已变更的文字 |
 
