@@ -6,6 +6,15 @@ from pathlib import Path
 from PIL import Image
 
 
+def keep_native_owner(asset: dict, error: Exception) -> None:
+    """Mark an asset as an invalid replacement: it is dropped, its native owner stays, the figure goes on."""
+    asset['realization_failure'] = {
+        'error_type': type(error).__name__,
+        'error': str(error),
+        'fallback': 'retain_native_owner',
+    }
+
+
 def realize(texture, scene, styles, source, plan, editor):
     from .image_edit import source_locked_icon
     from .image_assets import clip_asset_scope, clip_source_edge, remove_frame_copies
@@ -110,11 +119,7 @@ def realize(texture, scene, styles, source, plan, editor):
             # cleanup below restore the native owner and leave the asset
             # unresolved for the next review.  This keeps a bad editor crop
             # from dropping shapes or aborting unrelated objects.
-            asset['realization_failure'] = {
-                'error_type': type(exc).__name__,
-                'error': str(exc),
-                'fallback': 'retain_native_owner',
-            }
+            keep_native_owner(asset, exc)
             return
         if meta['preserved_native_frames']:
             with Image.open(source) as original:
@@ -134,7 +139,11 @@ def realize(texture, scene, styles, source, plan, editor):
         if ellipsis_cleanup:
             receipt['native_ellipsis_cleanup'] = ellipsis_cleanup
         image.save(asset['path'])
-        placement = clip_source_edge(Path(asset['path']), placement, scene['source_size'], context)
+        try:
+            placement = clip_source_edge(Path(asset['path']), placement, scene['source_size'], context)
+        except ValueError as exc:
+            keep_native_owner(asset, exc)
+            return
         receipt.update({k: v for k, v in meta.items() if k != 'pending_source_ownership'})
         receipt.update(
             source_ownership_finalized_before_edit=True,
