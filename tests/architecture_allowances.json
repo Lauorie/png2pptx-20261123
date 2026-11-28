@@ -12,7 +12,7 @@
     "full_recovery/merge_existing.py": 765,
     "full_recovery/pipeline.py": 512,
     "full_recovery/prepare.py": 468,
-    "full_recovery/source_ownership.py": 1301,
+    "full_recovery/source_ownership.py": 523,
     "full_recovery/split_coordinator.py": 442,
     "full_recovery/text_coverage.py": 461,
     "full_recovery/text_occlusion.py": 633,
@@ -35,12 +35,7 @@
     "src/shape_integration/styling/native_stroke.py": 983,
     "src/shape_integration/styling/occlusion.py": 562
   },
-  "full_recovery_mutual_imports": [
-    [
-      "source_external_repair",
-      "source_ownership"
-    ]
-  ],
+  "full_recovery_mutual_imports": [],
   "imports_tests": [],
   "tests_editing_sys_path": 17,
   "frozen_digest": "292327c2cb258bf86437259bfc614026f2bdbadf4a4ebea9eb1b3423330da896"

@@ -26,7 +26,8 @@ def incident(row, asset):
 
 
 def repair(inventory, mapping, aliases, assets, images, source, box, scale, folder, runtime, save, *, maximum=2):
-    from .source_ownership import validate_inventory, select_mapping, summary, bounds
+    from .source_inventory import bounds, summary, validate_inventory
+    from .source_mapping import select_mapping
 
     table = {o['id']: o for o in inventory['objects']}
     asset_table = {a['id']: a for a in assets}
