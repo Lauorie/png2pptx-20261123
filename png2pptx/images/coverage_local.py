@@ -1,5 +1,7 @@
 """One local pass of coverage detection over a region, and the bookkeeping after it."""
 
+from typing import Any, Dict, Sequence
+
 import copy
 from PIL import Image, ImageDraw
 from ..frames import Crop
@@ -277,7 +279,7 @@ def coverage_local_pass(
         checkpoint()
 
 
-def coverage_refresh(*, nodes, size, state):
+def coverage_refresh(*, nodes: Dict[str, Any], size: Sequence[int], state: Dict[str, Any]) -> None:
     """Close the search nodes whose work is done and recompute how much of the figure has been examined."""
     for node in reversed(list(nodes.values())):
         if (

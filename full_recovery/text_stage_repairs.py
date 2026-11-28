@@ -1,7 +1,10 @@
 """Two repair steps of the text stage: re-read text occurrences, and refit formulas."""
 
+import argparse
+from pathlib import Path
 
-def refit_formula_text(*, args, p, root):
+
+def refit_formula_text(*, args: argparse.Namespace, p: argparse.ArgumentParser, root: Path) -> None:
     # Rendering-environment repair only. Recognition, source bboxes and
     # plain text remain unchanged; measure the existing equations again.
     """Measure the existing formulas again in this rendering environment; recognition is not repeated."""
@@ -67,7 +70,7 @@ def refit_formula_text(*, args, p, root):
     return
 
 
-def repair_text_occurrences(*, args, p, root):
+def repair_text_occurrences(*, args: argparse.Namespace, p: argparse.ArgumentParser, root: Path) -> None:
     """Read again the text occurrences the first pass left unresolved and fit them."""
     import shutil
     from shape_integration.common import read, save, sha, Runtime

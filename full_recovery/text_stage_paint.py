@@ -1,13 +1,17 @@
 """The paint-on-base step of the text stage: place recovered text over the composed slide."""
 
+import argparse
+from pathlib import Path
+from typing import Any, Dict, List
 
-def composition_rows(scene, plan):
+
+def composition_rows(scene: Dict[str, Any], plan: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Remove registered duplicates without changing the supplied typography."""
     dropped = set(plan.get('drop_text_ids', ()))
     return [row for row in scene['texts'] if row['id'] not in dropped]
 
 
-def paint_text_on_base(*, args, p, root):
+def paint_text_on_base(*, args: argparse.Namespace, p: argparse.ArgumentParser, root: Path) -> None:
     """Place the recovered text over a composed slide and write the audited result."""
     from shape_integration.common import read, save, sha, Runtime
     from shape_integration.texts.export import retained_images

@@ -4,6 +4,8 @@ Future backend freezes record the source occurrence recovery policy separately
 in source_provenance.json; active and historical freezes stay unchanged.
 """
 
+from typing import List, Tuple
+
 import argparse
 import os
 from pathlib import Path
@@ -121,7 +123,7 @@ def load_backend(root):
     return common
 
 
-def parse_arguments():
+def parse_arguments() -> Tuple[argparse.Namespace, argparse.ArgumentParser, List[str]]:
     """The command line of the text stage: the parsed options, the parser, and what is passed on to the backend."""
     p = argparse.ArgumentParser()
     p.add_argument('--backend', type=Path, required=True)
@@ -153,7 +155,7 @@ def parse_arguments():
     return args, p, rest
 
 
-def main():
+def main() -> None:
     """Run the one step of the text stage the command line asks for."""
     args, p, rest = parse_arguments()
     root = args.backend.resolve()

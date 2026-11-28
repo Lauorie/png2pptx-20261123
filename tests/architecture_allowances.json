@@ -9,7 +9,6 @@
     "run_shapes.py": 735,
     "src/shape_integration/fitting/control.py": 678,
     "src/shape_integration/fitting/source_primitives.py": 461,
-    "src/shape_integration/styling/controller.py": 1217,
     "src/shape_integration/styling/native_stroke.py": 983
   },
   "long_functions": {
@@ -87,8 +86,9 @@
     "src/shape_integration/pipeline.py::run_case": 296,
     "src/shape_integration/recheck.py::run": 255,
     "src/shape_integration/shape.py::run_shape": 236,
-    "src/shape_integration/styling/controller.py::run_case": 918,
-    "src/shape_integration/styling/controller.py::run_case.request": 228,
+    "src/shape_integration/styling/controller.py::run_case": 314,
+    "src/shape_integration/styling/controller_request.py::style_request": 246,
+    "src/shape_integration/styling/controller_review.py::review_and_refine": 352,
     "src/shape_integration/styling/lines.py::measure": 174,
     "src/shape_integration/styling/native_stroke.py::NativeFitter.fit": 224,
     "src/shape_integration/styling/native_stroke.py::fit_profiles": 223,
@@ -98,7 +98,7 @@
     "src/shape_integration/texts/runner.py::run": 153,
     "src/shape_integration/transport.py::DeadlineDetectorClient.call": 226
   },
-  "unannotated_functions": 1541,
+  "unannotated_functions": 1536,
   "full_recovery_mutual_imports": [],
   "imports_tests": [],
   "tests_editing_sys_path": 16,

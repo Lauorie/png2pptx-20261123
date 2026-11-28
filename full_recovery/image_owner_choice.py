@@ -1,5 +1,8 @@
 """Check the choice a reviewer made for one owner, and the pixel scope that choice implies."""
 
+from typing import Any, Dict, List, Sequence
+from PIL import Image
+
 import re
 import numpy as np
 from shapely.geometry import box, LineString
@@ -192,7 +195,9 @@ def validate_owner_choice(
     return d
 
 
-def chosen_image_scope(d, *, keys, scene, target_box):
+def chosen_image_scope(
+    d: Dict[str, Any], *, keys: Sequence[str], scene: Dict[str, Any], target_box: Sequence[float]
+) -> Sequence[float]:
     """The source box a choice covers: its edit box, the parts it replaces, or the whole target."""
     if d.get('edit_box'):
         return d['edit_box']
@@ -208,7 +213,7 @@ def chosen_image_scope(d, *, keys, scene, target_box):
     return target_box
 
 
-def whole_pixel_box(scope, *, clean):
+def whole_pixel_box(scope: Sequence[float], *, clean: Image.Image) -> List[int]:
     """A source box widened to whole pixels and clipped to the image."""
     return [
         max(0, int(np.floor(scope[0]))),
