@@ -12,7 +12,6 @@
     "full_recovery/merge_existing.py": 765,
     "full_recovery/pipeline.py": 512,
     "full_recovery/prepare.py": 468,
-    "full_recovery/quality_choice.py": 2339,
     "full_recovery/source_ownership.py": 1301,
     "full_recovery/split_coordinator.py": 442,
     "full_recovery/text_coverage.py": 461,
@@ -37,10 +36,6 @@
     "src/shape_integration/styling/occlusion.py": 562
   },
   "full_recovery_mutual_imports": [
-    [
-      "line_group_choice",
-      "quality_choice"
-    ],
     [
       "source_external_repair",
       "source_ownership"

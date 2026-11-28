@@ -89,7 +89,7 @@ def aligned_view(clean, natives, rows, folder):
 
 
 def validate(raw, prepared):
-    from .quality_choice import validate_selection
+    from .choice_selection import validate_selection
 
     # Some providers return the supplied output envelope verbatim. This is
     # only transport normalization; all group/branch constraints still apply.
@@ -179,7 +179,7 @@ def validate_batch(raw, prepared):
 
 def compare(groups, table, clean, native, evidence, contexts, folder, runtime):
     from shape_integration.common import save
-    from .quality_choice import candidate_branch_labels
+    from .choice_groups import candidate_branch_labels
 
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
