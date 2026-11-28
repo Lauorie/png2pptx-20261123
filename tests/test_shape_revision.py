@@ -10,7 +10,6 @@ from PIL import Image
 from shapely.geometry import GeometryCollection
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / 'src'), str(ROOT / 'vendor'), str(ROOT / 'tests')]
 from test_fitting import rr_points
 from shape_integration.fitting.primitives import fit_boundary, FitError
 from shape_integration.styling import occlusion, options

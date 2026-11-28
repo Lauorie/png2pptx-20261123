@@ -64,8 +64,7 @@ deploy/standalone/run_job.sh
 | `tests_text_backend/` | 冻结的文字后端 | 在文字分支进程里运行的 `full_recovery/text_*`、`source_text_*`、`formula_text` 等模块的测试 |
 
 导入路径由各目录的 `conftest.py` 设置，测试文件自己不改 `sys.path`。
-`tests/` 里还有 44 个旧测试文件自己改路径，所以其中一部分的结果仍与运行顺序有关
-（`tests/test_generalized_composition.py` 在全量里失败 4 个，单独跑失败 24 个），待清理。
+`tests/` 里还有 17 个旧测试文件自己往路径里加 `experiment/` 下的目录，待清理。
 
 ## 4. `full_recovery/` 内部
 

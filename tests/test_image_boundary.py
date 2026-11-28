@@ -11,7 +11,6 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor')]
 from png2pptx.images import boundary as serial
 from shape_integration import image_boundary as parallel, image_bridge
 from shape_integration.common import Runtime, read, sha

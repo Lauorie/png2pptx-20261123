@@ -8,7 +8,6 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor')]
 from shape_integration.fitting.adapter import fit_object
 from shape_integration.fitting.frames import FitFrame
 from shape_integration.fitting.projected_edges import refine, face_conflicts

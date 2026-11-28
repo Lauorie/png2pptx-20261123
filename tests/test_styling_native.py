@@ -19,7 +19,6 @@ if '--src' in sys.argv:
     index = sys.argv.index('--src')
     SRC = Path(sys.argv[index + 1])
     del sys.argv[index : index + 2]
-sys.path[:0] = [str(SRC), str(HERE.parent / 'vendor')]
 from shape_integration.styling.native_stroke import NativeFitter, fit_profiles, sample
 from shape_integration.styling import contracts, model, options
 from shape_integration.styling import occlusion

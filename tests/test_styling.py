@@ -14,7 +14,6 @@ if '--src' in sys.argv:
     index = sys.argv.index('--src')
     SRC = Path(sys.argv[index + 1])
     del sys.argv[index : index + 2]
-sys.path[:0] = [str(SRC), str(PROJECT / 'vendor'), str(PROJECT / 'tests')]
 from shape_integration.styling.controller import run_case
 import importlib.util
 

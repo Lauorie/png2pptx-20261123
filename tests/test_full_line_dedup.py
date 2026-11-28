@@ -7,7 +7,6 @@ import unittest
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from full_recovery.handoff import duplicate_arrows
 from full_recovery.handoff import duplicate_arrow_routes
 

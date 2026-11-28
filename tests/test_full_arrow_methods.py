@@ -13,7 +13,6 @@ import unittest
 ROOT = Path(__file__).resolve().parent
 if ROOT.name == 'tests':
     ROOT = ROOT.parent
-sys.path.insert(0, str(ROOT))
 from full_recovery.arrow_finalize import protect_endpoints, profile
 from full_recovery.arrow_backend import freeze
 

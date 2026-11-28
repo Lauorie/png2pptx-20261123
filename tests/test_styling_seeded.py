@@ -17,7 +17,6 @@ if '--src' in sys.argv:
     index = sys.argv.index('--src')
     SRC = Path(sys.argv[index + 1])
     del sys.argv[index : index + 2]
-sys.path[:0] = [str(SRC), str(PROJECT / 'vendor')]
 from shape_integration.common import read, save, sha, digest
 from shape_integration.styling import options, occlusion
 from shape_integration.styling.repair import run_case

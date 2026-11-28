@@ -6,7 +6,6 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor')]
 from shape_integration.fitting.source_spans import inspect
 
 

@@ -6,7 +6,6 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
 from full_recovery.handoff import strokes, resample, split_brace_duplicates
 
 

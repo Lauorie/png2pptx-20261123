@@ -4,7 +4,6 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor')]
 from shape_integration.styling import options
 from shape_integration.styling.width_limit import limit, SLIDE_WIDTH_PT
 

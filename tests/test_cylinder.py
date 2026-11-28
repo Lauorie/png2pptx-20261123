@@ -12,7 +12,6 @@ from pptx import Presentation
 from pptx.dml.color import RGBColor
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor')]
 from shape_integration.fitting.adapter import fit_object, transform_fit
 from shape_integration.fitting.frames import FitFrame
 from shape_integration.fitting.scene import native_parameters, write_pptx

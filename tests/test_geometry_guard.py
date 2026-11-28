@@ -12,7 +12,6 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor'), str(ROOT / 'tests')]
 from shape_integration.common import read
 from shape_integration.fitting.context import identity_context
 from shape_integration.fitting.geometry_guard import compare_revision, geometry_signature

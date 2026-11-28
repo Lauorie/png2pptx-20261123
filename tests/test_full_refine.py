@@ -7,7 +7,6 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / 'src'), str(ROOT / 'vendor')]
 from full_recovery.handoff import duplicate_ellipsis_text, duplicate_arrows
 from full_recovery.text_stage import composition_rows
 from full_recovery.api_gateway import assemble, IncompleteStream

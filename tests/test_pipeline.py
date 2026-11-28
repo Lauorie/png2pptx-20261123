@@ -16,7 +16,6 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor')]
 from shape_integration.common import Runtime, read, save, sha, usage
 from shape_integration.fitting.control import process_object
 from shape_integration.fitting.local import prepare_candidate

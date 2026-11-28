@@ -8,7 +8,6 @@ from PIL import Image, ImageDraw
 from pptx.dml.color import RGBColor
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor')]
 from shape_integration.fitting.native_presets import from_commands
 from shape_integration.fitting.scene import write_pptx
 from shape_integration.styling.export import render_native

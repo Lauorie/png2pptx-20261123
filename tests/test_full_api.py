@@ -8,7 +8,6 @@ import queue
 import tempfile
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from full_recovery.api_gateway import assemble, payload_for_api, IncompleteStream, ApiRelay, RequestPacer
 
 

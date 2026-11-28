@@ -7,7 +7,6 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor')]
 from shape_integration.common import read, sha
 from shape_integration.dedup import filter_candidates, intersection_over_union
 from shape_integration.shape import apply_review, assign, validate_plan

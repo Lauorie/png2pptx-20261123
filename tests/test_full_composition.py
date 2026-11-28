@@ -15,7 +15,6 @@ from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.util import Inches
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
 from full_recovery.compose import merge, read_package, resolve, P, A, R, PR, MC, SLIDE, RELS
 from full_recovery.resume import stage_completed
 

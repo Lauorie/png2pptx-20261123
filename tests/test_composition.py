@@ -17,7 +17,6 @@ from pptx.enum.shapes import MSO_AUTO_SHAPE_TYPE
 from pptx.util import Inches, Pt
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor')]
 from shape_integration import composition as c
 from shape_integration.common import read, save, sha
 from shape_integration.texts import export as text_export, runner as text_runner

@@ -9,7 +9,6 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from full_recovery.text_occlusion import select, safe_fill, frame_candidates
 
 
