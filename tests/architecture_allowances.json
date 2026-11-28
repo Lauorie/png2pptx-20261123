@@ -5,6 +5,7 @@
     "experiment/shape_sam_guided/test_fixed.py": 434,
     "experiment/shape_sam_guided/test_forward.py": 513,
     "experiment/style_line_sam/evaluate.py": 478,
+    "full_recovery/image_review_owner.py": 733,
     "full_recovery/merge_existing.py": 494,
     "full_recovery/prepare.py": 468,
     "full_recovery/split_coordinator.py": 442,
