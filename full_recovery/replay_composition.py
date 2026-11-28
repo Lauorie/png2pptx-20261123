@@ -54,7 +54,7 @@ def _stage_code(project: Path, target: Path) -> None:
 
 
 def _stage_shape_code(project: Path, source: Path, target: Path) -> None:
-    """The finished run's shape code tree, with every file the project still has taken from it."""
+    """The finished run's shape code tree, with every file the project still has, and their new sibling modules, taken from it."""
     old = source / 'shape/code'
     new = target / 'shape/code'
     shutil.copytree(old, new, symlinks=True, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
@@ -64,6 +64,13 @@ def _stage_shape_code(project: Path, source: Path, target: Path) -> None:
         if current.is_file():
             shutil.copy2(current, new / relative)
         manifest[relative] = _sha(new / relative)
+    # A module split since that run has siblings the old manifest does not list.
+    for folder in sorted({str(Path(relative).parent) for relative in manifest} - {'.'}):
+        for current in sorted((project / folder).glob('*.py')):
+            relative = f'{folder}/{current.name}'
+            if relative not in manifest:
+                shutil.copy2(current, new / relative)
+                manifest[relative] = _sha(new / relative)
     _save(target / 'shape/code_sha256.json', manifest)
     shutil.copy2(source / 'shape/pipeline_config.json', target / 'shape/pipeline_config.json')
 

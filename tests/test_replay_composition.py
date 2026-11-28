@@ -118,3 +118,15 @@ def test_text_painting_is_told_where_earlier_decisions_live(tmp_path: Path) -> N
         '--reuse-request-root',
         '/r2',
     ]
+
+
+def test_modules_split_off_since_the_finished_run_are_staged_with_their_siblings(world: dict) -> None:
+    _write(world["project"] / "src/shape_parts.py", "SPLIT_OFF = 1\n")
+    _write(world["project"] / "unrelated/tool.py", "NOT_SHAPE_CODE = 1\n")
+    _write(world["project"] / "run.py", "NOT_SHAPE_CODE = 1\n")
+    stage(world["source"], world["target"], {})
+    code = world["target"] / "shape/code"
+    assert (code / "src/shape_parts.py").read_text() == "SPLIT_OFF = 1\n"
+    assert not (code / "unrelated").exists() and not (code / "run.py").exists()
+    manifest = json.loads((world["target"] / "shape/code_sha256.json").read_text())
+    assert manifest["src/shape_parts.py"] == _sha(code / "src/shape_parts.py")
