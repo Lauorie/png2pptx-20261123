@@ -13,6 +13,8 @@ import requests
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
+from .text_repeated_labels import repeated_labels  # noqa: F401  older modules import them from here
+from .text_glyph_check import verify_glyphs  # noqa: F401  older modules import them from here
 
 PROTOCOL = 'source_text_coverage.6'
 
@@ -84,83 +86,6 @@ def candidates(source, rows, native=None):
             for a in repeated
         )
     ]
-
-
-def repeated_labels(rgb, rows, known, rendered):
-    """Nominate complete repeated labels, including ink touching a node frame."""
-    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-    height, width = gray.shape
-    seen = set()
-    result = []
-    for row in rows:
-        text = row.get('text', '').strip()
-        if (
-            not 2 <= len(text) <= 8
-            or not text.isalnum()
-            or row.get('kind', 'text') != 'text'
-            or any(r.get('script', 'normal') != 'normal' for r in row.get('runs', []))
-        ):
-            continue
-        identity = (text, row.get('rotation_deg', 0), row.get('font'), row.get('bold'), row.get('italic'))
-        if identity in seen:
-            continue
-        seen.add(identity)
-        bounds = np.asarray(row['bbox_2d'], float)
-        lo = np.maximum(0, np.floor(bounds[:2])).astype(int)
-        hi = np.minimum([width, height], np.ceil(bounds[2:] + 1)).astype(int)
-        kernel = rgb[lo[1] : hi[1], lo[0] : hi[0]]
-        h, w = kernel.shape[:2]
-        if min(h, w) < 3 or h >= height or w >= width:
-            continue
-        border = np.concatenate([kernel[0], kernel[-1], kernel[:, 0], kernel[:, -1]])
-        background = np.median(border, axis=0)
-        contrast = np.linalg.norm(kernel.astype(float) - background, axis=2)
-        if contrast.max() < 8:
-            continue
-        foreground = contrast > 0.5 * contrast.max()
-        if foreground.sum() < 5:
-            continue
-        score = cv2.matchTemplate(gray, cv2.cvtColor(kernel, cv2.COLOR_RGB2GRAY), cv2.TM_CCOEFF_NORMED)
-        ys, xs = np.nonzero((score >= 0.90) & (score >= cv2.dilate(score, np.ones((3, 3), 'uint8'))))
-        peaks = sorted(zip(ys, xs), key=lambda p: -float(score[p]))
-        for y, x in peaks:
-            if np.mean(known[y : y + h, x : x + w][foreground]) > 0.25:
-                continue
-            b = [int(x), int(y), int(x + w - 1), int(y + h - 1)]
-            if any(
-                max(0, min(b[2], r['bbox_2d'][2]) - max(b[0], r['bbox_2d'][0]) + 1)
-                * max(0, min(b[3], r['bbox_2d'][3]) - max(b[1], r['bbox_2d'][1]) + 1)
-                > 0.5 * w * h
-                for r in result
-            ):
-                continue
-            pigment = np.median(rgb[y : y + h, x : x + w][foreground], axis=0)
-            coverage = 0.0
-            if rendered is not None:
-                x0, y0 = max(0, x - 2), max(0, y - 2)
-                x1, y1 = min(width, x + w + 2), min(height, y + h + 2)
-                match = (np.linalg.norm(rendered[y0:y1, x0:x1].astype(float) - pigment, axis=2) < 45).astype('uint8')
-                covered = cv2.dilate(match, np.ones((5, 5), 'uint8')) > 0
-                coverage = float(np.mean(covered[y - y0 : y - y0 + h, x - x0 : x - x0 + w][foreground]))
-                if coverage >= 0.65:
-                    continue
-            result.append(
-                {
-                    'bbox_2d': b,
-                    'ink_pixels': int(foreground.sum()),
-                    'native_coverage': coverage,
-                    'color': '#' + ''.join('%02X' % round(v) for v in pigment),
-                    'complete_label_reference': {
-                        'source_text_id': row['id'],
-                        'text': text,
-                        'source_bbox_2d': row['bbox_2d'],
-                        'rotation_deg': row.get('rotation_deg', 0),
-                        'source_pattern_similarity': round(float(score[y, x]), 4),
-                    },
-                }
-            )
-    result.sort(key=lambda r: (-r['complete_label_reference']['source_pattern_similarity'], r['bbox_2d']))
-    return result
 
 
 def validate(value, aliases, fonts, *, allow_omissions=False):
@@ -402,60 +327,3 @@ def observe(source, native, rows, folder, runtime, save, *, maximum=64):
     audit['uncertain_source_marks'] = sum(u['classification'] == 'uncertain' for v in receipts for u in v['other'])
     save(folder / 'coverage.json', audit)
     return additions, audit
-
-
-def verify_glyphs(source, rendered, rows):
-    """A new glyph must explain original ink, including its empty interior."""
-    original = np.asarray(source.convert('RGB'))
-    probe = np.asarray(rendered.convert('RGB'))
-    kept = []
-    audit = []
-    for row in rows:
-        b = np.asarray(row['bbox_2d'], float)
-        lo = np.maximum(0, np.floor(b[:2] - 2)).astype(int)
-        hi = np.minimum(source.size, np.ceil(b[2:] + 3)).astype(int)
-        pigment = np.array([int(row['color'][i : i + 2], 16) for i in (1, 3, 5)])
-        masks = [
-            (np.linalg.norm(im[lo[1] : hi[1], lo[0] : hi[0]].astype(float) - pigment, axis=2) < 85)
-            for im in (original, probe)
-        ]
-        a, c = masks
-        intersection = int((a & c).sum())
-        union = int((a | c).sum())
-        iou = intersection / max(1, union)
-        precision = intersection / max(1, int(c.sum()))
-        recall = intersection / max(1, int(a.sum()))
-        # Raster phase and substituted fonts can move a thin stroke by one
-        # source pixel. Require support in both directions within that pixel;
-        # a blank rendering or unrelated mark still cannot explain the ink.
-        from scipy.ndimage import distance_transform_edt
-
-        near_precision = float(np.mean(distance_transform_edt(~a)[c] <= 1)) if a.any() and c.any() else 0.0
-        near_recall = float(np.mean(distance_transform_edt(~c)[a] <= 1)) if a.any() and c.any() else 0.0
-        # The pixel gate distinguishes an uncertain isolated mark from a
-        # diagram crossing. It must not discard an independently reread whole
-        # label just because the installed font approximates its source face.
-        reference = row.get('source_coverage', {}).get('complete_label_reference', {})
-        source_identity = bool(reference and reference.get('text') == row.get('text'))
-        accepted = (
-            source_identity
-            or (iou >= 0.55 and precision >= 0.7 and recall >= 0.65)
-            or (near_precision >= 0.85 and near_recall >= 0.7)
-        )
-        audit.append(
-            {
-                'id': row['id'],
-                'text': row['text'],
-                'accepted': accepted,
-                'source_ink_iou': round(iou, 4),
-                'precision': round(precision, 4),
-                'recall': round(recall, 4),
-                'one_pixel_precision': round(near_precision, 4),
-                'one_pixel_recall': round(near_recall, 4),
-                'complete_source_identity_confirmed': source_identity,
-                'font_approximation_reported_without_retiring_source_text': source_identity,
-            }
-        )
-        if accepted:
-            kept.append(row)
-    return kept, audit
