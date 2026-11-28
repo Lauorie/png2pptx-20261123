@@ -68,19 +68,19 @@ deploy/standalone/run_job.sh
 
 ## 4. `full_recovery/` 内部
 
-140 个模块平铺在一层，文件名前缀就是模块边界。新模块按下表取前缀：
+151 个模块平铺在一层，文件名前缀就是模块边界。新模块按下表取前缀：
 
 | 前缀 | 职责 | 入口模块 |
 | --- | --- | --- |
 | `prepare*`、`fresh_*`、`*_resume`、`pipeline`、`api_worker`、`split_coordinator` | 准备、冻结、调度、续跑 | `prepare`、`api_worker` |
 | `api_*`、`request_*`、`transport_retry`、`service_endpoints`、`inference_profile` | 模型请求的转发、限额、重试、复用 | `api_gateway` |
-| `text_*`、`formula_text`、`math_alphabets`、`fonts`、`glyph_alignment` | 文字：读取、定位、遮挡、补漏、排版 | `text_stage` |
+| `text_*`、`formula_text`、`math_alphabets`、`fonts`、`glyph_alignment` | 文字：读取、定位、遮挡、补漏、排版 | `text_stage`（分发）→ `text_stage_paint`、`text_stage_repairs` |
 | `source_*` | 以原图像素为准的归属判断 | `source_ownership` |
 | `choice_*`、`quality_choice`、`line_group_choice` | 两个分支恢复出同一条线时，选哪一个 | `quality_choice.review` |
 | `duplicate_*`、`handoff`、`scene_parts`、`shape_duplicates` | 分支之间的重复对象对账 | `handoff.reconcile` |
 | `arrow_*`、`compound_routes`、`external_arrow_products`、`stroke_measure` | 箭头：冻结、修复、样式 | `fresh_arrow` |
-| `image_*`、`texture_*`、`asset_occlusion`、`foreground_candidates`、`surface_patterns` | 位图素材的决定、编辑、层级 | `image_assets.review` |
-| `compose*`、`merge_existing`、`residual`、`native_*` | 合成：把各分支的原生对象写进一个 PPT | `merge_existing` |
+| `image_*`、`texture_*`、`asset_occlusion`、`foreground_candidates`、`surface_patterns` | 位图素材的决定、编辑、层级 | `image_assets.review` → `image_review_owner` → `image_owner_choice`、`image_asset_make` |
+| `compose*`、`merge_*`、`residual`、`native_*` | 合成：把各分支的原生对象写进一个 PPT | `merge_existing` → `merge_prepare`、`merge_case` |
 | `json_files`、`atomic_json`、`stroke_geometry` | 不依赖包内其他模块的基础工具 | |
 | `fidelity`、`text_fidelity`、`text_reader`、`replay_composition` | 评分与重放工具 | |
 
@@ -92,16 +92,37 @@ deploy/standalone/run_job.sh
 结构欠账（记在 `tests/architecture_allowances.json`，只许减少）：
 
 - **循环导入：0 对**（治理开始时 12 对）。`tests/test_architecture.py` 不允许出现新的。
-- **超过 400 行的文件：29 个**，其中 `full_recovery/` 8 个。每一个都是因为里面有一个
-  很长的函数或类，按函数搬移已经拆不动了，要逐个读懂后分解：
-  `image_assets.review` 888 行、`source_ownership.review` 500 行、`pipeline.execute` 480 行、
-  `text_stage.main` 467 行、`merge_existing.execute` 423 行、`api_gateway.ApiRelay` 353 行、
-  `compose.merge` 309 行；图形分支里最大的是 `styling/controller.run_case` 1161 行、
-  `fitting/control._process_object` 600 行。
-- **类型注解和 docstring**：旧函数大多没有。排版已经归一（见下），这一项还没动。
+- **超过 400 行的文件：11 个**（治理开始时 35 个）。
+  `full_recovery/` 里已经没有。剩下的每个都卡在一个长函数或一个大类上：
+
+  | 文件 | 行数 | 最大的定义 |
+  | --- | --- | --- |
+  | `src/shape_integration/styling/controller.py` | 1217 | `run_case` 918 行 |
+  | `src/shape_integration/styling/native_stroke.py` | 983 | `NativeFitter` 519 行 |
+  | `png2pptx/full_pipeline.py` | 874 | `FullImageRunner` 510 行 |
+  | `run_shapes.py` | 734 | `execute` 263 行 |
+  | `src/shape_integration/fitting/control.py` | 678 | `_process_object` 600 行 |
+  | `experiment/shape_sam_guided/test_forward.py` | 513 | `EvidenceTests` 372 行 |
+  | `experiment/style_line_sam/evaluate.py` | 478 | `main` 87 行 |
+  | `src/shape_integration/fitting/source_primitives.py` | 461 | `register` 388 行 |
+  | `experiment/shape_sam_guided/legacy_geometry.py` | 434 | `sam_geometry` 120 行 |
+  | `experiment/shape_sam_guided/test_fixed.py` | 434 | `FixedTests` 415 行 |
+  | `experiment/shape_sam_guided/report.py` | 417 | `evaluate_pair` 136 行 |
+
+  为什么这些还在：
+  - `styling/controller.run_case`：内层函数 `request` 读取 `numeric_only`，而它在 300 行之后的评审分支里才赋值。
+    这种隐式耦合不能原样搬，要先把 `numeric_only` 改成显式参数。
+  - `fitting/control._process_object`、`fitting/source_primitives.register`：主体是一个带 `return`/`continue` 的大循环，
+    要把循环体改成"每轮一个函数"。
+  - `native_stroke.NativeFitter`、`full_pipeline.FullImageRunner`：大类，要按职责拆成几个协作对象。
+  - `run_shapes.py`：准备阶段按文件名把它单独复制进任务目录，拆出兄弟模块要同时改复制清单。
+  - `experiment/` 下五个（其中两个是测试）：以脚本方式运行，导入写法各不相同，未动。
+- **长函数**：150 行以上的函数还有 75 个。`python scripts/lift.py` 的三个命令可以不改函数体地拆它们（见 AGENTS.md）。
+- **类型注解和 docstring**：新模块都有模块 docstring；旧函数大多没有注解。这一项还没动。
 - **一处潜伏的未定义名字**：`src/shape_integration/pipeline.py` 的 `run_case` 在第二轮补漏时引用 `scene`，
-  而它只在一个内层函数里赋值过（`ruff check --select F821` 报出）。四次已完成的任务日志里都没有触发，
+  而它只在一个内层函数里赋值过（`ruff check --select F821` 报出）。已完成的任务日志里都没有触发，
   说明这条路径实际没走到。修它会改变图形分支的行为，要配一次完整任务验证，没有改。
+- **18 条已知失败的测试**：逐条原因见 `tests/KNOWN_FAILURES.zh-CN.md`。
 
 排版由 `scripts/normalize.py` 统一（一行一条语句，行宽 120）。它只在语法树不变时才写回文件；
 `python scripts/normalize.py --same-as <提交>` 可以对任何一次整理重新验证。
@@ -127,8 +148,8 @@ deploy/standalone/run_job.sh
 2. **测试可信**（进行中，61 → 20）：消除同名包冲突造成的顺序依赖，把已知失败清零或逐条写明原因。
 3. **确认并清理不用的代码**：用一次真实任务记录实际导入的模块，据此删掉没被用到的；`experiment*` 目录改成名副其实的名字。
 4. **消除循环导入**（已完成，12 → 0）。
-5. **拆大文件**（进行中，按函数搬移的部分已完成）：剩下的是第 4 节列出的长函数，逐个分解，
-   每个都要配合成重放验证。
+5. **拆大文件**（大部分完成，35 → 上表所列）：按函数搬移和不改函数体的提升都做完了，
+   剩下的要改代码才能拆，原因见第 4 节。每拆一个都要配一次完整任务验证。
 6. **排版归一**（已完成）。**类型注解和 docstring**（未开始）：逐组进行，先做入口模块。
 7. **`full_recovery/` 分包**（未开始）：前缀已经整齐，等长函数拆完再把每个前缀变成子包；
    现在动会让所有调用方和 `prepare.py` 的按名复制同时改，收益不抵风险。

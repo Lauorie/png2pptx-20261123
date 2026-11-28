@@ -41,7 +41,19 @@ python -m pytest tests_text_backend -q -p no:cacheprovider  # 文字分支的测
 旧函数大多没有类型注解和 docstring，很多很长。改旧函数时只动必要的行，
 不要顺手重写整个函数：那会让差异无法审阅，也会让并行的改动互相冲突。
 分解长函数是单独的工作，按 ARCHITECTURE.zh-CN.md 第 6 节的顺序进行。
-搬移顶层定义用 `scripts/move_definitions.py`（原样搬、自动补导入、原模块保留再导出）。
+拆代码用工具，不要手工剪贴：
+
+| 要做的事 | 命令 |
+| --- | --- |
+| 把顶层定义搬到新模块 | `python scripts/move_definitions.py 包目录 源模块 新模块 "docstring" 名字...` |
+| 把内层函数提成顶层函数 | `python scripts/lift.py closure 文件 外层函数 内层函数 新名字` |
+| 把"总是 return 的分支"抽成函数 | `python scripts/lift.py branch 文件 函数 行号 新名字` |
+| 把连续几条语句抽成函数 | `python scripts/lift.py span 文件 函数 首行 末行 新名字` |
+
+这些工具不改函数体里的任何一行，隐式用到的外层变量会变成显式的关键字参数。
+它们证明不了等价时会拒绝并说明原因（例如内层函数读取的变量在后面才赋值）；
+被拒绝说明那里有真实的耦合，要先改代码把它变成显式的，不要绕过工具。
+用完运行格式化和 `scripts/check_suite.sh`；动了图形、文字或箭头分支的代码，还要跑一张图的完整任务。
 
 ## 写测试
 
