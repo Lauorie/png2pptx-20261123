@@ -50,6 +50,7 @@ def make_image_asset(
     target_box,
     transparent_exterior,
 ):
+    """Make the picture a reviewer chose for one owner; on failure keep what was valid before and say why."""
     asset_box = image_scope(d)
     all_keys = keys
     keys = d['replace_parts']

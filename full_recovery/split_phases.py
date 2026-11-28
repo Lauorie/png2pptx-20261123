@@ -206,6 +206,7 @@ def prepare_merge(plan):
 
 
 def advance_phases(*, cancel, handles, plan, previous, report, source, stamp, state):
+    """Carry the split from its recorded phase to the end, recording each phase as it completes."""
     try:
         if state['phase'] in ('draining_active_cases', 'stopping_drained_controller'):
             if not plan.get('cross_host_case_locks_verified', False):

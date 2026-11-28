@@ -10,6 +10,7 @@ from .native_stroke import NativeFitter, PROTOCOL as NATIVE_PROTOCOL
 def rule_styles(
     *, evidence, excluded, image, options, pixel_slots, progress, records, relations, scene, selected, styles, table
 ):
+    """Give every part its first style from pixel rules, back to front, filling styles, evidence and records."""
     for index, key in enumerate(reversed(relations['flat_order'])):
         state = scene['objects'][table[key]['object_id']]['state']
         try:

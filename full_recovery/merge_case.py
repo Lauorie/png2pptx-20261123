@@ -38,6 +38,7 @@ def compose_case(
     settings,
     surviving_scene,
 ):
+    """Compose one figure from its finished branches: ownership, pictures, text, then the slide."""
     item = record['item']
     cid = item['id']
     paths = {k: Path(p) for k, p in record['paths'].items()}

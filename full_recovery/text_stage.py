@@ -122,6 +122,7 @@ def load_backend(root):
 
 
 def parse_arguments():
+    """The command line of the text stage: the parsed options, the parser, and what is passed on to the backend."""
     p = argparse.ArgumentParser()
     p.add_argument('--backend', type=Path, required=True)
     p.add_argument('--render-pptx', type=Path)
@@ -153,6 +154,7 @@ def parse_arguments():
 
 
 def main():
+    """Run the one step of the text stage the command line asks for."""
     args, p, rest = parse_arguments()
     root = args.backend.resolve()
     load_backend(root)

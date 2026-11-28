@@ -28,6 +28,7 @@ def review_scope(
     shared_native,
     styles,
 ):
+    """Review one region of the source: list what is drawn there, then map it to the native parts that realise it."""
     local = folder / region['id']
     local.mkdir(parents=True, exist_ok=True)
     box = tuple(np.rint(region['box']).astype(int))
@@ -316,6 +317,7 @@ def review_scope(
 
 
 def review_scope_safely(region, *, folder, save, work):
+    """review_scope, with a failure recorded for the region instead of raised."""
     try:
         return work(region)
     except Exception as exc:

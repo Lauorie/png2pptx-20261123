@@ -165,6 +165,7 @@ def duplicate(a, b, tolerance):
 
 
 def publish_case(final=False, *, base, folder, records, source, stage, total):
+    """Write the arrows fitted so far (scene, slide, progress), so a partial result is always on disk."""
     values = [records[k] for k in sorted(records) if records[k].get('geometry') and records[k].get('styles')]
     save(
         folder / 'scene.json',

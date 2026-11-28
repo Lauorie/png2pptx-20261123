@@ -29,6 +29,7 @@ def write_case_report(
     table,
     work_units,
 ):
+    """Write the per-part records, the summary and the report of one styled figure; return the summary."""
     for key, record in records.items():
         value = checks.get(key, {}).get('value')
         state = (

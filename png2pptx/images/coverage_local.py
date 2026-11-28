@@ -100,6 +100,7 @@ def coverage_local_pass(
     state,
     view_history,
 ):
+    """Search one region for picture elements the global pass missed."""
     for index, node in enumerate(pending):
         refresh()
         if node['status'] != 'pending':
@@ -277,6 +278,7 @@ def coverage_local_pass(
 
 
 def coverage_refresh(*, nodes, size, state):
+    """Close the search nodes whose work is done and recompute how much of the figure has been examined."""
     for node in reversed(list(nodes.values())):
         if (
             node.get('kind') == 'context'

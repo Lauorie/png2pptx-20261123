@@ -253,6 +253,7 @@ def process_case(
     style_options,
     zipfile,
 ):
+    """Run every stage of the shape branch for one figure."""
     ident = item['id']
     case = run / 'geometry/cases' / ident
     receipt = case / 'complete.json'

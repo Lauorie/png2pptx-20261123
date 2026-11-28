@@ -23,6 +23,7 @@ def save(path, data):
 
 
 def pipeline_compose_case(item, arrow, *, Image, code, command, editor, notify, run, settings):
+    """Compose one figure in the staged pipeline once its three branches are ready."""
     ident = item['id']
     folder = run / 'cases' / ident
     folder.mkdir(parents=True, exist_ok=True)
@@ -223,6 +224,7 @@ def pipeline_compose_case(item, arrow, *, Image, code, command, editor, notify, 
 
 
 def pipeline_text_case(item, worker_index, *, code, command, notify, run, settings):
+    """Run the text stage for one figure in the staged pipeline."""
     ident = item['id']
     out = run / 'texts' / ident
     if (out / 'summary.json').exists() and (out / 'final/text.pptx').exists():

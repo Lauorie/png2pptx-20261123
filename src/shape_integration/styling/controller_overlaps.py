@@ -8,6 +8,7 @@ from . import rules, occlusion, views, model, grouping, lines
 def resolve_overlaps(
     *, assets, calls, folder, model_enabled, options, overlap, pool, relations, runtime, scene, source, table
 ):
+    """Ask, in batches, which of two partly overlapping parts is in front, and record the answers in relations."""
     if model_enabled:
         futures = {}
         for index, batch in enumerate(occlusion.relation_batches(overlap, options['relation_batch_pairs'])):

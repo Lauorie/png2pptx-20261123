@@ -4,6 +4,7 @@
 def refit_formula_text(*, args, p, root):
     # Rendering-environment repair only. Recognition, source bboxes and
     # plain text remain unchanged; measure the existing equations again.
+    """Measure the existing formulas again in this rendering environment; recognition is not repeated."""
     import threading
     from shape_integration.common import read, save, sha
     from shape_integration.texts import options
@@ -67,6 +68,7 @@ def refit_formula_text(*, args, p, root):
 
 
 def repair_text_occurrences(*, args, p, root):
+    """Read again the text occurrences the first pass left unresolved and fit them."""
     import shutil
     from shape_integration.common import read, save, sha, Runtime
     from shape_integration.texts.layout import fit

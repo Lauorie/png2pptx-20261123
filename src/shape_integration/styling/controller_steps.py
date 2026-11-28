@@ -53,6 +53,7 @@ def fit_style_key(
     styles,
     visual_pattern_feedback,
 ):
+    """Fit the native style of one part against the source pixels."""
     feedback = list(feedback or [])
     if key in visual_pattern_feedback and not any(r.get('sam_visual_evidence') for r in feedback):
         feedback.append(visual_pattern_feedback[key])
@@ -160,6 +161,7 @@ def render_style(
     styles,
     table,
 ):
+    """Render the scene with the current styles and keep the snapshot under a name."""
     stage_start = time.monotonic()
     # Apply before both rendering and critic; the saved style is exactly
     # what PowerPoint displays. A cap leaves every thinner width untouched.

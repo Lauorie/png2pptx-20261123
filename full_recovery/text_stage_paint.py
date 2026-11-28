@@ -8,6 +8,7 @@ def composition_rows(scene, plan):
 
 
 def paint_text_on_base(*, args, p, root):
+    """Place the recovered text over a composed slide and write the audited result."""
     from shape_integration.common import read, save, sha, Runtime
     from shape_integration.texts.export import retained_images
     from full_recovery.text_product import select_native_text

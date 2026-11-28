@@ -56,6 +56,7 @@ def review_owner(
     transparent_exterior,
     unfitted,
 ):
+    """Decide for one owner whether it stays native, becomes a native pattern, or becomes a picture."""
     ident = oid or registered[0]['id']
     local = folder / ident
     local.mkdir(exist_ok=True)

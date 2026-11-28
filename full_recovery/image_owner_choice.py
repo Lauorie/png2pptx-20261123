@@ -35,6 +35,7 @@ def validate_owner_choice(
     target_box,
     transparent_exterior,
 ):
+    """Check one reviewer reply against the owner's parts, frames and scope; raise ValueError with the correction to ask for."""
     if (
         not isinstance(d, dict)
         or d.get('action') not in ('keep_native', 'native_pattern', 'image')
@@ -192,6 +193,7 @@ def validate_owner_choice(
 
 
 def chosen_image_scope(d, *, keys, scene, target_box):
+    """The source box a choice covers: its edit box, the parts it replaces, or the whole target."""
     if d.get('edit_box'):
         return d['edit_box']
     replace = d['replace_parts']
@@ -207,6 +209,7 @@ def chosen_image_scope(d, *, keys, scene, target_box):
 
 
 def whole_pixel_box(scope, *, clean):
+    """A source box widened to whole pixels and clipped to the image."""
     return [
         max(0, int(np.floor(scope[0]))),
         max(0, int(np.floor(scope[1]))),
