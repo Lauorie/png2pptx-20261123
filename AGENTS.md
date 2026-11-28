@@ -14,11 +14,12 @@
 
 ```bash
 export PATH=/opt/shape-cpu/bin:$PATH      # 或 $PNG2PPTX_CPU_ENV/bin
-scripts/check_suite.sh                     # 全量测试，约 3 分钟；与已知失败清单比对
+scripts/check_suite.sh                     # 全量测试，约 4 分钟；与已知失败清单比对
 python -m pytest tests/test_xxx.py -q -p no:cacheprovider   # 单个文件
+python -m pytest tests_text_backend -q -p no:cacheprovider  # 文字分支的测试，必须单独一个进程
 ```
 
-`scripts/check_suite.sh` 返回 0 才算通过。它允许 `tests/known_failures.txt` 里的 61 条失败，
+`scripts/check_suite.sh` 返回 0 才算通过。它允许 `tests/known_failures.txt` 里列出的失败，
 不允许新增；修好其中一条时把它从清单里删掉。
 
 ## 写代码
@@ -40,8 +41,9 @@ python -m pytest tests/test_xxx.py -q -p no:cacheprovider   # 单个文件
 ## 写测试
 
 - 先写失败的测试，确认它因为功能缺失而失败，再实现。
-- 一个测试文件对应一个模块，命名 `tests/test_<模块名>.py`。
-- **不要往 `sys.path` 里加第二棵 `shape_integration`**（见 ARCHITECTURE.zh-CN.md 第 3 节）。
+- 一个测试文件对应一个模块，命名 `test_<模块名>.py`。被测模块在文字分支进程里运行
+  （导入 `shape_integration.texts` 的新模块）就放 `tests_text_backend/`，其余放 `tests/`。
+- **测试文件不改 `sys.path`**，导入路径由所在目录的 `conftest.py` 决定（见 ARCHITECTURE.zh-CN.md 第 3 节）。
   `tests/test_architecture.py` 会数改 `sys.path` 的测试文件，这个数只许减少。
 - 测试不发真实的模型请求，不依赖任务目录。
 

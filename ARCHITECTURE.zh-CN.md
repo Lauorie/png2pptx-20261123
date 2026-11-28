@@ -55,12 +55,17 @@ deploy/standalone/run_job.sh
 | `texts/` | 8 个文件，旧版 | 49 个文件，新版 |
 | `fitting/`、`styling/` | 37 和 21 个文件，新版 | 20 和 14 个文件，旧版 |
 
-同一个进程只能导入其中一份，谁先进 `sys.path` 谁赢。流程里靠"每个分支一个进程"隔开；
-测试里靠每个测试文件自己改 `sys.path`，所以**测试结果与运行顺序有关**：
-`tests/test_generalized_composition.py` 在全量里失败 4 个，单独跑失败 24 个。
+同一个进程只能导入其中一份，谁先进 `sys.path` 谁赢。流程里靠"每个分支一个进程"隔开，
+测试也照此办理，**一棵树一个目录、一个进程**：
 
-写新测试时不要再往 `sys.path` 里加第二棵树；需要文字后端的测试放在
-`tests/text_backend/`（规划中，见第 6 节）。
+| 目录 | 导入的树 | 放什么 |
+| --- | --- | --- |
+| `tests/` | 顶层 `src/` | 图形分支、合成阶段、流程调度的测试 |
+| `tests_text_backend/` | 冻结的文字后端 | 在文字分支进程里运行的 `full_recovery/text_*`、`source_text_*`、`formula_text` 等模块的测试 |
+
+导入路径由各目录的 `conftest.py` 设置，测试文件自己不改 `sys.path`。
+`tests/` 里还有 44 个旧测试文件自己改路径，所以其中一部分的结果仍与运行顺序有关
+（`tests/test_generalized_composition.py` 在全量里失败 4 个，单独跑失败 24 个），待清理。
 
 ## 4. `full_recovery/` 内部
 
@@ -89,20 +94,21 @@ deploy/standalone/run_job.sh
 
 | 改了什么 | 至少要做 |
 | --- | --- |
-| 任何代码 | `scripts/check_suite.sh`：跑全量测试并与 `tests/known_failures.txt` 比对，有新增失败就返回非零 |
+| 任何代码 | `scripts/check_suite.sh`：分两个进程跑 `tests/` 和 `tests_text_backend/`，与 `tests/known_failures.txt` 比对，有新增失败就返回非零 |
 | 文件改名、搬家、新增目录 | 同上，其中 `tests/test_architecture.py` 会检查分区规则；再跑 `python scripts/check_prepare.py` |
 | 合成阶段（`full_recovery/` 里文字、位图、归属、合成相关） | 再做一次"只重放合成阶段"，见 DEPLOYMENT.zh-CN.md 第 6 节同名小节 |
 | 图形、文字、箭头分支本身 | 再跑一次完整任务 |
 
-`tests/known_failures.txt` 现有 61 条，是交接时就存在的失败，成因是第 3 节的同名包冲突和
-测试机没有任务运行时的渲染环境。这份清单只许变短。
+`tests/known_failures.txt` 是交接时就存在的失败，这份清单只许变短。交接时 61 条：
+16 条是测试机没有任务运行时的渲染环境（已由 `tests/conftest.py` 补上），
+25 条是文字分支的测试被放在了错的导入树下（已搬到 `tests_text_backend/`），现在剩 20 条。
 
 ## 6. 治理路线
 
 按顺序做，每一步都保持第 5 节的检查通过：
 
 1. **立规矩**（本次）：本文、AGENTS.md、`tests/test_architecture.py`、`scripts/check_suite.sh`、已知失败清单入库。
-2. **测试可信**：消除同名包冲突造成的顺序依赖，把 61 条已知失败清零或逐条写明原因。
+2. **测试可信**（进行中，61 → 20）：消除同名包冲突造成的顺序依赖，把已知失败清零或逐条写明原因。
 3. **确认并清理不用的代码**：用一次真实任务记录实际导入的模块，据此删掉没被用到的；`experiment*` 目录改成名副其实的名字。
 4. **`full_recovery/` 分包**：按第 4 节的前缀拆成子包，消除循环导入。
 5. **拆大文件**：从 `quality_choice.py` 开始，每个文件降到 400 行以内。

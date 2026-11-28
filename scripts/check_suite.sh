@@ -13,11 +13,19 @@ PYTHON="${PNG2PPTX_CPU_ENV:-/opt/shape-cpu}/bin/python"
 LOG=$(mktemp); NOW=$(mktemp)
 trap 'rm -f "$LOG" "$NOW"' EXIT
 cd "$REPO" || exit 2
-"$PYTHON" -m pytest tests -q -p no:cacheprovider --continue-on-collection-errors "$@" > "$LOG" 2>&1
+# Two import trees share the name shape_integration, so each test directory gets its own process.
+for SUITE in tests tests_text_backend; do
+  "$PYTHON" -m pytest "$SUITE" -q -p no:cacheprovider --continue-on-collection-errors "$@" >> "$LOG" 2>&1
+  CODE=$?
+  # 0 and 1 mean the tests ran; anything else means pytest itself could not start or collect.
+  if [ "$CODE" -gt 1 ]; then
+    tail -15 "$LOG"; echo "pytest could not run $SUITE (exit $CODE)"; exit 2
+  fi
+done
 grep -E '^(FAILED|ERROR) ' "$LOG" | sed 's/ - .*//' | sort -u > "$NOW"
 NEW=$(comm -13 <(sort -u tests/known_failures.txt) "$NOW")
 FIXED=$(comm -23 <(sort -u tests/known_failures.txt) "$NOW")
-grep -E '(passed|failed|error)' "$LOG" | tail -1
+grep -E '[0-9]+ (passed|failed|error)' "$LOG" | grep ' in [0-9.]*s' | sed 's/, [0-9]* warnings//'
 if [ -n "$FIXED" ]; then
   echo "no longer failing; delete from tests/known_failures.txt:"; echo "$FIXED" | sed 's/^/  /'
 fi
