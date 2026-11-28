@@ -31,15 +31,16 @@ def presentation(width=12, height=6):
 
 
 class CompositionTests(unittest.TestCase):
-    def test_invalid_fitted_image_bbox_falls_back_to_valid_source_bbox(self):
-        from png2pptx.images.detect import source_box
+    def test_a_fitted_image_bbox_half_a_pixel_outside_is_clamped_not_replaced(self):
         from shape_integration.composition import crop_box
 
+        # Pixel-centre transport can leave an edge just outside the source. The fitted box is in source
+        # pixels; the detector box is in another scale and must not stand in for it.
         asset = {'id': 'I0001', 'bbox_2d': [-0.02, 20, 40, 60], 'bbox': [0, 20, 40, 60]}
         inventory = {'input_size': [100, 100]}
-        self.assertEqual(
-            crop_box(asset, inventory, [200, 200]), source_box(asset['bbox'], inventory['input_size'], [200, 200])
-        )
+        self.assertEqual(crop_box(asset, inventory, [200, 200]), [0, 20, 41, 61])
+        with self.assertRaisesRegex(ValueError, 'Invalid source image bbox'):
+            crop_box({**asset, 'bbox_2d': [-0.6, 20, 40, 60]}, inventory, [200, 200])
 
     def test_pattern_fill_preserves_native_geometry_and_stroke(self):
         from full_recovery.texture_fallback import apply_patterns

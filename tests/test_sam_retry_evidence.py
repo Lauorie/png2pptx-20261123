@@ -69,7 +69,7 @@ class SamAdmissionTests(unittest.TestCase):
             self.assertEqual(stamp, evidence.stat().st_mtime_ns)
             sam.assert_not_called()
             Image.new('RGB', (20, 20), 'black').save(image)
-            with self.assertRaisesRegex(ValueError, 'input changed'):
+            with self.assertRaisesRegex(ValueError, 'source/model changed'):
                 run_case(case, config, root / 'sam', sam, pool)
 
 

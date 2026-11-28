@@ -221,7 +221,9 @@ def test_editor_json_api_data_uri_and_cache_do_not_repeat_generation(tmp_path, m
     icon = editor.edit(crop, 'Keep the icon and its radial arrows', tmp_path / 'icon.png', role='icon')
     assert icon['role'] == 'icon'
     instruction = calls[-1][1]['json']['prompt']
-    assert 'intrinsic arrows' in instruction and 'Remove all foreground nodes' not in instruction
+    # An icon keeps its own geometry; arrows are separately owned native content, not something to restore.
+    assert 'intrinsic dots' in instruction and 'obvious arrows are external content' in instruction
+    assert 'Remove all foreground nodes' not in instruction
 
 
 def test_editor_local_scope_and_label_boxes_follow_letterbox_transform(tmp_path, monkeypatch):
