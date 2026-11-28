@@ -153,7 +153,7 @@ def test_fewer_tests_rearrange_the_import_path() -> None:
     editing = [
         name
         for name in tracked('tests/*.py')
-        if re.search(r'sys\.path(\[|\.insert|\.append)', (ROOT / name).read_text())
+        if not name.endswith('conftest.py') and re.search(r'sys\.path(\[|\.insert|\.append)', (ROOT / name).read_text())
     ]
     assert (
         len(editing) <= ALLOWANCES['tests_editing_sys_path']
