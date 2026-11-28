@@ -117,8 +117,8 @@ deploy/standalone/run_job.sh
   - `native_stroke.NativeFitter`、`full_pipeline.FullImageRunner`：大类，要按职责拆成几个协作对象。
   - `run_shapes.py`：准备阶段按文件名把它单独复制进任务目录，拆出兄弟模块要同时改复制清单。
   - `experiment/` 下五个（其中两个是测试）：以脚本方式运行，导入写法各不相同，未动。
-- **长函数**：150 行以上的函数还有 75 个。`python scripts/lift.py` 的三个命令可以不改函数体地拆它们（见 AGENTS.md）。
-- **类型注解和 docstring**：新模块都有模块 docstring；旧函数大多没有注解。这一项还没动。
+- **长函数**：150 行以上的函数（含方法和内层函数）还有 84 个，逐个记在允许清单里，不许新增、不许变长。`python scripts/lift.py` 的三个命令可以不改函数体地拆它们（见 AGENTS.md）。
+- **类型注解**：1541 个函数缺完整注解。总数记在允许清单里，只许减少，所以新写的函数必须带注解。旧函数还没有补。
 - **一处潜伏的未定义名字**：`src/shape_integration/pipeline.py` 的 `run_case` 在第二轮补漏时引用 `scene`，
   而它只在一个内层函数里赋值过（`ruff check --select F821` 报出）。已完成的任务日志里都没有触发，
   说明这条路径实际没走到。修它会改变图形分支的行为，要配一次完整任务验证，没有改。

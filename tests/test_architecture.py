@@ -183,3 +183,65 @@ def test_frozen_code_is_unchanged() -> None:
     assert (
         digest.hexdigest() == ALLOWANCES['frozen_digest']
     ), 'backends/reference or third_party/arrow_geometry changed; adapt in full_recovery and patch the run copy instead'
+
+
+FUNCTION_LIMIT = 150
+
+
+def functions(name: str) -> Dict[str, ast.AST]:
+    """Every function of a file by dotted path, methods and nested functions included."""
+    found: Dict[str, ast.AST] = {}
+
+    def visit(node: ast.AST, path: Tuple[str, ...]) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                here = (*path, child.name)
+                if not isinstance(child, ast.ClassDef):
+                    found['.'.join(here)] = child
+                visit(child, here)
+            else:
+                visit(child, path)
+
+    try:
+        visit(ast.parse((ROOT / name).read_text()), ())
+    except SyntaxError:
+        return {}
+    return found
+
+
+def long_functions() -> Dict[str, int]:
+    sizes = {
+        f'{name}::{path}': node.end_lineno - node.lineno + 1
+        for name in live_python()
+        for path, node in functions(name).items()
+    }
+    return {key: size for key, size in sizes.items() if size > FUNCTION_LIMIT}
+
+
+def has_annotations(node: ast.AST) -> bool:
+    arguments = node.args.posonlyargs + node.args.args + node.args.kwonlyargs
+    named = [a for a in arguments if a.arg not in ('self', 'cls')]
+    return node.returns is not None and all(a.annotation is not None for a in named)
+
+
+def unannotated_functions() -> int:
+    return sum(not has_annotations(node) for name in live_python() for node in functions(name).values())
+
+
+def test_long_functions_do_not_grow_and_no_new_function_is_long() -> None:
+    allowed: Dict[str, int] = ALLOWANCES['long_functions']
+    over = {key: size for key, size in long_functions().items() if size > allowed.get(key, FUNCTION_LIMIT)}
+    assert not over, f'take these functions apart (scripts/lift.py) or keep them under their allowance: {over}'
+
+
+def test_allowances_for_long_functions_are_not_stale() -> None:
+    now = long_functions()
+    stale = sorted(key for key in ALLOWANCES['long_functions'] if key not in now)
+    assert not stale, f'no longer over {FUNCTION_LIMIT} lines; run scripts/record_allowances.py: {stale}'
+
+
+def test_fewer_functions_lack_type_annotations() -> None:
+    assert unannotated_functions() <= ALLOWANCES['unannotated_functions'], (
+        'a function was added without full type annotations; annotate it, '
+        'or run scripts/record_allowances.py after annotating others'
+    )

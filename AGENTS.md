@@ -53,7 +53,7 @@ python -m pytest tests_text_backend -q -p no:cacheprovider  # 文字分支的测
 这些工具不改函数体里的任何一行，隐式用到的外层变量会变成显式的关键字参数。
 它们证明不了等价时会拒绝并说明原因（例如内层函数读取的变量在后面才赋值）；
 被拒绝说明那里有真实的耦合，要先改代码把它变成显式的，不要绕过工具。
-用完运行格式化和 `scripts/check_suite.sh`；动了图形、文字或箭头分支的代码，还要跑一张图的完整任务。
+用完先 `git add` 新文件，运行格式化、`python scripts/record_allowances.py`（让允许清单随欠账一起缩小）和 `scripts/check_suite.sh`；动了图形、文字或箭头分支的代码，还要跑一张图的完整任务。
 
 ## 写测试
 
