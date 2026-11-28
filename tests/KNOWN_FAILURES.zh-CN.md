@@ -1,0 +1,23 @@
+# 已知失败的测试
+
+`tests/known_failures.txt` 是 `scripts/check_suite.sh` 用来比对的清单，只许减少。
+下面是每一条在 2026-11-28 的失败原因。它们在交接时就失败，都属于"测试与代码对不上"：
+要判断该改测试还是该改代码，得知道当时的设计意图，所以没有动。修好一条就从两个文件里各删一行。
+
+| 测试 | 现象 | 判断 |
+| --- | --- | --- |
+| `test_occlusion_paint_dependencies.py`（整个文件） | 导入 `styling.occlusion.paint_dependencies`，仓库里没有这个名字 | 被测函数不在本仓库，测试无法运行 |
+| `test_critic_protocol::test_extra_fields_with_decision_conflict_require_images` | 断言与评审协议的现行行为不符 | 测试落后于协议 |
+| `test_critic_recovery`（3 条） | 重试预算、提示内容与现行实现不符 | 测试落后于实现 |
+| `test_fitting_light::test_critic_receives_the_same_registered_peer_ownership_as_observer` | 同上 | 测试落后于实现 |
+| `test_fitting_local::test_original_4_8_16_point_clauses_are_unchanged` | 比对提示词原文，提示词已改 | 测试钉住了已变更的文字 |
+| `test_full_composition::test_invalid_fitted_image_bbox_falls_back_to_valid_source_bbox` | 坐标相差一倍（`[0,20,41,61]` 对 `[0,40,82,122]`） | 坐标单位换过，测试未跟 |
+| `test_generalized_composition`（4 条） | 预算、层级顺序、内部线归属的断言不成立 | 需要逐条对照合成规则，未查 |
+| `test_integration::test_frozen_13_unique_inputs` | 期望 13 张冻结输入，找到 0 张 | 依赖交接时没有带过来的数据 |
+| `test_normalized_coordinates::test_recrop_then_refine_uses_normalized_wire_and_pixel_critic_images` | 期望 `accepted_by_model`，得到 `unresolved` | 测试落后于实现 |
+| `test_representation_receipts::test_wholly_delegated_observation_survives_history_and_empty_scene` | 断言不成立 | 未查 |
+| `test_sam_retry_evidence::test_committed_evidence_is_byte_identical_on_retry` | 比对的报错文字已改 | 测试钉住了已变更的文字 |
+| `test_second10_repairs::test_editor_json_api_data_uri_and_cache_do_not_repeat_generation` | 比对图像编辑提示词原文，提示词已改 | 测试钉住了已变更的文字 |
+| `test_unified_image_assets::test_source_texture_replaces_all_owned_grid_strokes_in_one_commit` | 期望替换 1 处，得到 0 处 | 未查 |
+
+"未查"的几条最值得先看：它们断言的是行为而不是文字，有可能是真缺陷。

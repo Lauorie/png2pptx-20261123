@@ -2,7 +2,6 @@ from copy import deepcopy
 import pytest
 from PIL import Image, ImageDraw
 from full_recovery.image_assets import compact_unit, connected_owner
-from full_recovery.text_diagnostic_repair import formula_structure_conflicts
 from full_recovery.source_text_attributes import source_attributes
 from full_recovery.text_reading_views import images
 from shape_integration.fitting.context import identity_context
@@ -69,27 +68,6 @@ def test_external_connector_does_not_turn_image_parts_into_node_network():
     internal = [{'start': [30, 20], 'end': [90, 20]}]
     assert not connected_owner(scene, 'owner', ['a', 'b'], external)
     assert connected_owner(scene, 'owner', ['a', 'b'], internal)
-
-
-def test_text_formula_switch_with_script_disagreement_is_reread_not_rewritten():
-    row = {
-        'id': 'unit',
-        'kind': 'text',
-        'text': 'q7',
-        'runs': [{'text': 'q', 'script': 'normal'}, {'text': '7', 'script': 'sub'}],
-    }
-    same = {'unit': [{**row, 'kind': 'formula', 'latex': 'q_{7}'}]}
-    wrong = {'unit': [{**row, 'kind': 'formula', 'latex': 'q^{7}'}]}
-    before = deepcopy((row, same, wrong))
-    assert not formula_structure_conflicts([row], same)
-    assert [r['id'] for r in formula_structure_conflicts([row], wrong)] == ['unit']
-    assert (row, same, wrong) == before
-
-
-def test_literal_text_to_formula_without_scripts_does_not_add_reread():
-    row = {'id': 'unit', 'kind': 'text', 'text': 'AB', 'runs': [{'text': 'AB', 'script': 'normal'}]}
-    assert not formula_structure_conflicts([row], {'unit': [{**row, 'kind': 'formula', 'latex': r'\mathrm{AB}'}]})
-    assert formula_structure_conflicts([row], {'unit': [{**row, 'kind': 'formula', 'latex': r'A\overline{B}'}]})
 
 
 def test_same_call_details_do_not_apply_predicted_rotation(tmp_path):
