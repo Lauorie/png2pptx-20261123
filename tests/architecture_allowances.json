@@ -5,8 +5,7 @@
     "experiment/shape_sam_guided/test_fixed.py": 434,
     "experiment/shape_sam_guided/test_forward.py": 513,
     "experiment/style_line_sam/evaluate.py": 478,
-    "png2pptx/full_pipeline.py": 874,
-    "src/shape_integration/fitting/control.py": 477
+    "png2pptx/full_pipeline.py": 874
   },
   "long_functions": {
     "experiment/shape_sam_guided/runtime.py::ForwardRuntime.call": 213,
@@ -69,7 +68,7 @@
     "scripts/ppt_worker.py::main": 336,
     "scripts/shape_worker.py::main": 180,
     "src/shape_integration/arrows/runner.py::run": 183,
-    "src/shape_integration/fitting/control.py::_process_object": 396,
+    "src/shape_integration/fitting/control_revision.py::run_revision": 371,
     "src/shape_integration/fitting/coverage.py::review": 275,
     "src/shape_integration/fitting/critic.py::check_object": 192,
     "src/shape_integration/fitting/critic_prompt.py::review_prompt": 202,

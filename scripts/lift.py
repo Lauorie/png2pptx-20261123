@@ -27,13 +27,15 @@
         try or with when cutting them short could leave a name bound
         differently for code that runs on.
 
-    python scripts/lift.py loop FILE FUNCTION LINE NEW_NAME [--not-retained CLOSURE...]
+    python scripts/lift.py loop FILE FUNCTION LINE NEW_NAME [--from FIRST] [--not-retained CLOSURE...]
         The loop that starts at LINE, anywhere in FUNCTION: move its body
         into a module-level function NEW_NAME that runs one pass. A
         `continue` becomes an early return; if the body can `break`, the
         function also returns a flag and the loop breaks on it. Refused
         when the body returns from FUNCTION, or hands on a name that may
-        not be bound when a pass ends early.
+        not be bound when a pass ends early. With --from, only the rest of
+        the body from the statement at line FIRST is moved, so an early
+        return of FUNCTION above it can stay in the loop.
 
 OUTER and FUNCTION may be dotted paths through nested functions or classes
 (`Relay.handle`). Both commands refuse when they cannot show the change keeps
@@ -299,6 +301,11 @@ def main() -> int:
         at = arguments.index('--not-retained')
         not_retained = set(arguments[at + 1 :])
         arguments = arguments[:at]
+    start = 0
+    if '--from' in arguments:
+        at = arguments.index('--from')
+        start = int(arguments[at + 1])
+        del arguments[at : at + 2]
     if (
         not arguments
         or arguments[0] not in ('closure', 'branch', 'span', 'loop')
@@ -311,7 +318,7 @@ def main() -> int:
         if command == 'closure':
             lift_closure(Path(file_name), function_path, target, new_name)
         elif command == 'loop':
-            extract_loop(Path(file_name), function_path, int(target), new_name, not_retained)
+            extract_loop(Path(file_name), function_path, int(target), new_name, not_retained, start)
         elif command == 'branch':
             extract_branch(Path(file_name), function_path, int(target), new_name, not_retained)
         else:

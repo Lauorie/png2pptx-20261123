@@ -256,8 +256,8 @@ class PipelineTests(unittest.TestCase):
 
         runtime = FakeRuntime(self.config, responder)
         with (
-            patch('shape_integration.fitting.control.withheld_source_context', return_value=True),
-            patch('shape_integration.fitting.control.context_crop', return_value=[0, 0, 400, 200]) as recrop,
+            patch('shape_integration.fitting.control_revision.withheld_source_context', return_value=True),
+            patch('shape_integration.fitting.control_revision.context_crop', return_value=[0, 0, 400, 200]) as recrop,
         ):
             result = self.run_object(runtime)
         self.assertEqual([tag for tag, _ in runtime.events], ['observe', 'observe', 'check'])

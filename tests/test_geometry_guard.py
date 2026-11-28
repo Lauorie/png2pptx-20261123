@@ -362,7 +362,7 @@ class GuardControlTests(unittest.TestCase):
             }
 
         runtime = FakeRuntime(self.config, responder)
-        with patch('shape_integration.fitting.control.check_object', side_effect=checker):
+        with patch('shape_integration.fitting.control_revision.check_object', side_effect=checker):
             result = self.run_object(runtime)
         self.assertEqual(result['state'], 'accepted_by_model')
         self.assertEqual(result['context_rounds'], 1)

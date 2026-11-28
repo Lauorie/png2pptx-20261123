@@ -108,3 +108,27 @@ def test_a_body_that_returns_from_the_function_is_refused(tmp_path: Path) -> Non
     assert done.returncode != 0
     assert 'return' in done.stderr
     assert path.read_text() == text
+
+
+def test_the_rest_of_a_pass_can_be_moved_leaving_an_early_return_of_the_function_in_the_loop(tmp_path: Path) -> None:
+    text = (
+        'def f(rows, dry):\n'
+        '    seen = []\n'
+        '    for row in rows:\n'
+        '        if dry:\n'
+        '            return None\n'
+        '        if row < 0:\n'
+        '            continue\n'
+        '        seen.append(row)\n'
+        '        if row > 9:\n'
+        '            break\n'
+        '    return seen\n'
+    )
+    path = write(tmp_path, text)
+    cases = [([1, -2, 3, 10, 4], False), ([1], True), ([], False)]
+    expected = results(path, cases)
+    done = run('loop', str(path), 'f', '3', 'f_rest', '--from', '6')
+    assert done.returncode == 0, done.stderr
+    assert results(path, cases) == expected
+    after = path.read_text()
+    assert 'leave = f_rest(row=row, seen=seen)' in after and '            return None\n' in after

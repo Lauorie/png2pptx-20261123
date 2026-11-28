@@ -28,10 +28,9 @@ def own_exits(nodes: List[ast.AST]) -> List[ast.stmt]:
 
 
 def plan_loop(
-    function: ast.AST, loop: ast.stmt, outer_names: Set[str], seen_by_closures: Set[str]
+    function: ast.AST, loop: ast.stmt, body: List[ast.stmt], outer_names: Set[str], seen_by_closures: Set[str]
 ) -> Tuple[List[str], List[str], List[ast.stmt]]:
     """Inputs, outputs and early exits of a loop body, or a refusal."""
-    body = loop.body
     place = locate(function.body, body[0].lineno, body[-1].lineno)
     if place is None or not place.path or place.path[-1].statement is not loop or place.span != body:
         raise SystemExit('the loop body could not be located')
@@ -51,8 +50,10 @@ def plan_loop(
     return inputs, outputs, exits
 
 
-def extract_loop(path: Path, function_path: str, line: int, new_name: str, not_retained: Set[str]) -> None:
-    """Move the body of the loop that starts at the line into a module-level function."""
+def extract_loop(
+    path: Path, function_path: str, line: int, new_name: str, not_retained: Set[str], start: int = 0
+) -> None:
+    """Move the body of the loop that starts at the line, or the rest of it from the statement at `start`."""
     text = path.read_text()
     lines = text.split('\n')
     tree = ast.parse(text)
@@ -61,7 +62,10 @@ def extract_loop(path: Path, function_path: str, line: int, new_name: str, not_r
     if not loops:
         raise SystemExit(f'no loop of {function_path} starts at line {line}')
     loop = loops[0]
-    body = loop.body
+    starts = [s.lineno for s in loop.body]
+    if start and start not in starts:
+        raise SystemExit(f'line {start} does not start a statement of the loop body')
+    body = loop.body[starts.index(start) :] if start else loop.body
     if new_name in {n.name for n in tree.body if isinstance(n, (*FUNCTIONS, ast.ClassDef))}:
         raise SystemExit(f'{new_name} already exists at module level')
     check_closures(function, body, [], not_retained)
@@ -72,7 +76,7 @@ def extract_loop(path: Path, function_path: str, line: int, new_name: str, not_r
         raise SystemExit('the loop body defines functions')
     outer_path = function_path.rpartition('.')[0]
     outer_names = enclosing_locals(tree, outer_path) if outer_path else set()
-    inputs, outputs, exits = plan_loop(function, loop, outer_names, seen_by_closures)
+    inputs, outputs, exits = plan_loop(function, loop, body, outer_names, seen_by_closures)
     breaks = any(isinstance(e, ast.Break) for e in exits)
     if breaks and FLAG in bound_in(function):
         raise SystemExit(f'the function already uses the name {FLAG}')
@@ -87,7 +91,8 @@ def extract_loop(path: Path, function_path: str, line: int, new_name: str, not_r
         if not re.fullmatch(r'\s*(continue|break)\s*(#.*)?', old):
             raise SystemExit(f'line {node.lineno} does more than break or continue')
         lines[node.lineno - 1] = old[: len(old) - len(old.lstrip())] + ending(isinstance(node, ast.Break))
-    while first > loop.lineno + 1 and lines[first - 2].strip().startswith('#'):
+    floor = loop.body[loop.body.index(body[0]) - 1].end_lineno if body[0] is not loop.body[0] else loop.lineno
+    while first > floor + 1 and lines[first - 2].strip().startswith('#'):
         first -= 1
     indent = len(lines[body[0].lineno - 1]) - len(lines[body[0].lineno - 1].lstrip())
     moved = textwrap.indent(textwrap.dedent('\n'.join(lines[first - 1 : last])), '    ')
