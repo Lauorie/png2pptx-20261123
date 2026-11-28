@@ -1,12 +1,21 @@
 """A brace recovered both as one shape and as two headed strokes keeps one form."""
 
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+from pathlib import Path
+
 import numpy as np
 from .stroke_geometry import distances, strokes  # noqa: F401  older modules import them from here
 from PIL import Image
 from .stroke_geometry import arrow_strokes, resample  # noqa: F401  older modules import them from here
 
 
-def split_brace_duplicates(scene, styles, arrows, source, excluded=()):
+def split_brace_duplicates(
+    scene: Dict[str, Any],
+    styles: Dict[str, Any],
+    arrows: List[Any],
+    source: Optional[Path],
+    excluded: Sequence[Any] = (),
+) -> Tuple[Any, ...]:
     """One registered brace may also have been recovered as two headless arms.
 
     Require their shared physical owner, complete mutual contour coverage and
@@ -49,7 +58,7 @@ def split_brace_duplicates(scene, styles, arrows, source, excluded=()):
     drop = []
     audit = []
 
-    def length(lines):
+    def length(lines: List[Any]) -> float:
         return sum(np.linalg.norm(np.diff(p, axis=0), axis=1).sum() for p in lines)
 
     for owner, rows in owners.items():

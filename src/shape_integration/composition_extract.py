@@ -1,5 +1,7 @@
 """Cut the picture regions a composed slide needs out of the source."""
 
+from typing import Any, Dict, List, Sequence
+
 import math
 import re
 import shutil
@@ -11,7 +13,7 @@ from .common import read, save, sha
 PROTOCOL = 'shape_integration.complete.1'
 
 
-def valid_rect(box, size, *, integer=False):
+def valid_rect(box: List[Any], size: Sequence[Any], *, integer: bool = False) -> bool:
     return (
         isinstance(box, (list, tuple))
         and len(box) == 4
@@ -21,7 +23,7 @@ def valid_rect(box, size, *, integer=False):
     )
 
 
-def crop_box(asset, inventory, size):
+def crop_box(asset: Dict[str, Any], inventory: Dict[str, Any], size: Sequence[Any]) -> List[Any]:
     box = asset.get('source_box_half_open')
     if box is None:
         if 'bbox_2d' in asset:
@@ -59,7 +61,7 @@ def crop_box(asset, inventory, size):
     return box
 
 
-def extract(workspace, item, registry, folder):
+def extract(workspace: Path, item: Dict[str, Any], registry: Path, folder: Path) -> List[Any]:
     """Use matching exported RGBA when present, otherwise exact original pixels."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)

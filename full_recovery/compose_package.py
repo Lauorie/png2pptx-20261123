@@ -1,5 +1,7 @@
 """Read and address the parts of a slide package, and filter its native objects."""
 
+from typing import Any, Dict, Tuple, Union
+
 import hashlib
 from pathlib import Path
 import posixpath
@@ -31,11 +33,11 @@ SLIDE = 'ppt/slides/slide1.xml'
 RELS = 'ppt/slides/_rels/slide1.xml.rels'
 
 
-def sha(path):
+def sha(path: Union[str, Path]) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def read_package(path):
+def read_package(path: Path) -> Dict[str, Any]:
     with ZipFile(path) as archive:
         return {n: archive.read(n) for n in archive.namelist()}
 
@@ -44,7 +46,7 @@ def xml_bytes(node):
     return etree.tostring(node, xml_declaration=True, encoding='UTF-8', standalone=True)
 
 
-def size(package):
+def size(package: Dict[str, Any]) -> Tuple[Any, ...]:
     root = etree.fromstring(package['ppt/presentation.xml'])
     slides = root.find('{' + P + '}sldIdLst')
     if slides is None or len(slides) != 1:
@@ -130,12 +132,12 @@ def normalize_group_frames(tree):
     return audit
 
 
-def rel_path(part):
+def rel_path(part: str) -> str:
     parent, name = posixpath.split(part)
     return posixpath.join(parent, '_rels', name + '.rels')
 
 
-def resolve(part, target):
+def resolve(part: str, target: str) -> str:
     path = (
         posixpath.normpath(posixpath.join(posixpath.dirname(part), target))
         if not target.startswith('/')
@@ -146,7 +148,7 @@ def resolve(part, target):
     return path
 
 
-def matches_name(name, reference):
+def matches_name(name: str, reference: str) -> bool:
     return name == reference or name.startswith(reference + '/') or name.startswith(reference + ' [')
 
 

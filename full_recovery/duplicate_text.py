@@ -1,12 +1,15 @@
 """Text that also exists as drawn strokes: ellipses, operators, brackets and circled glyphs."""
 
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+from pathlib import Path
+
 import math
 import numpy as np
 from .stroke_geometry import distances, strokes  # noqa: F401  older modules import them from here
 from PIL import Image
 
 
-def duplicate_ellipsis_text(scene, styles, rows):
+def duplicate_ellipsis_text(scene: Dict[str, Any], styles: Dict[str, Any], rows: List[Any]) -> Tuple[Any, ...]:
     """Three coincident filled dots own a standalone ellipsis, not nearby labels.
 
     Match the recovered geometry, with no pixel threshold or extra model pass.
@@ -74,14 +77,16 @@ def duplicate_ellipsis_text(scene, styles, rows):
     return drop, audit
 
 
-def ellipsis_shape_ownership(scene, styles, rows, source, arrows=()):
+def ellipsis_shape_ownership(
+    scene: Dict[str, Any], styles: Dict[str, Any], rows: List[Any], source: Path, arrows: Sequence[Any] = ()
+) -> Tuple[Any, ...]:
     """One source dot-group matcher shared with native text replacement."""
     from .source_dot_ownership import resolve
 
     return resolve(scene, styles, rows, source, arrows)
 
 
-def duplicate_operator_text(scene, styles, rows):
+def duplicate_operator_text(scene: Dict[str, Any], styles: Dict[str, Any], rows: List[Any]) -> Tuple[Any, ...]:
     """Require the operator's actual strokes, not just an overlapping box."""
     drop = []
     audit = []
@@ -158,7 +163,7 @@ def duplicate_operator_text(scene, styles, rows):
     return drop, audit
 
 
-def bracket_kind(commands):
+def bracket_kind(commands: List[Any]) -> str:
     """Recognise a complete three-stroke square delimiter, never a box side."""
     if [c[0] for c in commands] != ['M', 'L', 'L', 'L']:
         return None
@@ -175,7 +180,9 @@ def bracket_kind(commands):
     return '[' if q[[0, 3], 0].mean() > q[[1, 2], 0].mean() else ']'
 
 
-def duplicate_bracket_text(scene, styles, rows, source):
+def duplicate_bracket_text(
+    scene: Dict[str, Any], styles: Dict[str, Any], rows: List[Any], source: Optional[Path]
+) -> Tuple[Any, ...]:
     """Resolve standalone delimiters only with one source-supported occurrence.
 
     Nearby boxes alone cannot prove duplication: nested formula delimiters must
@@ -277,7 +284,7 @@ def duplicate_bracket_text(scene, styles, rows, source):
     return drop, audit
 
 
-def enclosed_glyph_shapes(scene, styles, rows):
+def enclosed_glyph_shapes(scene: Dict[str, Any], styles: Dict[str, Any], rows: List[Any]) -> Tuple[Any, ...]:
     """A circled Unicode glyph owns its ring at the same source occurrence."""
     import unicodedata
 

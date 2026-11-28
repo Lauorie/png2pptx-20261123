@@ -295,7 +295,7 @@ def observe_and_fit(job, folder, runtime, *, namespace, max_tokens):
     save(folder / 'status.json', record)
     received = {}
 
-    def normalize(value, *, canonical=False):
+    def normalize(value: Dict[str, Any], *, canonical: bool = False) -> Dict[str, Any]:
         audit = {}
         if (
             isinstance(value, dict)

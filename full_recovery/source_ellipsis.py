@@ -1,5 +1,7 @@
 """Source-measured standalone punctuation, independent of font fallback metrics."""
 
+from typing import Any, List, Optional, Tuple
+
 from pathlib import Path
 from itertools import combinations
 import cv2
@@ -23,7 +25,7 @@ def compact_component(w, h, area):
     return area >= 2 and max(w, h) <= 1.8 * min(w, h) + 1 and area >= 0.65 * w * h
 
 
-def unique_triplet(dots):
+def unique_triplet(dots: List[Any]) -> Optional[List[Any]]:
     """An imperfect text box can include other compact context components.
 
     Require one complete, contiguous three-dot pattern. Four equally spaced
@@ -57,7 +59,9 @@ def unique_triplet(dots):
     return groups[0] if len(groups) == 1 else None
 
 
-def visible_dot(rgb, center, core_diameter, pigment, spacing):
+def visible_dot(
+    rgb: np.ndarray, center: np.ndarray, core_diameter: float, pigment: np.ndarray, spacing: float
+) -> Tuple[Any, ...]:
     """Measure antialiased ink area; the dark core understates small dots."""
     radius = min(0.45 * spacing, max(3.0, core_diameter + 1.0))
     lo = np.maximum(0, np.floor(center - radius)).astype(int)
@@ -236,7 +240,7 @@ def clear_image_copies(image, placement, marks):
     return Image.fromarray(rgba), audit
 
 
-def replace(path, marks, size):
+def replace(path: Path, marks: List[Any], size: Tuple[Any, ...]) -> None:
     if not marks:
         return
     from pptx import Presentation

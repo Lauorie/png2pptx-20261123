@@ -1,6 +1,8 @@
 """Review one region of the source: which native parts realise what is drawn there."""
 
-from typing import Any, Dict
+from pathlib import Path
+
+from typing import Any, Callable, Dict, Tuple
 import numpy as np
 from PIL import Image, ImageDraw
 from .compose import selection_subset, subset, merge
@@ -339,7 +341,9 @@ def review_scope(
     return local_choices, local_receipts, issues, 1 + mapping_calls + external_calls
 
 
-def review_scope_safely(region, *, folder, save, work):
+def review_scope_safely(
+    region: Dict[str, Any], *, folder: Path, save: Callable[..., Any], work: Callable[..., Any]
+) -> Tuple[Any, ...]:
     """review_scope, with a failure recorded for the region instead of raised."""
     try:
         return work(region)

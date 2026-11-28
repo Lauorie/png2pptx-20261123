@@ -1,7 +1,7 @@
 """Point-first visual review: minimal acceptance, image-grounded corrections."""
 
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, List, Tuple
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 
@@ -200,7 +200,7 @@ def check_object(job, folder, runtime, options, *, sam_first=False, preceding_re
             'do not copy a SAM boundary or invent a correction to agree with the preliminary check.',
         }
 
-    def validator(raw):
+    def validator(raw: Dict[str, Any]) -> Dict[str, Any]:
         validate_review(raw, mapping, observation_ids, revision=assess_revision)
         return raw
 
@@ -244,7 +244,7 @@ def check_object(job, folder, runtime, options, *, sam_first=False, preceding_re
     }
 
 
-def revision_feedback(review):
+def revision_feedback(review: Dict[str, Any]) -> List[Any]:
     if review['decision'] == 'accept':
         return []
     if 'issues' not in review:  # Read-only compatibility for historical reports.

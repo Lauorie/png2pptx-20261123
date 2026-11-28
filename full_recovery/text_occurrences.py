@@ -5,6 +5,8 @@ an equal-count one-to-one assignment and bounded displacement are required.
 Ambiguous groups retain their existing output and an explicit diagnostic.
 """
 
+from typing import Any, Callable, Dict, Tuple
+
 from copy import deepcopy
 import cv2
 import numpy as np
@@ -14,7 +16,7 @@ from scipy.optimize import linear_sum_assignment
 PROTOCOL = 'source_grounded_text_occurrences.1'
 
 
-def refit_position(row, fit):
+def refit_position(row: Dict[str, Any], fit: Callable[..., Any]) -> Dict[str, Any]:
     """Place the existing native glyphs at their source center, retaining size."""
     metric = row['layout']['measurement']
     b = row['bbox_2d']
@@ -49,14 +51,14 @@ def eligible(row):
     )
 
 
-def ink(rgb, pigment, background):
+def ink(rgb: np.ndarray, pigment: np.ndarray, background: np.ndarray) -> np.ndarray:
     delta = background - pigment
     if float(delta @ delta) < 64:
         return None
     return np.clip(((background - rgb) * delta).sum(2) / float(delta @ delta), 0, 1)
 
 
-def tight(rgb, pigment):
+def tight(rgb: np.ndarray, pigment: np.ndarray) -> Tuple[Any, ...]:
     border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
     background = np.median(border, axis=0)
     mask = ink(rgb.astype(float), pigment, background)
@@ -112,7 +114,7 @@ def source_template(row, source):
     }
 
 
-def complete_word(rgb, bbox, pigment, background):
+def complete_word(rgb: np.ndarray, bbox: np.ndarray, pigment: np.ndarray, background: np.ndarray) -> bool:
     x0, y0, x1, y1 = bbox
     gap = max(1, round((y1 - y0) / 3))
     for a, b in [(max(0, x0 - gap), x0), (x1, min(rgb.shape[1], x1 + gap))]:
@@ -159,7 +161,7 @@ def groups(rows):
         groups.setdefault(key, []).append(row)
     for family in groups.values():
 
-        def size(row):
+        def size(row: Dict[str, Any]) -> int:
             return row.get('font_size_px') or (row['bbox_2d'][2] - row['bbox_2d'][0]) / max(1, len(row['text']))
 
         pending = sorted(family, key=size)

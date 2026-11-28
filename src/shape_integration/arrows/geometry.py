@@ -1,5 +1,7 @@
 """Pixel-center frames and endpoint-preserving interpolation for open paths."""
 
+from typing import Any, Dict, List, Optional, Tuple
+
 import copy
 import math
 from pathlib import Path
@@ -50,29 +52,29 @@ def frame(source, box, folder, opt, *, padding=None, full=False):
     return meta
 
 
-def point(xy, f, inverse=False):
+def point(xy: List[Any], f: Dict[str, Any], inverse: bool = False) -> List[Any]:
     if inverse:
         return [(xy[i] + 0.5 - f['offset'][i]) / f['scale'] + f['box'][i] - 0.5 for i in (0, 1)]
     return [(xy[i] - f['box'][i] + 0.5) * f['scale'] - 0.5 + f['offset'][i] for i in (0, 1)]
 
 
-def box(b, f, inverse=False):
+def box(b: List[Any], f: Dict[str, Any], inverse: bool = False) -> List[Any]:
     return point(b[:2], f, inverse) + point(b[2:], f, inverse)
 
 
-def mapped(g, f, inverse=False):
+def mapped(g: Dict[str, Any], f: Dict[str, Any], inverse: bool = False) -> Dict[str, Any]:
     result = copy.deepcopy(g)
     result['points'] = {k: point(v, f, inverse) for k, v in g['points'].items()}
     return result
 
 
-def bounds(g):
+def bounds(g: Dict[str, Any]) -> List[Any]:
     pts = list(g['points'].values())
     a = np.asarray(pts)
     return [float(a[:, 0].min()), float(a[:, 1].min()), float(a[:, 0].max()), float(a[:, 1].max())]
 
 
-def commands(g, path):
+def commands(g: Dict[str, Any], path: Dict[str, Any]) -> List[Any]:
     result = []
     for seg in path['segments']:
         pts = np.asarray([g['points'][k] for k in seg['points']], float)
@@ -91,7 +93,7 @@ def commands(g, path):
     return result
 
 
-def _display_image(clean, max_width=None):
+def _display_image(clean: Path, max_width: Optional[int] = None) -> Tuple[Any, ...]:
     with Image.open(clean) as im:
         image = im.convert('RGBA')
     original = image.size
@@ -102,7 +104,15 @@ def _display_image(clean, max_width=None):
     return image, (image.width / original[0], image.height / original[1])
 
 
-def draw_geometry(clean, g, path, *, labels=True, terminals=False, max_width=None):
+def draw_geometry(
+    clean: Path,
+    g: Dict[str, Any],
+    path: Path,
+    *,
+    labels: bool = True,
+    terminals: bool = False,
+    max_width: Optional[int] = None,
+) -> None:
     """GLM/DeepSeek coordinate-trial markers, drawn AFTER any display resize.
 
     Adapted from ref/native_qwen/native_qwen/render.py: hollow points, shared
@@ -120,7 +130,7 @@ def draw_geometry(clean, g, path, *, labels=True, terminals=False, max_width=Non
     pad = max(3, round(font.size / 6))
     colors = ['#ca0079', '#126ad4', '#008768', '#ae5a00', '#7543be', '#bd242a']
 
-    def pos(q):
+    def pos(q: List[Any]) -> Tuple[Any, ...]:
         return tuple((q[i] + 0.5) * scale[i] - 0.5 for i in (0, 1))
 
     occupied = []
@@ -128,7 +138,7 @@ def draw_geometry(clean, g, path, *, labels=True, terminals=False, max_width=Non
     point_colors = {}
     point_owners = {}
 
-    def badge(label, q, color):
+    def badge(label: str, q: Tuple[Any, ...], color: str) -> None:
         tb = d.textbbox((0, 0), label, font=font)
         tw = tb[2] - tb[0] + 2 * pad
         th = tb[3] - tb[1] + 2 * pad
@@ -190,7 +200,7 @@ def draw_geometry(clean, g, path, *, labels=True, terminals=False, max_width=Non
     Image.alpha_composite(image, layer).convert('RGB').save(path)
 
 
-def compare_geometry(clean, geometries, path, *, width_cap=580):
+def compare_geometry(clean: Path, geometries: List[Any], path: Path, *, width_cap: int = 580) -> None:
     """Readable preview panels: resize source first, then annotate each geometry."""
     path = Path(path)
     folder = path.parent / (path.stem + '_panels')
@@ -207,7 +217,7 @@ def compare_geometry(clean, geometries, path, *, width_cap=580):
     compare(paths, names, path, width_cap=width_cap)
 
 
-def draw_boxes(clean, objects, f, path):
+def draw_boxes(clean: Path, objects: List[Any], f: Dict[str, Any], path: Path) -> None:
     with Image.open(clean) as im:
         out = im.convert('RGB')
     d = ImageDraw.Draw(out)
@@ -228,7 +238,7 @@ def draw_boxes(clean, objects, f, path):
     out.save(path)
 
 
-def local_styles(styles, f):
+def local_styles(styles: Dict[str, Any], f: Dict[str, Any]) -> Dict[str, Any]:
     out = copy.deepcopy(styles)
     for s in out.values():
         s['width_px'] *= f['scale']
@@ -237,7 +247,7 @@ def local_styles(styles, f):
     return out
 
 
-def source_styles(rows, f, minimum):
+def source_styles(rows: List[Any], f: Dict[str, Any], minimum: float) -> Dict[str, Any]:
     out = {}
     for row in rows:
         s = {k: copy.deepcopy(v) for k, v in row.items() if k != 'id'}

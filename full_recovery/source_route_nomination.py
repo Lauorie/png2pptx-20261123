@@ -5,10 +5,12 @@ attached heads remain the comparison unit. Ambiguous ridges and distinct source
 parallels do not acquire a new competition relation.
 """
 
+from typing import Any, Dict, List, Optional, Sequence
+
 import numpy as np
 
 
-def straight(row):
+def straight(row: Dict[str, Any]) -> bool:
     if row.get('closed') or 'segment' in row or row.get('filled_face') or row.get('filled_route'):
         return False
     p = np.asarray(row['points'], float)
@@ -17,7 +19,9 @@ def straight(row):
     return bool(length >= 16 and np.quantile(np.abs(np.cross(v, p - p[0])) / length, 0.95) < 1.0)
 
 
-def shared_ridge(a, b, rgb, *, comparable=False, headless_pair=False):
+def shared_ridge(
+    a: Dict[str, Any], b: Dict[str, Any], rgb: np.ndarray, *, comparable: bool = False, headless_pair: bool = False
+) -> Optional[Dict[str, Any]]:
     """Both native corridors must locate the SAME unique persistent source band."""
     from .line_identity import pattern
 
@@ -137,7 +141,7 @@ def shared_ridge(a, b, rgb, *, comparable=False, headless_pair=False):
     }
 
 
-def nominate(rows, rgb, existing=()):
+def nominate(rows: List[Any], rgb: np.ndarray, existing: Sequence[Any] = ()) -> List[Any]:
     seen = {frozenset((p['a'], p['b'])) for p in existing}
     out = []
     eligible = [r for r in rows if straight(r)]

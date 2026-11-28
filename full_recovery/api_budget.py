@@ -6,6 +6,8 @@ it records usage without inventing a monetary estimate or claiming a hard
 upper bound on charges not yet reported by the provider.
 """
 
+from typing import Any, Dict, Optional, Union
+
 from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal, ROUND_CEILING
@@ -32,7 +34,7 @@ def money(value):
     return int((d * 1_000_000).to_integral_value(rounding=ROUND_CEILING))
 
 
-def balance_snapshot(path):
+def balance_snapshot(path: Union[str, Path]) -> Dict[str, Any]:
     with Path(path).open('rb') as f:
         f.seek(0, 2)
         f.seek(max(0, f.tell() - 16384))
@@ -50,7 +52,7 @@ def balance_snapshot(path):
 
 
 class BudgetGuard:
-    def __init__(self, config_path):
+    def __init__(self, config_path: Union[str, Path]) -> None:
         self.path = Path(config_path).resolve()
         self.config = json.loads(self.path.read_text())
         self.root = self.path.parent
@@ -104,7 +106,7 @@ class BudgetGuard:
             pass
         raise BudgetPaused(reason)
 
-    def account_delta(self):
+    def account_delta(self) -> int:
         try:
             now = balance_snapshot(self.config['balance_file'])
         except (ValueError, OSError):
@@ -132,7 +134,7 @@ class BudgetGuard:
         pending = sum((r or 0) for s, r, _, _ in rows if s == 'pending')
         return charged, pending, {s: n for s, _, _, n in rows}
 
-    def check(self):
+    def check(self) -> Dict[str, Any]:
         if self.pause_path.exists():
             raise BudgetPaused('Task budget is paused; explicit resume required')
         account = self.account_delta()
@@ -155,7 +157,7 @@ class BudgetGuard:
             'at': time.time(),
         }
 
-    def reserve(self, payload, owner):
+    def reserve(self, payload: Dict[str, Any], owner: Union[str, Path]) -> str:
         if self.pause_path.exists():
             raise BudgetPaused('Task budget is paused')
         model = payload['model']
@@ -190,7 +192,7 @@ class BudgetGuard:
             )
         return ident
 
-    def settle(self, ident, usage=None):
+    def settle(self, ident: str, usage: Optional[Dict[str, Any]] = None) -> None:
         exceeded = False
         with self.transaction() as db:
             row = db.execute('SELECT model,reserved,state FROM requests WHERE id=?', (ident,)).fetchone()

@@ -1,5 +1,7 @@
 """Ask for the shapes of one figure and check the plan that comes back."""
 
+from typing import Any, Dict, List
+
 import copy
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -10,7 +12,7 @@ from .common import *
 from .scope import SHAPE_SCOPE, SHAPE_SCOPE_VERSION
 
 
-def validate_plan(raw, size):
+def validate_plan(raw: Dict[str, Any], size: List[Any]) -> Dict[str, Any]:
     if (
         not isinstance(raw, dict)
         or set(raw) != {'regions', 'uncertain'}

@@ -5,6 +5,8 @@ Each view writes distinct case directories; manifests and aggregate reports are
 private to the view. Completed products keep their canonical original paths.
 """
 
+from typing import Any, Dict, List, Optional
+
 from pathlib import Path
 import shutil
 
@@ -12,7 +14,7 @@ from .atomic_json import save
 from .json_files import read, sha
 
 
-def validate_partition(universe, groups, protected=()):
+def validate_partition(universe: List[Any], groups: List[Any], protected: List[Any] = ()) -> None:
     universe = set(universe)
     seen = set()
     for group in groups:
@@ -25,7 +27,7 @@ def validate_partition(universe, groups, protected=()):
         raise ValueError('Active cases must remain in the original provider group')
 
 
-def case_view(source, target, ids):
+def case_view(source: Path, target: Path, ids: List[Any]) -> List[Any]:
     source, target = Path(source), Path(target)
     if target.exists():
         raise ValueError('Use a fresh case view')
@@ -68,7 +70,7 @@ def case_view(source, target, ids):
     return items
 
 
-def provision_view(target):
+def provision_view(target: Path) -> None:
     """Create absent canonical case directories in the cluster worker's UID."""
     target = Path(target)
     ownership = read(target / 'ownership.json')
@@ -180,7 +182,7 @@ def prepare_partition(plan, role):
     return run
 
 
-def all_shape_products(plan):
+def all_shape_products(plan: Dict[str, Any]) -> Optional[List[Any]]:
     records = []
     for base in (Path(plan['pilot_run']), Path(plan['source_run'])):
         for item in read(base / 'source_manifest.json')['images']:

@@ -1,11 +1,13 @@
 """Merge nested picture proposals that share a native owner into one commit."""
 
+from typing import Any, List, Optional, Tuple
+
 from pathlib import Path
 from PIL import Image
 from shapely.geometry import box
 
 
-def consolidate_nested_assets(assets, folder=None):
+def consolidate_nested_assets(assets: List[Any], folder: Optional[Path] = None) -> Tuple[Any, ...]:
     """One raster commit for nested proposals with the same native leaves.
 
     A larger registered crop can overlap a separately recovered source icon.

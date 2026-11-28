@@ -169,7 +169,7 @@ def merge(
         relation_map = {}
         id_map = {}
 
-        def clone_part(part):
+        def clone_part(part: str) -> str:
             if part in part_map:
                 return part_map[part]
             if part not in source:

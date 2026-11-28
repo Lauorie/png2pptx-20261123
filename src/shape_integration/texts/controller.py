@@ -1,5 +1,8 @@
 """One full-image OCR pass and optional parallel enlarged-region corrections."""
 
+from typing import Any, Dict, List, Optional
+from pathlib import Path
+
 import copy
 import math
 import unicodedata
@@ -11,7 +14,7 @@ from . import PROTOCOL
 from . import prompts, contracts, model, layout, export
 
 
-def frame(source, folder, opt, region=None):
+def frame(source: Path, folder: Path, opt: Dict[str, Any], region: Optional[List[Any]] = None) -> Dict[str, Any]:
     folder.mkdir(parents=True, exist_ok=True)
     with Image.open(source) as im:
         if region is None:
@@ -48,7 +51,7 @@ def frame(source, folder, opt, region=None):
     return result
 
 
-def mapped_box(box, f, inverse=False):
+def mapped_box(box: List[Any], f: Dict[str, Any], inverse: bool = False) -> List[Any]:
     if inverse:
         return [(v + 0.5 - f['offset'][i % 2]) / f['scale'] + f['box'][i % 2] - 0.5 for i, v in enumerate(box)]
     return [(v - f['box'][i % 2] + 0.5) * f['scale'] - 0.5 + f['offset'][i % 2] for i, v in enumerate(box)]
@@ -67,8 +70,8 @@ def local_hints(clean, rows, f, path):
     return [v['id'] for v in values]
 
 
-def duplicate(a, b, threshold):
-    def key(r):
+def duplicate(a: Dict[str, Any], b: Dict[str, Any], threshold: float) -> bool:
+    def key(r: Dict[str, Any]) -> str:
         return ''.join(unicodedata.normalize('NFKC', r['text']).split())
 
     if not key(a) or key(a) != key(b):
@@ -78,7 +81,9 @@ def duplicate(a, b, threshold):
     return inter / max(1e-9, area(a) + area(b) - inter) >= threshold
 
 
-def merge(rows, incoming, f, origin, history, opt):
+def merge(
+    rows: List[Any], incoming: List[Any], f: Dict[str, Any], origin: str, history: List[Any], opt: Dict[str, Any]
+) -> List[Any]:
     for value in incoming:
         b = mapped_box(value['bbox_2d'], f, True)
         b = [max(0, min(v, f['source_size'][i % 2] - 1)) for i, v in enumerate(b)]
@@ -120,7 +125,7 @@ def run_case(source, folder, runtime, opt, pool, slots, base=None, progress=lamb
     rows = []
     history = []
 
-    def status(stage, done=0, total=1):
+    def status(stage: str, done: int = 0, total: int = 1) -> None:
         save(folder / 'progress.json', {'stage': stage, 'done': done, 'total': total, 'updated_utc': now()})
         progress(stage, done, total)
 

@@ -1,5 +1,7 @@
 """Object-level fitting with preserved observations and per-part failures."""
 
+from typing import Any, Dict, List, Optional
+
 import copy
 import math
 from collections import defaultdict
@@ -12,21 +14,21 @@ from .paths import box_commands, curve_commands, ellipse_commands, fit_rectangle
 from .primitives import FitError, fit_boundary
 
 
-def bounds(commands):
+def bounds(commands: List[Any]) -> List[Any]:
     points = np.asarray(sample_commands(commands, 256))
     if points.ndim != 2 or points.shape[1] != 2 or not np.isfinite(points).all():
         raise FitError('Invalid or empty fitted path')
     return [*points.min(axis=0).tolist(), *points.max(axis=0).tolist()]
 
 
-def union_bounds(parts):
+def union_bounds(parts: List[Any]) -> Optional[List[Any]]:
     boxes = [p['bbox_2d'] for p in parts if p['status'] == 'ok']
     if not boxes:
         return None
     return [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
 
 
-def fit_part(part, table):
+def fit_part(part: Dict[str, Any], table: Dict[str, Any]) -> Dict[str, Any]:
     kind = part['kind']
     params = {}
     if kind == 'cylinder':
@@ -83,7 +85,7 @@ def fit_part(part, table):
     return {'parameters': params, 'commands': commands, 'bbox_2d': bounds(commands), 'diagnostics': diagnostics}
 
 
-def shared_point_diagnostics(parts, table):
+def shared_point_diagnostics(parts: List[Any], table: Dict[str, Any]) -> Dict[str, Any]:
     """Report disagreement; do not weld independent fits or rewrite points."""
     predictions = defaultdict(list)
     for part in parts:
@@ -214,7 +216,7 @@ def fit_object(raw, frame, *, object_id, namespace, provenance=None):
     }
 
 
-def transform_fit(result):
+def transform_fit(result: Dict[str, Any]) -> Dict[str, Any]:
     """Map every endpoint/control point; local primitive parameters stay local."""
     if result['coordinate_frame'] != 'crop_local_pixel_centers':
         raise ValueError('Expected a local fit, refusing a second transform')

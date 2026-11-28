@@ -1,11 +1,13 @@
 """Observed elliptical rim and extrusion, exported as an adjustable Office can."""
 
+from typing import Any, Dict, List, Optional, Tuple
+
 import math
 import numpy as np
 from .primitives import FitError, fit_boundary, rotation
 
 
-def fit(points):
+def fit(points: List[Any]) -> Tuple[Any, ...]:
     q = np.asarray(points, float)
     if q.shape != (11, 2) or not np.isfinite(q).all():
         raise FitError('Cylinder needs eleven finite observed contour points')
@@ -34,7 +36,7 @@ def fit(points):
     return params, diagnostics
 
 
-def commands(p):
+def commands(p: Dict[str, Any]) -> List[Any]:
     c = np.array(p['center'])
     w = p['width']
     h = p['height']
@@ -63,7 +65,7 @@ def commands(p):
     ]
 
 
-def native(p, frame):
+def native(p: Dict[str, Any], frame: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     from .frames import FitFrame
 
     f = FitFrame.from_metadata(frame)

@@ -5,6 +5,8 @@ candidate sees original pixels and isolated native PPTs before any deletion.
 Surviving geometry/style is never refitted. No separate postprocessing process.
 """
 
+from typing import Any, Dict, List, Tuple
+
 from concurrent.futures import ThreadPoolExecutor
 from copy import copy, deepcopy
 from pathlib import Path
@@ -17,7 +19,7 @@ def profile(model, **overrides):
     return child
 
 
-def endpoint_types(row):
+def endpoint_types(row: Dict[str, Any]) -> List[Any]:
     style = row.get('style', {})
     return [
         (style.get(end) or {}).get('type') or (row.get('heads') or ['none', 'none'])[index]
@@ -25,7 +27,9 @@ def endpoint_types(row):
     ]
 
 
-def protect_endpoints(before, after, audit, pairs):
+def protect_endpoints(
+    before: Dict[str, Any], after: Dict[str, Any], audit: Dict[str, Any], pairs: List[Any]
+) -> Tuple[Any, ...]:
     """Do not delete a unique head/dot, including after component keeper voting."""
     rows = {r['id']: r for r in before['arrows']}
     if any(r != rows[r['id']] for r in after['arrows']):

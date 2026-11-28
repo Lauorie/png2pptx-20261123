@@ -1,16 +1,18 @@
 """Pixel evidence proposes styles; its scores are routing diagnostics, not truth."""
 
+from typing import Any, Dict, List, Tuple
+
 import numpy as np
 from .geometry import footprint, raster, crop_box, bounds as geometric_bounds
 from ..fitting.paths import sample_commands, command_strokes
 from .gradient import rgb, hexcolor, estimate as gradient_estimate
 
 
-def poly(part):
+def poly(part: Dict[str, Any]) -> np.ndarray:
     return np.array(sample_commands(part['commands'], 96), float)
 
 
-def bounds(parts, size, padding=12):
+def bounds(parts: List[Any], size: Tuple[Any, ...], padding: int = 12) -> List[Any]:
     return crop_box(parts, size, padding=0, minimum=padding)
 
 
@@ -38,7 +40,7 @@ import cv2
 from scipy.ndimage import map_coordinates, median_filter
 
 
-def palette(pixels, limit=8):
+def palette(pixels: np.ndarray, limit: int = 8) -> List[Any]:
     if len(pixels) == 0:
         return []
     pixels = np.asarray(pixels, dtype=np.uint8).reshape(-1, 3)
@@ -125,7 +127,7 @@ def ranked_source_colors(image, parts, exclusions, limit=15, *, separate_roles=F
     return result
 
 
-def contour_samples(part):
+def contour_samples(part: Dict[str, Any]) -> Tuple[Any, ...]:
     # A cylinder has an open rim seam and a closed silhouette. Independent
     # pen strokes must not acquire a fictitious chord in colour/width evidence.
     if sum(c[0] == 'M' for c in part['commands']) > 1:

@@ -84,7 +84,7 @@ def refine_outline(local, job, clean, evidence=None):
                 normal = np.array([-direction[1], direction[0]])
                 xy = midpoint + along[:, None, None] * direction + offsets[None, :, None] * normal
 
-                def sample(d):
+                def sample(d: int) -> np.ndarray:
                     q = xy + d * scale * normal
                     return map_coordinates(gray, [q[:, :, 1], q[:, :, 0]], order=1, mode='constant', cval=255.0)
 

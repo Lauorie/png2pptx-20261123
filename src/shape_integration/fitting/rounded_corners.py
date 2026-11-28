@@ -4,6 +4,8 @@ Runs inside the existing numerical fitter; no new model, crop or critic calls.
 The mask locates the owning contour. CLEAN determines the stroke centerline.
 """
 
+from typing import Any, Tuple
+
 import math
 import numpy as np
 import cv2
@@ -41,7 +43,7 @@ def radius_from_pixels(parameters, clean, mask, *, source_scale=1.0, sam_toleran
     )
     normals = normals @ rotation.T
 
-    def score(radius):
+    def score(radius: float) -> Tuple[Any, ...]:
         centers = np.array(
             [
                 [w / 2 - radius, h / 2 - radius],

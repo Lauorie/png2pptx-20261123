@@ -316,7 +316,7 @@ def find_source_components(
         sets.append({'components': comps, 'pigment': pigment, 'labels': labels})
 
 
-def update(part):
+def update(part: Dict[str, Any]) -> None:
     # A measured contour must not export stale geometry from a reused seed.
     for name in ('_preserved_original_commands', '_preserved_native_parameters_original'):
         part.pop(name, None)

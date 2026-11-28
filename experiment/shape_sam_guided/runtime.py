@@ -1,5 +1,7 @@
 """Same local GLM transport/budget in both arms; preserve stage retry contracts."""
 
+from typing import Any, Callable, Dict, Optional
+
 import copy
 import json
 from pathlib import Path
@@ -8,7 +10,7 @@ from core import read, save, sha
 from request_io import ModelTransportError
 
 
-def parse_response(text, tag):
+def parse_response(text: str, tag: str) -> Dict[str, Any]:
     starts = [index for index in (text.find('{'), text.find('[')) if index >= 0]
     if not starts:
         raise ValueError('No JSON value in response')
@@ -22,7 +24,9 @@ def parse_response(text, tag):
     return value
 
 
-def revalidate_response(reference, target, tag, validator):
+def revalidate_response(
+    reference: Path, target: Path, tag: str, validator: Callable[..., Any]
+) -> Optional[Dict[str, Any]]:
     """Recheck a complete rejected reply under the current frozen validator.
 
     The caller first verifies the effective request identity. Historical error

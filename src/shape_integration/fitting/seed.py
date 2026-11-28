@@ -1,5 +1,7 @@
 """Import immutable prepared inputs/geometry, never historical critic decisions."""
 
+from typing import Any, Dict, List, Optional
+
 import hashlib
 import json
 from pathlib import Path
@@ -10,7 +12,7 @@ from .contracts import MODEL_VERSION
 from .observation import SYSTEM, make_prompt
 
 
-def revision_seed(folder):
+def revision_seed(folder: Path) -> Dict[str, Any]:
     record = read(folder / 'record.json')
     selected = record.get('selected_revision')
     prepared = sorted(folder.glob('revision_*/job.json'))
@@ -52,7 +54,7 @@ def revision_seed(folder):
     }
 
 
-def reviewed_addition_seed(seed, review):
+def reviewed_addition_seed(seed: Dict[str, Any], review: Dict[str, Any]) -> Dict[str, Any]:
     """An explicit current fit review may repair missing-only geometry in place.
 
     The old run remains unresolved. This only preserves its existing contours
@@ -86,7 +88,7 @@ def reviewed_addition_seed(seed, review):
     }
 
 
-def reviewed_coverage_recovery(history, selected):
+def reviewed_coverage_recovery(history: List[Any], selected: Optional[str]) -> bool:
     """A residual local defect must not erase source-confirmed recovered parts."""
     entry = next((row for row in history if row['directory'] == selected), {})
     status = entry.get('observation', {})
@@ -103,7 +105,7 @@ def reviewed_coverage_recovery(history, selected):
     )
 
 
-def checked_job(seed, candidate, item):
+def checked_job(seed: Dict[str, Any], candidate: Dict[str, Any], item: Dict[str, Any]) -> Dict[str, Any]:
     source = Path(seed['path'])
     for name, digest in seed['sha256'].items():
         if sha(source / name) != digest:
@@ -118,7 +120,14 @@ def checked_job(seed, candidate, item):
     return job
 
 
-def import_seed(seed, folder, candidate, item, *, input_context=None):
+def import_seed(
+    seed: Dict[str, Any],
+    folder: Path,
+    candidate: Dict[str, Any],
+    item: Dict[str, Any],
+    *,
+    input_context: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     source = Path(seed['path'])
     job = checked_job(seed, candidate, item)
     refresh_context = input_context is not None

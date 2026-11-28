@@ -3,7 +3,7 @@
 Shared by every module that compares recovered strokes; it depends only on numpy.
 """
 
-from typing import Any, List, Sequence
+from typing import Any, Dict, List, Sequence
 
 import numpy as np
 
@@ -64,7 +64,7 @@ def distances(points: np.ndarray, lines: Sequence[np.ndarray]) -> np.ndarray:
     return np.linalg.norm(delta - t[..., None] * v, axis=2).min(1)
 
 
-def resample(lines, count=80):
+def resample(lines: List[Any], count: int = 80) -> np.ndarray:
     out = []
     for p in lines:
         length = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
@@ -77,7 +77,7 @@ def resample(lines, count=80):
     return np.concatenate(out) if out else np.empty((0, 2))
 
 
-def arrow_strokes(row):
+def arrow_strokes(row: Dict[str, Any]) -> List[Any]:
     if row.get('beziers'):
         commands = [['M', *row['beziers'][0][0]]]
         commands.extend(['C', *np.asarray(c[1:]).reshape(-1)] for c in row['beziers'])

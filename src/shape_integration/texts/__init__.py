@@ -1,12 +1,14 @@
 """Line-level text recognition, deterministic sizing, and native PPT export."""
 
+from typing import Any, Dict
+
 import math
 
 PROTOCOL = 'shape_integration.texts.1'
 FONTS = ('Times New Roman', 'Arial', 'Calibri')
 
 
-def options(config):
+def options(config: Dict[str, Any]) -> Dict[str, Any]:
     out = dict(
         workers=128,
         render_workers=2,

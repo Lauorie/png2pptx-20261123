@@ -1,5 +1,7 @@
 """Whole-image review, image deduplication and discovery queue proposals."""
 
+from typing import Any, Dict
+
 from copy import deepcopy
 from PIL import Image
 
@@ -10,7 +12,7 @@ from .control import schema, validate, SYSTEM
 from .coordinates import coordinate_mode, model_size, to_pixels, NORM1000_BOX_CONVENTION
 
 
-def isolate_repair_parts(raw, scene):
+def isolate_repair_parts(raw: Dict[str, Any], scene: Dict[str, Any]) -> Dict[str, Any]:
     """Hold a repair with unknown part IDs while retaining independent work."""
     result = deepcopy(raw)
     kept = []
@@ -184,7 +186,7 @@ def review(scene, item, workspace, folder, runtime, options, existing, assets, t
     else:
         prompt['output_coordinates'] = '当前全图像素坐标；bbox 为包含端点的像素中心，不能超过 image_size 减一。'
 
-    def checker(raw):
+    def checker(raw: Dict[str, Any]) -> Dict[str, Any]:
         raw = deepcopy(raw)
         held = raw.pop('held_repairs', [])
         validate(raw, spec)

@@ -4,6 +4,8 @@ All geometry remains produced by the existing points/parts fitter. Detection
 extent and segmentation boundaries are fallible measurements, not target truth.
 """
 
+from typing import Any, Dict, List, Optional, Tuple
+
 import copy
 from functools import lru_cache
 import math
@@ -18,7 +20,7 @@ from .sam_evidence import SamEvidence, iou, local_box, project_mask
 
 
 @lru_cache(maxsize=2048)
-def mask_continuity(path):
+def mask_continuity(path: str) -> str:
     """Disconnected foreground supports visual evidence, not one contour's samples."""
     with Image.open(path) as im:
         mask = (np.asarray(im.convert('L')) > 0).astype(np.uint8)
@@ -60,7 +62,7 @@ class GuidedSamEvidence(SamEvidence):
             return prompt, images
         return super().region(prompt, images, frame, assignment, folder)
 
-    def support(self, candidate, *, min_score=None):
+    def support(self, candidate: Dict[str, Any], *, min_score: Optional[float] = None) -> Optional[Dict[str, Any]]:
         """Allow imperfect localization; reject a proposal claimed more strongly by a peer."""
         rows = []
         for group in self.groups:
@@ -88,7 +90,7 @@ class GuidedSamEvidence(SamEvidence):
             rows.append((0.8 * match + 0.2 * p['score'], group))
         return max(rows, key=lambda x: (x[0], x[1]['id']))[1] if rows else None
 
-    def geometry_support(self, candidate):
+    def geometry_support(self, candidate: Dict[str, Any]) -> Dict[str, Any]:
         """Low-score cached masks need source verification, not score-only trust.
 
         Keep target/peer ownership and scale checks. The numeric guard must
@@ -97,7 +99,7 @@ class GuidedSamEvidence(SamEvidence):
         """
         return self.support(candidate, min_score=0.0)
 
-    def prepare(self, candidate, crop, source_size):
+    def prepare(self, candidate: Dict[str, Any], crop: List[Any], source_size: Tuple[Any, ...]) -> Tuple[Any, ...]:
         group = self.support(candidate)
         if group is None:
             return crop, None
@@ -153,7 +155,7 @@ class GuidedSamEvidence(SamEvidence):
             'context_expansion_withheld': not agrees,
         }
 
-    def mask_usable(self, group, candidate=None):
+    def mask_usable(self, group: Dict[str, Any], candidate: Optional[Dict[str, Any]] = None) -> bool:
         p = group['representative']
         frame, box = p['frame']['box'], p['bbox']
         pixels = self.processor_resolution * min(
@@ -183,7 +185,9 @@ class GuidedSamEvidence(SamEvidence):
             points = points[np.linspace(0, len(points) - 1, 32).astype(int)]
         return points.tolist()
 
-    def _evidence(self, images, job, folder, *, critic=False):
+    def _evidence(
+        self, images: List[Any], job: Dict[str, Any], folder: Path, *, critic: bool = False
+    ) -> Tuple[Any, ...]:
         if self.activation == 'repair' and not (job.get('sam_support') or job.get('revision_feedback')):
             return None, images
         group = self.support(job['candidate'])
@@ -267,7 +271,7 @@ class GuidedSamEvidence(SamEvidence):
             )
         return measurement, output_images
 
-    def observe(self, prompt, images, job, folder):
+    def observe(self, prompt: Dict[str, Any], images: List[Any], job: Dict[str, Any], folder: Path) -> Tuple[Any, ...]:
         measurement, images = self._evidence(images, job, folder)
         if measurement is None:
             save(
@@ -321,7 +325,9 @@ class GuidedSamEvidence(SamEvidence):
             )
         return prompt, images
 
-    def critic(self, prompt, images, job, folder, *, force=False):
+    def critic(
+        self, prompt: Dict[str, Any], images: List[Any], job: Dict[str, Any], folder: Path, *, force: bool = False
+    ) -> Tuple[Any, ...]:
         if self.mode != 'critic' and not force:
             return prompt, images
         measurement, images = self._evidence(images, job, folder, critic=True)

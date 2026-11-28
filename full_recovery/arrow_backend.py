@@ -1,19 +1,21 @@
 """Freeze current arrow methods; delivered PPTs are audit references, never inputs."""
 
+from typing import Any, Tuple
+
 from pathlib import Path
 import shutil
 
 from .json_files import read, save, sha
 
 
-def replace_once(path, before, after):
+def replace_once(path: Path, before: str, after: str) -> None:
     text = path.read_text()
     if text.count(before) != 1:
         raise ValueError('Arrow integration anchor changed: ' + str(path))
     path.write_text(text.replace(before, after, 1))
 
 
-def freeze(project, source, delivery, target):
+def freeze(project: Path, source: Path, delivery: Path, target: Path) -> Tuple[Any, ...]:
     source, delivery, target = map(Path, (source, delivery, target))
     config = read(source / 'config_point_geometry_mainline.json')
     files = [

@@ -6,6 +6,8 @@ edit. Missing/contradictory masks abstain; dashed gaps never become observations
 No model calls, target IDs, labels, or reference shapes are used here.
 """
 
+from typing import Any, Dict, List, Optional, Tuple
+
 import hashlib
 import json
 import math
@@ -22,7 +24,7 @@ from .paths import command_strokes
 VERSION = 'shape_integration.geometry_guard.3'
 
 
-def straight_endpoints(commands):
+def straight_endpoints(commands: List[Any]) -> Optional[np.ndarray]:
     """Recognize one monotonic straight stroke, including segmented polylines."""
     if (
         len(commands) < 2
@@ -47,7 +49,7 @@ def straight_endpoints(commands):
     return points[[0, -1]]
 
 
-def unsupported_grid_additions(before, after, source):
+def unsupported_grid_additions(before: Dict[str, Any], after: Dict[str, Any], source: Path) -> Optional[Dict[str, Any]]:
     """Veto an invented divider only with visible parallel source witnesses.
 
     This does not infer a row/column count. Sparse dashes, occlusion and grids
@@ -57,7 +59,7 @@ def unsupported_grid_additions(before, after, source):
 
     old = {p['id']: p for p in before['parts'] if p['status'] == 'ok'}
 
-    def straight(p):
+    def straight(p: Dict[str, Any]) -> Optional[np.ndarray]:
         return straight_endpoints(p.get('commands', []))
 
     existing = [(p, straight(p)) for p in old.values() if straight(p) is not None]
@@ -98,7 +100,7 @@ def unsupported_grid_additions(before, after, source):
     edges = np.maximum.reduce([cv2.Canny(rgb[:, :, i].copy(), 20, 60) for i in range(3)])
     distance = cv2.distanceTransform((edges == 0).astype('uint8'), cv2.DIST_L2, 5)
 
-    def support(points):
+    def support(points: np.ndarray) -> Tuple[Any, ...]:
         length = float(np.linalg.norm(points[1] - points[0]))
         count = max(2, math.ceil(length) + 1)
         xy = (points[0] + np.linspace(0, 1, count)[:, None] * (points[1] - points[0]) - b[:2]) * scale
@@ -158,7 +160,7 @@ def unsupported_grid_additions(before, after, source):
     return {'decision': 'abstain', 'reason': 'no_clear_unsupported_grid_addition', 'checks': checks}
 
 
-def geometry_signature(fit):
+def geometry_signature(fit: Dict[str, Any]) -> str:
     """Ignore IDs, prose and namespaces; preserve actual contour topology."""
     parts = []
     for part in fit['parts']:
@@ -168,7 +170,7 @@ def geometry_signature(fit):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def contour_samples(fit, spacing=1.0, limit=8000):
+def contour_samples(fit: Dict[str, Any], spacing: float = 1.0, limit: int = 8000) -> np.ndarray:
     """Arc-length samples; never join distinct moveto strokes."""
     chunks = []
     for part in fit['parts']:

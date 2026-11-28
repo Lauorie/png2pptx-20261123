@@ -1,11 +1,14 @@
 """Collapse coincident shape recoveries only with a single source occurrence."""
 
+from typing import Any, Dict, List, Optional, Tuple
+from pathlib import Path
+
 import numpy as np
 from .handoff import distances, strokes, resample
 from .line_identity import single_source_stroke, separate_parallel_sources, compatible
 
 
-def duplicates(rows, rgb):
+def duplicates(rows: List[Any], rgb: np.ndarray) -> Tuple[Any, ...]:
     candidates = [
         r
         for r in rows
@@ -73,7 +76,7 @@ def duplicates(rows, rgb):
             if fraction < 0.9:
                 continue
 
-            def loss(row):
+            def loss(row: Dict[str, Any]) -> float:
                 xy = np.rint(row['points']).astype(int)
                 xy[:, 0] = np.clip(xy[:, 0], 0, rgb.shape[1] - 1)
                 xy[:, 1] = np.clip(xy[:, 1], 0, rgb.shape[0] - 1)
@@ -95,7 +98,7 @@ def duplicates(rows, rgb):
     return removed, audit
 
 
-def native_paint_order(pptx):
+def native_paint_order(pptx: Path) -> Dict[str, Any]:
     """Read native leaf order, including leaves inside transformed groups."""
     from zipfile import ZipFile
     from lxml import etree
@@ -109,7 +112,7 @@ def native_paint_order(pptx):
     }
 
 
-def source_outline(a, b, rgb, pigment, width):
+def source_outline(a: Dict[str, Any], b: Dict[str, Any], rgb: np.ndarray, pigment: str, width: float) -> float:
     """Require one source stroke around the whole pair, preserving double rings."""
     ap = resample(strokes(a.get('commands', [])), 256)[:-1]
     bp = resample(strokes(b.get('commands', [])), 256)[:-1]
@@ -136,7 +139,14 @@ def source_outline(a, b, rgb, pigment, width):
     return float(np.mean(bands[valid] == 1)) if valid.sum() >= max(60, 0.8 * len(points)) else 0.0
 
 
-def visible_payload_between(scene, styles, rgb, a, b, paint_order):
+def visible_payload_between(
+    scene: Dict[str, Any],
+    styles: Dict[str, Any],
+    rgb: np.ndarray,
+    a: Tuple[Any, ...],
+    b: Tuple[Any, ...],
+    paint_order: Optional[Dict[str, Any]],
+) -> List[Any]:
     """A coincident front frame must not hide source-visible native contents."""
     if not paint_order:
         return []
@@ -178,7 +188,9 @@ def visible_payload_between(scene, styles, rgb, a, b, paint_order):
     return result
 
 
-def filled_duplicates(scene, styles, rgb, *, paint_order=None):
+def filled_duplicates(
+    scene: Dict[str, Any], styles: Dict[str, Any], rgb: np.ndarray, *, paint_order: Optional[Dict[str, Any]] = None
+) -> Tuple[Any, ...]:
     """Coincident primitives must match one source outline or one filled blob.
 
     Source stroke bands distinguish a duplicate white node/frame from genuine
@@ -278,7 +290,7 @@ def filled_duplicates(scene, styles, rgb, *, paint_order=None):
             # closer geometric copy is behind it. Removing the front copy can
             # erase the source occurrence. Native order wins within an already
             # established duplicate pair; never move or reshape either part.
-            def rank(row):
+            def rank(row: Tuple[Any, ...]) -> Tuple[Any, ...]:
                 part = row[1]
                 name = part['object_id'] + '/' + part['id']
                 return ((paint_order or {}).get(name, -1), -float(np.abs(row[2] - observed).sum()))

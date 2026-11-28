@@ -1,6 +1,6 @@
 """Check a reviewer selection against the candidates and the source observation."""
 
-from typing import Any, Dict, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -29,7 +29,7 @@ def validate_selection(raw, candidates, *, allow_empty=False, required=(), branc
     return {'keep_ids': ids, 'reason': raw['reason']}
 
 
-def validate_source_inventory(raw, source_box):
+def validate_source_inventory(raw: Dict[str, Any], source_box: List[Any]) -> Dict[str, Any]:
     """Validate source observations before any native candidates are shown."""
     if (
         isinstance(raw, dict)
@@ -272,17 +272,17 @@ def assign_source_units(
 
 
 def validate_source_selection(
-    raw,
-    candidates,
+    raw: Dict[str, Any],
+    candidates: Dict[str, Any],
     *,
-    branch_by_id,
-    source_box,
-    required=(),
-    dependencies=(),
-    source_definitions=None,
-    required_source_ids=(),
-    context_by_id=None,
-):
+    branch_by_id: Dict[str, Any],
+    source_box: List[Any],
+    required: Sequence[Any] = (),
+    dependencies: Sequence[Any] = (),
+    source_definitions: Optional[List[Any]] = None,
+    required_source_ids: Sequence[Any] = (),
+    context_by_id: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """The comparison window may contain several independent source routes.
 
     Keep binary ownership per observed source path, not per transitive proximity

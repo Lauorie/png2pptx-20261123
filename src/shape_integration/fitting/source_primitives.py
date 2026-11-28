@@ -142,7 +142,7 @@ def register(local, job, clean, *, owned_regions=()):
         # Omission gaps can separate an end member from the dense part of the
         # same column. Bound identity by that member's nearest source neighbor,
         # rather than letting the smallest gap elsewhere veto the whole family.
-        def reach(j):
+        def reach(j: int) -> float:
             gaps = np.abs(targets[:, 1] - targets[j, 1])
             gaps = gaps[gaps > 0]
             return max(typical[1], float(gaps.min()) / 2) if len(gaps) else typical[1]

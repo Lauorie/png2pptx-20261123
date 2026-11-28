@@ -1,16 +1,25 @@
 """Use backend boxes to select textual identity context, never expose their values."""
 
+from typing import Any, Dict, List, Optional, Sequence
+
 from ..common import intersect
 from .observation import sanitize
 
 
-def _contains(a, b):
+def _contains(a: List[Any], b: List[Any]) -> bool:
     return a[0] <= b[0] and a[1] <= b[1] and a[2] >= b[2] and a[3] >= b[3]
 
 
 def identity_context(
-    candidate, candidates, assets, history, padding, *, exclude_shape_relations=(), represented_scene=None
-):
+    candidate: Dict[str, Any],
+    candidates: List[Any],
+    assets: List[Any],
+    history: List[Any],
+    padding: float,
+    *,
+    exclude_shape_relations: Sequence[Any] = (),
+    represented_scene: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     excluded = set(exclude_shape_relations)
     if not excluded <= {'contains_target', 'nearby'}:
         raise ValueError('Unknown shape neighbor exclusion relation')

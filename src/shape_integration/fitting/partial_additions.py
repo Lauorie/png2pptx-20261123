@@ -1,5 +1,7 @@
 """Retain independently reviewed additions without replacing old geometry."""
 
+from typing import Any, Dict, Optional, Tuple
+
 import copy
 
 from .adapter import union_bounds, shared_point_diagnostics
@@ -8,7 +10,9 @@ from .contracts import part_refs
 PROTOCOL = 'shape_integration.partial_additions.1'
 
 
-def select(before, after, review, request):
+def select(
+    before: Dict[str, Any], after: Dict[str, Any], review: Dict[str, Any], request: Dict[str, Any]
+) -> Optional[Tuple[Any, ...]]:
     """Select only additions outside the existing critic's repair targets.
 
     Old commands and native parameters must be identical. This cannot accept

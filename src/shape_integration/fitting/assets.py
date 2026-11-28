@@ -1,5 +1,7 @@
 """Show the same registered image footprints to observation and review."""
 
+from pathlib import Path
+
 import shutil
 
 from PIL import Image, ImageDraw, ImageFont
@@ -48,7 +50,7 @@ def annotate_assets(canvas, frame, assets):
     return shown
 
 
-def render_asset_source(folder):
+def render_asset_source(folder: Path) -> None:
     source = folder / 'clean.png'
     target = folder / 'critic_source.png'
     registry = folder.parent / 'image_assets.json'

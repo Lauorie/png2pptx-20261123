@@ -1,6 +1,6 @@
 """The request sent to the geometry reviewer for one object."""
 
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional, Tuple
 from ..scope import COMPOUND_OWNERSHIP, ARROW_OWNERSHIP, PUNCTUATION_OWNERSHIP
 from .observation import sanitize, source_clipping, IDENTITY_NOTE_SCOPE
 from .views import REVIEW_PALETTE as PALETTE
@@ -8,7 +8,7 @@ from .semantics import CONNECTION_EVIDENCE
 from .critic_schema import ACTIONABLE, KINDS, _object, review_schema, validate_review  # noqa: F401  older modules import them from here
 
 
-def source_observation_contract(prompt, mapping):
+def source_observation_contract(prompt: Dict[str, Any], mapping: Dict[str, Any]) -> List[Any]:
     targets = []
     for i, request in enumerate(prompt.get('coverage_requested_corrections', {}).get('requests', [])):
         targets.append(
@@ -76,7 +76,7 @@ def source_observation_contract(prompt, mapping):
     return ids
 
 
-def part_inventory(local):
+def part_inventory(local: Dict[str, Any]) -> Tuple[Any, ...]:
     mapping = {f'F{i+1}': p['id'] for i, p in enumerate(local['parts'])}
     inventory = [
         {
@@ -96,7 +96,7 @@ def part_inventory(local):
     return mapping, inventory, shared
 
 
-def target_context(job):
+def target_context(job: Dict[str, Any]) -> Dict[str, Any]:
     """Keep deduplicated target identity, without speculative neighbor ownership."""
     context = job.get('input_context', {})
     label = sanitize(job['label'])[0]
@@ -181,7 +181,9 @@ def add_conditional_checks(*, inspection: Any, job: Dict[str, Any], local: Any, 
         }
 
 
-def review_prompt(job, local, inspection=None):
+def review_prompt(
+    job: Dict[str, Any], local: Dict[str, Any], inspection: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
     from .semantics import CONTAINER_CONTOUR
 
     mapping, inventory, shared = part_inventory(local)

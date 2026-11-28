@@ -1,19 +1,21 @@
 """Robust one-direction RGB trend candidates; no semantic/image-ID conditions."""
 
+from typing import Any, Dict, Tuple
+
 import math
 import numpy as np
 from .geometry import gradient_position
 
 
-def rgb(c):
+def rgb(c: str) -> np.ndarray:
     return np.array([int(c[i : i + 2], 16) for i in (1, 3, 5)], float)
 
 
-def hexcolor(c):
+def hexcolor(c: np.ndarray) -> str:
     return '#' + ''.join(f'{int(v):02X}' for v in np.clip(np.rint(c), 0, 255))
 
 
-def estimate(part, xy, pixels, options):
+def estimate(part: Dict[str, Any], xy: np.ndarray, pixels: np.ndarray, options: Dict[str, Any]) -> Tuple[Any, ...]:
     audit = {'samples': len(pixels), 'supported': False}
     if len(pixels) < options['gradient_min_samples']:
         return None, {**audit, 'reason': 'too_few_visible_samples'}

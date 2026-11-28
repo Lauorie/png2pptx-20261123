@@ -1,12 +1,14 @@
 """Normalize equivalent clockwise turns before the existing strict validator."""
 
+from typing import Any, Dict
+
 from copy import deepcopy
 import math
 
 PROTOCOL = 'clockwise_angle_transport.1'
 
 
-def normalize(raw):
+def normalize(raw: Dict[str, Any]) -> Dict[str, Any]:
     result = deepcopy(raw)
     rows = result.get('items', []) if isinstance(result, dict) else result if isinstance(result, list) else []
     for row in rows:

@@ -1,11 +1,13 @@
 """Bind explicitly selected arrow products without importing other branch caches."""
 
+from typing import Any, Dict, List, Sequence
+
 from pathlib import Path
 
 from .json_files import read, save, sha
 
 
-def bind(root, items, output, *, pending_ids=()):
+def bind(root: Path, items: List[Any], output: Path, *, pending_ids: Sequence[Any] = ()) -> Dict[str, Any]:
     from PIL import Image, ImageChops
 
     root = Path(root).resolve()
@@ -77,7 +79,7 @@ def bind(root, items, output, *, pending_ids=()):
     return result
 
 
-def verify(manifest):
+def verify(manifest: Dict[str, Any]) -> None:
     root = Path(manifest['root']).resolve()
     for record in manifest['records']:
         for name, value in record['paths'].items():

@@ -1,5 +1,7 @@
 """Typed least-squares geometry and interpolating cubic paths; no image-specific heuristics."""
 
+from typing import Any, List, Tuple
+
 import math
 import numpy as np
 from scipy.optimize import least_squares
@@ -15,7 +17,7 @@ def rectangle_corners(parameters):
     return np.array([c - u - v, c + u - v, c + u + v, c - u + v])
 
 
-def fit_rectangle(points):
+def fit_rectangle(points: List[Any]) -> Tuple[Any, ...]:
     p = np.array(points, float)
     if p.shape != (4, 2) or not np.isfinite(p).all() or len(np.unique(p, axis=0)) != 4:
         raise FitError('Rectangle needs four distinct finite corners')
@@ -71,7 +73,7 @@ def command_strokes(commands, steps=16):
         yield sample_commands(chunk, steps)
 
 
-def sample_commands(commands, steps=16):
+def sample_commands(commands: List[Any], steps: int = 16) -> List[Any]:
     out = []
     current = None
     start = None
@@ -98,11 +100,11 @@ def sample_commands(commands, steps=16):
     return out
 
 
-def box_commands(parameters, radius=0):
+def box_commands(parameters: List[Any], radius: float = 0) -> List[Any]:
     cx, cy, w, h, angle = parameters
     co, si = math.cos(angle), math.sin(angle)
 
-    def world(x, y):
+    def world(x: float, y: float) -> List[Any]:
         return [cx + co * x - si * y, cy + si * x + co * y]
 
     if radius <= 0:
@@ -127,7 +129,7 @@ def box_commands(parameters, radius=0):
     return [[c[0], *[v for i in range(1, len(c), 2) for v in world(c[i], c[i + 1])]] for c in local]
 
 
-def ellipse_commands(center, u, v):
+def ellipse_commands(center: List[Any], u: List[Any], v: List[Any]) -> List[Any]:
     k = 4 / 3 * math.tan(math.pi / 8)
     c = np.array(center)
     u = np.array(u)

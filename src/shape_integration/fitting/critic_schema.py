@@ -1,5 +1,7 @@
 """What a geometry review must contain, and the check that a reply does."""
 
+from typing import Any, Dict
+
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 from .contracts import protocol_error
@@ -11,7 +13,7 @@ ACTIONABLE = {'missing', 'extra', 'geometry', 'topology', 'occlusion'}
 KINDS = sorted(ACTIONABLE | {'ownership', 'context', 'ambiguity', 'wrong_target'})
 
 
-def _object(properties):
+def _object(properties: Dict[str, Any]) -> Dict[str, Any]:
     return {'type': 'object', 'properties': properties, 'required': list(properties), 'additionalProperties': False}
 
 

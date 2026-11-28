@@ -1,5 +1,7 @@
 """Shared experiment I/O, coordinate transport, rendering, and bounded VLM calls."""
 
+from typing import Any, Callable, Dict, List, Optional, Sequence, Union
+
 import copy
 import hashlib
 import json
@@ -27,7 +29,7 @@ def save(p, x):
     temp.replace(p)
 
 
-def sha(p):
+def sha(p: Path) -> str:
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
@@ -35,11 +37,11 @@ def digest(x):
     return hashlib.sha256(json.dumps(x, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).hexdigest()
 
 
-def now():
+def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def valid_box(b, size):
+def valid_box(b: List[Any], size: Sequence[Any]) -> bool:
     return (
         isinstance(b, list)
         and len(b) == 4
@@ -49,11 +51,11 @@ def valid_box(b, size):
     )
 
 
-def intersect(a, b):
+def intersect(a: List[Any], b: List[Any]) -> float:
     return max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
 
 
-def mapped_box(b, source_size, target_size):
+def mapped_box(b: List[Any], source_size: Sequence[Any], target_size: Sequence[Any]) -> List[Any]:
     q = scale_box(b, source_size, target_size)
     return [max(0, min(v, target_size[i % 2] - 1)) for i, v in enumerate(q)]
 
@@ -90,7 +92,7 @@ def overlay(source, objects, path, color=None):
     im.save(path)
 
 
-def compare(paths, labels, path, width_cap=1000):
+def compare(paths: List[Any], labels: List[Any], path: Path, width_cap: int = 1000) -> None:
     ims = [Image.open(p).convert('RGB') for p in paths]
     w, h = ims[0].size
     scale = min(1, width_cap / w)
@@ -112,7 +114,7 @@ class ExperimentDetectorClient(DeadlineDetectorClient):
         super().__init__(*args, **kwargs)
         self.reasoning_effort = reasoning_effort
 
-    def request_parameters(self):
+    def request_parameters(self) -> Dict[str, Any]:
         parameters = super().request_parameters()
         parameters['thinking'] = {'type': 'disabled' if self.thinking == 'off' else 'enabled'}
         parameters.pop('reasoning_effort', None)
@@ -124,7 +126,7 @@ class ExperimentDetectorClient(DeadlineDetectorClient):
 class ApiSlots(threading.BoundedSemaphore):
     """Shared limiter with actual in-flight request counts for run diagnostics."""
 
-    def __init__(self, limit):
+    def __init__(self, limit: int) -> None:
         super().__init__(limit)
         self.stats_lock = threading.Lock()
         self.active = 0
@@ -143,13 +145,13 @@ class ApiSlots(threading.BoundedSemaphore):
             self.active -= 1
         self.release()
 
-    def snapshot(self):
+    def snapshot(self) -> Dict[str, Any]:
         with self.stats_lock:
             return {'limit': self.limit, 'active': self.active, 'peak': self.peak}
 
 
 class Runtime:
-    def __init__(self, config, base, key):
+    def __init__(self, config: Dict[str, Any], base: str, key: str) -> None:
         self.config = config
         self.base = base
         self.key = key
@@ -178,7 +180,18 @@ class Runtime:
             stage.config['reasoning_effort'] = self.config['force_reasoning_effort']
         return stage
 
-    def call(self, root, tag, system, prompt, images, validator, budget, *, retry_builder=None):
+    def call(
+        self,
+        root: Union[str, Path],
+        tag: str,
+        system: str,
+        prompt: Dict[str, Any],
+        images: List[Any],
+        validator: Callable[..., Any],
+        budget: int,
+        *,
+        retry_builder: Optional[Callable[..., Any]] = None,
+    ) -> Dict[str, Any]:
         c = self.client(root, budget)
         identity = {
             'system': system,
@@ -277,7 +290,7 @@ class Runtime:
         raise RuntimeError(error or 'VLM call failed')
 
 
-def usage(root):
+def usage(root: Path) -> Dict[str, Any]:
     rows = []
     missing = []
     responses = []

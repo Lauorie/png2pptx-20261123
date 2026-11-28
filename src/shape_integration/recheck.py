@@ -1,5 +1,7 @@
 """Review every saved object with a shared object pool across and within images."""
 
+from typing import Any, Dict
+
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import copy
 import fcntl
@@ -93,7 +95,7 @@ def run(workspace, root, config, items, runtime, *, source, prepare_only=False):
         active = {case: 0 for case in states}
         peak = active.copy()
 
-        def process(case, candidate):
+        def process(case: str, candidate: Dict[str, Any]) -> Dict[str, Any]:
             with activity_lock:
                 active[case] += 1
                 peak[case] = max(peak[case], active[case])
@@ -119,7 +121,7 @@ def run(workspace, root, config, items, runtime, *, source, prepare_only=False):
                 with activity_lock:
                     active[case] -= 1
 
-        def checkpoint(case, finished):
+        def checkpoint(case: str, finished: bool) -> None:
             state = states[case]
             stage = ('prepared' if prepare_only else 'completed') if finished else 'running'
             scene = assemble(

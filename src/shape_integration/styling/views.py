@@ -1,5 +1,7 @@
 """Crop original pixels from selected fitted geometry, with separate ID hints."""
 
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
 from pathlib import Path
 import math
 import numpy as np
@@ -12,7 +14,7 @@ from .geometry import crop_box, subpaths, bounds, footprint
 from .export import render_pdf_crop, PDF_CROP_PROTOCOL
 
 
-def sam_pattern_views(evidence, key, folder, limit=2):
+def sam_pattern_views(evidence: Dict[str, Any], key: str, folder: Path, limit: int = 2) -> Tuple[Any, ...]:
     """Show aligned existing SAM inputs/masks; this never runs segmentation again."""
     tiles = [
         t
@@ -46,7 +48,7 @@ def sam_pattern_views(evidence, key, folder, limit=2):
     return images, audit
 
 
-def crop_transform(box, size):
+def crop_transform(box: Sequence[Any], size: Sequence[Any]) -> Tuple[Any, ...]:
     """One isotropic scale, with subpixel padding for integer output dimensions."""
     extent = [box[2] - box[0], box[3] - box[1]]
     scale = min(size[i] / extent[i] for i in (0, 1))
@@ -68,7 +70,9 @@ def resample_crop(image, box, size, scale, offset):
     return crop.resize(size, Image.Resampling.LANCZOS, box=region)
 
 
-def label_position(anchors, size, text_size, occupied):
+def label_position(
+    anchors: List[Any], size: Tuple[Any, ...], text_size: Tuple[Any, ...], occupied: List[Any]
+) -> Tuple[Any, ...]:
     """Place short labels by their own contour without hiding another label."""
     w, h = text_size
     for anchor in anchors:
@@ -156,7 +160,7 @@ def component_contours(table, keys):
     return list(contours(geometry))
 
 
-def contour_identity(part):
+def contour_identity(part: Dict[str, Any]) -> str:
     """Describe immutable geometry without inferring its colour or semantic role."""
     commands = part.get('commands', [])
     if commands and commands[-1][0] == 'Z' and all(c[0] in ('M', 'L', 'Z') for c in commands):
@@ -165,7 +169,15 @@ def contour_identity(part):
     return part['kind']
 
 
-def target_details(source, table, mapping, folder, main_scale, *, native_pdf=None):
+def target_details(
+    source: Path,
+    table: Dict[str, Any],
+    mapping: Dict[str, Any],
+    folder: Path,
+    main_scale: float,
+    *,
+    native_pdf: Optional[Path] = None,
+) -> Tuple[Any, ...]:
     """Small targets get individual aligned views inside the existing request.
 
     Whole-object context stays in prepare(). Each card labels only ONE contour;
@@ -287,7 +299,7 @@ def prepare(
         draw = ImageDraw.Draw(hint)
         font = ImageFont.truetype(FONT, 18)
 
-        def local(x, y):
+        def local(x: float, y: float) -> Tuple[Any, ...]:
             return ((x - box[0] + 0.5) * scale - 0.5 + offset[0], (y - box[1] + 0.5) * scale - 0.5 + offset[1])
 
         markers = []

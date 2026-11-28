@@ -4,6 +4,8 @@ Existing shape JSON and reference text/arrow SSE clients keep their contracts.
 No model runs here. Headers, credentials, image data and prompts are never logged.
 """
 
+from typing import Any, Dict
+
 import copy
 import json
 import math
@@ -26,7 +28,7 @@ from .api_stream import IncompleteStream, RequestPacer, assemble, payload_for_ap
 
 
 class ApiRelay:
-    def __init__(self, settings, folder):
+    def __init__(self, settings: Dict[str, Any], folder: Path) -> None:
         self.settings, self.folder = settings, Path(folder)
         self.keys = []
         for path in settings.get('api_key_files', [settings['api_key_file']]):

@@ -1,5 +1,7 @@
 """Prepare a shape run on the submit host: the inputs, the settings and the frozen code."""
 
+from typing import Any, List, Optional
+
 import json
 from pathlib import Path
 import shutil
@@ -7,7 +9,7 @@ import time
 from run_shapes_io import ROOT, read, save, sha
 
 
-def input_records(dataset, requested_ids=None):
+def input_records(dataset: Path, requested_ids: Optional[List[Any]] = None) -> List[Any]:
     """Read the existing taskset format or a bounded package catalog."""
     dataset = Path(dataset).resolve()
     taskset = dataset / 'taskset.txt'

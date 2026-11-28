@@ -4,6 +4,8 @@ Only fill and paint order are proposed. Geometry and strokes remain owned by
 the ordinary style pipeline. No review is needed for disjoint/contained faces.
 """
 
+from typing import Any, Dict, List
+
 import copy
 import math
 from concurrent.futures import as_completed
@@ -20,13 +22,13 @@ from ..fitting.paths import sample_commands
 PROTOCOL = 'shape_integration.surface_overlap.3'
 
 
-def groups(table, geoms, options):
+def groups(table: Dict[str, Any], geoms: Dict[str, Any], options: Dict[str, Any]) -> List[Any]:
     """Geometry nominates an overlap; it does not decide opacity or order."""
     keys = [k for k in table if geoms[k].area > 0]
     parent = {k: k for k in keys}
     pairs = []
 
-    def find(k):
+    def find(k: str) -> str:
         while parent[k] != k:
             parent[k] = parent[parent[k]]
             k = parent[k]
@@ -93,7 +95,9 @@ def stroke_support(geometry, style, pixels):
     }
 
 
-def source_support(group, geoms, styles, mapping, pixels):
+def source_support(
+    group: Dict[str, Any], geoms: Dict[str, Any], styles: Dict[str, Any], mapping: Dict[str, Any], pixels: np.ndarray
+) -> List[Any]:
     aliases = {k: a for a, k in mapping.items()}
     result = []
     for pair in group['pairs']:
@@ -198,7 +202,7 @@ def source_views(source, table, mapping, pairs, folder, options):
     ], records
 
 
-def validate(raw, mapping, styles):
+def validate(raw: Dict[str, Any], mapping: Dict[str, Any], styles: Dict[str, Any]) -> Dict[str, Any]:
     rows = raw.get('_source_rows', raw.get('parts')) if isinstance(raw, dict) else None
     if not isinstance(rows, list):
         raise ValueError('Expected parts list')

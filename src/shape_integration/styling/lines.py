@@ -8,7 +8,7 @@ only veto ink that lies outside the target's line mask (text, crossing
 connectors); it never creates ink or dash gaps. Unknown regions are not gaps.
 """
 
-from typing import Any
+from typing import Any, Dict, List, Tuple
 import numpy as np
 from scipy.ndimage import map_coordinates, median_filter
 
@@ -23,7 +23,7 @@ def hexcolor(c):
     return '#' + ''.join(f'{int(v):02X}' for v in np.clip(np.rint(c), 0, 255))
 
 
-def rgb(c):
+def rgb(c: str) -> np.ndarray:
     return np.array([int(c[i : i + 2], 16) for i in (1, 3, 5)], float)
 
 
@@ -38,7 +38,7 @@ def subpaths(commands):
         yield current
 
 
-def polyline(commands, steps=96):
+def polyline(commands: List[Any], steps: int = 96) -> np.ndarray:
     out = []
     current = start = None
     for c in commands:
@@ -62,7 +62,7 @@ def polyline(commands, steps=96):
     return np.asarray(out, float)
 
 
-def arc_samples(part, corner_radius):
+def arc_samples(part: Dict[str, Any], corner_radius: float) -> List[Any]:
     """Equal arc-length samples per subpath with sharp-corner flags."""
     rows = []
     for k, sub in enumerate(subpaths(part['commands'])):
@@ -122,11 +122,11 @@ def color_mode(colors):
     return np.median(colors[np.asarray(inverse).ravel() == np.argmax(counts)], axis=0)
 
 
-def runs(binary):
+def runs(binary: np.ndarray) -> np.ndarray:
     return np.where(np.diff(np.r_[False, binary, False].astype(int)))[0].reshape(-1, 2)
 
 
-def pattern(on_valid, step):
+def pattern(on_valid: np.ndarray, step: float) -> Tuple[Any, ...]:
     """Interior on/off run lengths of one valid stretch (truncated end runs dropped)."""
     r = runs(on_valid)
     on = [(b - a) * step for a, b in r[1:-1]] if len(r) > 2 else []
@@ -140,7 +140,7 @@ def robust(values):
     return m, float(np.median(np.abs(v - m)) / max(m, 0.5))
 
 
-def classify(on, gaps, coverage, presence, width):
+def classify(on: List[Any], gaps: List[Any], coverage: float, presence: float, width: float) -> Dict[str, Any]:
     """Periodic runs first; otherwise continuous ink presence decides solid.
 
     ``coverage`` is the 50 %-width on-fraction; ``presence`` is the fraction of

@@ -4,12 +4,12 @@ The guard may veto a deletion. It never generates paths or drops an unmatched
 arrow because another branch happens to contain more geometry.
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 import numpy as np
 from .stroke_geometry import distances
 
 
-def visible_points(row, rgb):
+def visible_points(row: Dict[str, Any], rgb: np.ndarray) -> np.ndarray:
     p = np.asarray(row['points'], float)
     if len(p) < 4:
         return np.empty((0, 2))
@@ -52,7 +52,13 @@ def visible_points(row, rgb):
     return xy[np.arange(len(p)), index][supported].astype(float)
 
 
-def coverage(points, survivor, rgb, native=None, normal_reference=None):
+def coverage(
+    points: np.ndarray,
+    survivor: Dict[str, Any],
+    rgb: np.ndarray,
+    native: Optional[np.ndarray] = None,
+    normal_reference: Optional[Dict[str, Any]] = None,
+) -> np.ndarray:
     if not len(points):
         return np.zeros(0, bool)
     paint = survivor.get('style', {}).get('stroke') or survivor.get('style', {}).get('color')

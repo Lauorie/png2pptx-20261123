@@ -5,10 +5,12 @@ define physical identity. No geometry or paint is generated or adjusted. Heads,
 curves, dash patterns, ambiguous parallel ridges and partial routes abstain.
 """
 
+from typing import Any, Dict, Optional
+
 import numpy as np
 
 
-def eligible(row):
+def eligible(row: Dict[str, Any]) -> bool:
     from .line_identity import pattern
 
     if (
@@ -27,7 +29,7 @@ def eligible(row):
     return bool(length >= 16 and np.max(np.abs(np.cross(axis, p - p[0]))) / length < 0.6)
 
 
-def observe(row, rgb):
+def observe(row: Dict[str, Any], rgb: np.ndarray) -> Optional[Dict[str, Any]]:
     if not eligible(row):
         return None
     pigment = row['style'].get('stroke') or row['style'].get('color')
@@ -119,7 +121,7 @@ def observe(row, rgb):
     return result
 
 
-def same_source(a, b):
+def same_source(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
     x = np.asarray(a['source_ends'])
     y = np.asarray(b['source_ends'])
     if np.linalg.norm(x[0] - y[0]) + np.linalg.norm(x[1] - y[1]) > np.linalg.norm(x[0] - y[1]) + np.linalg.norm(

@@ -1,5 +1,7 @@
 """New PNG recognition in all branches, followed by the shared compositor."""
 
+from typing import Any, Dict, List, Optional
+
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import fcntl
 import os
@@ -14,7 +16,7 @@ import traceback
 from .json_files import read, save, sha
 
 
-def archive_unpublished_requests(output):
+def archive_unpublished_requests(output: Path) -> List[Any]:
     """Interrupted attempts without an identity/result are not reusable evidence."""
     output = Path(output)
     moved = []
@@ -44,7 +46,9 @@ def archive_unpublished_requests(output):
     return moved
 
 
-def validate_sources(run, records, external_arrows=None, *, verify_external=True):
+def validate_sources(
+    run: Path, records: List[Any], external_arrows: Optional[Dict[str, Any]] = None, *, verify_external: bool = True
+) -> None:
     """Every inference product must belong to this new run, never a prior run."""
     run = Path(run).resolve()
     external = {}
@@ -73,7 +77,7 @@ def validate_sources(run, records, external_arrows=None, *, verify_external=True
                 raise ValueError('Fresh product changed: ' + str(path))
 
 
-def validate_arrow_completion(root, ids):
+def validate_arrow_completion(root: Path, ids: List[Any]) -> None:
     """A zero controller exit code does not establish case completion."""
     root = Path(root)
     progress = read(root / 'progress.json') if (root / 'progress.json').is_file() else {}
@@ -94,7 +98,7 @@ def validate_arrow_completion(root, ids):
         raise RuntimeError('Arrow controller did not produce complete fresh case products: ' + str(missing))
 
 
-def arrow_case_products_ready(root, ident):
+def arrow_case_products_ready(root: Path, ident: str) -> bool:
     """One case may compose while unrelated arrow cases are still running."""
     folder = Path(root) / 'geometry/cases' / ident
     return all(
@@ -186,7 +190,7 @@ def execute(run, *, code_root=None):
                 raise
         stamp(name, 'completed')
 
-    def text_worker(index):
+    def text_worker(index: int) -> None:
         for item in items[index :: settings['text_workers']]:
             output = run / 'texts/cases' / item['id']
             if (output / 'summary.json').is_file():

@@ -4,6 +4,8 @@ Structural errors invalidate the observation as a whole. Numerical degeneracy
 is handled per part by the adapter so other valid parts can be inspected.
 """
 
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
 import copy
 import math
 
@@ -41,21 +43,21 @@ def protocol_error(exc):
     return path + ': ' + detail
 
 
-def _object(properties):
+def _object(properties: Dict[str, Any]) -> Dict[str, Any]:
     return {'type': 'object', 'properties': properties, 'required': list(properties), 'additionalProperties': False}
 
 
-def input_dimensions(size):
+def input_dimensions(size: Tuple[Any, ...]) -> Tuple[Any, ...]:
     if len(size) != 2 or any(type(n) is not int or n < 2 for n in size):
         raise ObservationError('Input size must contain two integer dimensions >= 2')
     return tuple(size)
 
 
-def observation_schema(input_size):
+def observation_schema(input_size: Sequence[Any]) -> Dict[str, Any]:
     w, h = input_dimensions(input_size)
     ident = {'type': 'string', 'minLength': 1}
 
-    def ids(count=None, minimum=2):
+    def ids(count: Optional[int] = None, minimum: int = 2) -> Dict[str, Any]:
         value = {'type': 'array', 'items': ident, 'minItems': count or minimum}
         if count is not None:
             value['maxItems'] = count
@@ -105,13 +107,13 @@ def observation_schema(input_size):
     )
 
 
-def part_refs(part):
+def part_refs(part: Dict[str, Any]) -> List[Any]:
     if part['kind'] == 'path':
         return [pid for segment in part['segments'] for pid in segment['point_ids']]
     return list(part['point_ids'])
 
 
-def model_observation_schema(input_size):
+def model_observation_schema(input_size: Tuple[Any, ...]) -> Dict[str, Any]:
     """Small wire contract; backend identity and legacy defaults stay internal."""
     schema = observation_schema(input_size)
     for field in ('object_id', 'uncertain'):
@@ -180,7 +182,7 @@ def normalize_observation(
     return value
 
 
-def recover_independent_parts(value, object_id, input_size):
+def recover_independent_parts(value: Dict[str, Any], object_id: str, input_size: Tuple[Any, ...]) -> Tuple[Any, ...]:
     """Retain valid parts only when the shared point table is unambiguous.
 
     Bad identities, duplicate IDs and an invalid global point table still fail.
@@ -239,7 +241,7 @@ def recover_independent_parts(value, object_id, input_size):
     return out, rejected
 
 
-def validate_observation(raw, object_id, input_size):
+def validate_observation(raw: Dict[str, Any], object_id: str, input_size: Sequence[Any]) -> Dict[str, Any]:
     """Validate without mutating, rounding, merging or inventing points."""
     try:
         Draft202012Validator(observation_schema(input_size)).validate(raw)

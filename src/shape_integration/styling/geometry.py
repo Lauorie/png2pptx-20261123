@@ -1,5 +1,7 @@
 """Geometry-only identities, exact cubic bounds, masks and fill reference frames."""
 
+from typing import Any, Dict, List, Tuple
+
 import math
 import json
 import numpy as np
@@ -9,11 +11,11 @@ from shapely.ops import unary_union
 from ..fitting.paths import sample_commands
 
 
-def part_key(part):
+def part_key(part: Dict[str, Any]) -> str:
     return json.dumps(part['key'], ensure_ascii=False)
 
 
-def parts(scene):
+def parts(scene: Dict[str, Any]) -> Dict[str, Any]:
     return {
         key: scene['parts'][key]
         for obj in scene['objects'].values()
@@ -22,11 +24,11 @@ def parts(scene):
     }
 
 
-def closed(part):
+def closed(part: Dict[str, Any]) -> bool:
     return bool(part['commands'] and part['commands'][-1][0] == 'Z')
 
 
-def bounds(part):
+def bounds(part: Dict[str, Any]) -> List[Any]:
     points = []
     current = None
     start = None
@@ -72,7 +74,7 @@ def subpaths(part):
         yield current
 
 
-def footprint(part):
+def footprint(part: Dict[str, Any]) -> Tuple[Any, ...]:
     """Approximation for relations only; invalid geometry is exposed, never repaired."""
     commands = list(subpaths(part))
     polys = []
@@ -118,7 +120,7 @@ def raster(geometry, box):
     return np.asarray(im) > 0
 
 
-def crop_box(ps, size, padding=0.08, minimum=8):
+def crop_box(ps: List[Any], size: Tuple[Any, ...], padding: float = 0.08, minimum: float = 8) -> List[Any]:
     bb = np.array([bounds(p) for p in ps])
     lo = bb[:, :2].min(axis=0)
     hi = bb[:, 2:].max(axis=0)
@@ -130,7 +132,7 @@ def crop_box(ps, size, padding=0.08, minimum=8):
     return [int(a[0]), int(a[1]), int(b[0]), int(b[1])]
 
 
-def fill_frame(part):
+def fill_frame(part: Dict[str, Any]) -> Tuple[Any, ...]:
     """Match the existing PPT exporter reference rectangle, including rotation."""
     p = part.get('native_parameters_original')
     if p:
@@ -141,7 +143,7 @@ def fill_frame(part):
     return (lo + hi) / 2, *(hi - lo), 0.0
 
 
-def gradient_line(part, angle):
+def gradient_line(part: Dict[str, Any], angle: float) -> Tuple[Any, ...]:
     center, w, h, rotation = fill_frame(part)
     a = math.radians(angle)
     local = a - rotation
@@ -150,7 +152,7 @@ def gradient_line(part, angle):
     return center - direction * length / 2, center + direction * length / 2
 
 
-def gradient_position(part, angle, xy):
+def gradient_position(part: Dict[str, Any], angle: float, xy: np.ndarray) -> np.ndarray:
     a, b = gradient_line(part, angle)
     d = b - a
     return np.clip((np.asarray(xy) - a) @ d / (d @ d), 0, 1)

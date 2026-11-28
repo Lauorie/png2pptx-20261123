@@ -1,6 +1,8 @@
 """Write one decided picture into the slide package, replacing the parts it stands for."""
 
-from typing import Any
+from pathlib import Path
+
+from typing import Any, Dict, List, Sequence
 import numpy as np
 from .handoff import json_part_id
 from .texture_layer import above_covering, behind_contained, opaque_boxes
@@ -123,7 +125,7 @@ def commit_asset(
         node.getparent().remove(node)
 
 
-def commit(base, output, assets, size):
+def commit(base: Path, output: Path, assets: List[Any], size: Sequence[Any]) -> Dict[str, Any]:
     """Replace exact leaves, including nested parts; preserve parent transforms."""
     from lxml import etree
     from pptx import Presentation

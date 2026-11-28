@@ -1,11 +1,13 @@
 """Readable orientation evidence for the existing locked-box attribute call."""
 
+from typing import Any, Callable, Dict, List, Set, Tuple
+
 from copy import deepcopy
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageOps
 
 
-def quarter_turn_ids(prompt):
+def quarter_turn_ids(prompt: Dict[str, Any]) -> Set[Any]:
     if prompt.get('stage') != '2_attributes_at_locked_boxes':
         return set()
     return {
@@ -17,7 +19,7 @@ def quarter_turn_ids(prompt):
     }
 
 
-def augment(root, prompt, images):
+def augment(root: Path, prompt: Dict[str, Any], images: List[Any]) -> Tuple[Any, ...]:
     ids = quarter_turn_ids(prompt)
     targets = [r for r in prompt.get('targets', []) if r['id'] in ids]
     if not targets or not images:
@@ -76,10 +78,10 @@ def augment(root, prompt, images):
     ]
 
 
-def bind_validator(validator, ids):
+def bind_validator(validator: Callable[..., Any], ids: Set[Any]) -> Callable[..., Any]:
     """Visual choice is the sole angle authority; caches retain its proof."""
 
-    def validate(raw):
+    def validate(raw: Dict[str, Any]) -> Dict[str, Any]:
         value = deepcopy(raw)
         choices = value.get('_orientation_candidates', {}).copy()
         for item in value.get('items', []):

@@ -1,5 +1,8 @@
 """Bound what a picture owns: its crop, its frames, and the parts it may replace."""
 
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from pathlib import Path
+
 import numpy as np
 from PIL import Image, ImageDraw
 from shapely.geometry import box, LineString
@@ -9,7 +12,7 @@ from .texture_patterns import polygon
 from .part_extent import part_extent
 
 
-def clip_source_edge(path, placement, canvas, source_box):
+def clip_source_edge(path: Path, placement: List[Any], canvas: Sequence[Any], source_box: List[Any]) -> List[Any]:
     """Keep the original slide clipping, without stretching edited pixels."""
     b = np.asarray(placement, float)
     size = np.asarray(canvas, float)
@@ -77,7 +80,7 @@ def clip_owned_crop(rgba, source_box, scene, styles, keys, *, owned_box=None):
     return result, key
 
 
-def native_frames(scene, keys):
+def native_frames(scene: Dict[str, Any], keys: List[Any]) -> List[Any]:
     """Keep the unit's outer enclosure, not every repeated cell inside it."""
     result = []
     for key in keys:
@@ -91,7 +94,7 @@ def native_frames(scene, keys):
             continue
         others = [k for k in keys if k != key]
 
-        def contained(k):
+        def contained(k: str) -> bool:
             other = scene['parts'][k]
             footprint = polygon(other)
             if footprint is None:
@@ -162,7 +165,7 @@ def clip_asset_scope(rgba, placement, target_box, scene, styles, frames=(), fore
     return result
 
 
-def owner_matches(scene, images):
+def owner_matches(scene: Dict[str, Any], images: Sequence[Any]) -> Tuple[Any, ...]:
     """Match proposals to localized objects, never to a containing network."""
     matches = {}
     unmatched = []
@@ -228,7 +231,7 @@ def compact_unit(scene, oid):
     return b[2] > b[0] and b[3] > b[1] and (b[2] - b[0]) * (b[3] - b[1]) <= 0.025 * np.prod(scene['source_size'])
 
 
-def connected_owner(scene, oid, keys, arrows=()):
+def connected_owner(scene: Dict[str, Any], oid: Optional[str], keys: List[Any], arrows: Sequence[Any] = ()) -> bool:
     """Use the geometry observation's roles, including delegated connections.
 
     Area nominates a review; it cannot turn a connected node group into a
@@ -278,7 +281,9 @@ def connected_owner(scene, oid, keys, arrows=()):
     return bool(links and len(distinct) > 1)
 
 
-def matched_subowners(scene, matched, covered=(), protected_keys=()):
+def matched_subowners(
+    scene: Dict[str, Any], matched: Dict[str, Any], covered: Set[Any] = (), protected_keys: Tuple[Any, ...] = ()
+) -> Dict[str, Any]:
     """Nominate complete subowners inside an already matched image's bounds."""
     result = {}
     claimed = set(covered)
@@ -297,7 +302,7 @@ def matched_subowners(scene, matched, covered=(), protected_keys=()):
     return result
 
 
-def registry_groups(assets, parts):
+def registry_groups(assets: List[Any], parts: Dict[str, Any]) -> List[Any]:
     """Review shared native replacement claims once, before generating pixels."""
     groups = []
     for asset in assets:

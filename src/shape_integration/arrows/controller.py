@@ -1,5 +1,7 @@
 """Per-image coordinator; whole arrow objects progress independently in one pool."""
 
+from typing import Any, Dict, List, Tuple
+
 import copy
 import shutil
 import time
@@ -36,7 +38,7 @@ def discover(source, folder, runtime, opt, pool):
     objects = []
     history = []
 
-    def append(rows, f, origin):
+    def append(rows: List[Any], f: Dict[str, Any], origin: str) -> None:
         for row in rows:
             if row['same_as']:
                 history.append(
@@ -75,7 +77,7 @@ def discover(source, folder, runtime, opt, pool):
     results = {}
     concerns = list(raw['uncertain'])
 
-    def local(i, region):
+    def local(i: int, region: Dict[str, Any]) -> Tuple[Any, ...]:
         root = folder / 'regions' / f'R{i:02d}'
         b = geo.box(region['bbox_2d'], gf, True)
         f = geo.frame(source, b, root / 'input', opt)
@@ -133,10 +135,10 @@ def discover(source, folder, runtime, opt, pool):
     return result
 
 
-def duplicate(a, b, tolerance):
+def duplicate(a: Dict[str, Any], b: Dict[str, Any], tolerance: float) -> bool:
     """Same complete network only; crossings and partially shared trunks survive."""
 
-    def signature(obj):
+    def signature(obj: Dict[str, Any]) -> Tuple[Any, ...]:
         g = obj['geometry']
         lines = []
         tips = []

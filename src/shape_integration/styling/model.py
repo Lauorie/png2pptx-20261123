@@ -1,5 +1,7 @@
 """Small visual tasks sharing the integration Runtime and its global limiter."""
 
+from typing import Any, Dict
+
 import copy
 from ..common import save, read
 from ..transport import RequestTimeout
@@ -95,7 +97,7 @@ def check_uncertain_pattern(runtime, folder, images, current, measurement, optio
         },
     }
 
-    def validate(raw):
+    def validate(raw: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(raw, dict) or raw.get('source_pattern') not in (
             'solid',
             'dash',
@@ -218,7 +220,7 @@ def prompt(mode, targets, units, *, feedback=None, pairs=None, color_candidates=
     return p
 
 
-def simple_paint_review(p, table):
+def simple_paint_review(p: Dict[str, Any], table: Dict[str, Any]) -> bool:
     """A few isolated opaque primitives need no occlusion/topology reasoning."""
     targets = p.get('targets', [])
     if not 1 <= len(targets) <= 4 or p.get('overlap_context') != [] or {t['id'] for t in targets} != set(table):

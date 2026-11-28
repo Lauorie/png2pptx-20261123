@@ -5,6 +5,8 @@ an ambiguous parallel side retains its observation while other sides can fit.
 Masks and detection boxes never become geometry.
 """
 
+from typing import Any, Dict
+
 import math
 
 import numpy as np
@@ -13,7 +15,7 @@ from .frame_outline import refine_outline  # noqa: F401  older modules import th
 import functools
 
 
-def edge_pixels(offset, *, axis, gray, source_scale, xy):
+def edge_pixels(offset: int, *, axis: int, gray: np.ndarray, source_scale: float, xy: np.ndarray) -> np.ndarray:
     q = xy.copy()
     q[:, :, axis] += offset * source_scale
     return map_coordinates(gray, [q[:, :, 1], q[:, :, 0]], order=1, mode='constant', cval=255.0)
@@ -229,7 +231,7 @@ def measure_fill(parameters, clean, reference, *, source_scale=1.0):
     }
 
 
-def competing_frame_sides(local):
+def competing_frame_sides(local: Dict[str, Any]) -> Dict[str, Any]:
     """Keep different observed faces from snapping to one neighbour's edges.
 
     Only partially overlapping frames compete. Adjacent grid cells and inner

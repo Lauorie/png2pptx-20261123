@@ -1,9 +1,13 @@
 """Historical 3x/max-edge sizing followed by the min-edge intervention."""
 
+from typing import Any, Sequence, Tuple
+
 import math
 
 
-def crop_size(global_extent, *, scale=3.0, min_long_edge=1080, max_long_edge=2048):
+def crop_size(
+    global_extent: Sequence[Any], *, scale: float = 3.0, min_long_edge: int = 1080, max_long_edge: int = 2048
+) -> Tuple[Any, ...]:
     if (
         len(global_extent) != 2
         or any(not math.isfinite(v) or v <= 0 for v in global_extent)

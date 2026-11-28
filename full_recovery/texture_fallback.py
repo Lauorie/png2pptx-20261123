@@ -3,6 +3,8 @@
 Keep the editable boundary and replace only confirmed intrinsic hatch parts.
 """
 
+from typing import Any, Dict, List, Sequence
+
 import hashlib
 from pathlib import Path
 import re
@@ -19,7 +21,7 @@ from .texture_patterns import PATTERNS, polygon, texture_candidates  # noqa: F40
 A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
 
 
-def apply_patterns(source, output, decisions):
+def apply_patterns(source: Path, output: Path, decisions: List[Any]) -> Path:
     """Paint existing editable boundaries with native DrawingML patterns."""
     from zipfile import ZipFile, ZIP_DEFLATED
     from lxml import etree
@@ -92,7 +94,17 @@ def safe_surface(scene, styles, arrows, texts, surface_key, replace_keys, images
     return safe.difference(unary_union(protected)) if protected else safe
 
 
-def make_asset(scene, styles, arrows, texts, source, folder, decision, *, images=()):
+def make_asset(
+    scene: Dict[str, Any],
+    styles: Dict[str, Any],
+    arrows: List[Any],
+    texts: List[Any],
+    source: Path,
+    folder: Path,
+    decision: Dict[str, Any],
+    *,
+    images: Sequence[Any] = (),
+) -> Dict[str, Any]:
     from shape_integration.common import save, sha
     from shape_integration.styling.geometry import raster
 

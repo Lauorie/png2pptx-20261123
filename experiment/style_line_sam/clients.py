@@ -7,6 +7,8 @@ format-correction logic, and ``RequestTimeout`` for terminal timeouts. Both arms
 use the same transport, model, sampling and budget cap.
 """
 
+from typing import Any, Dict, Union
+
 import base64
 import copy
 import hashlib
@@ -20,11 +22,11 @@ import urllib.error
 import urllib.request
 
 
-def read(path):
+def read(path: Union[str, Path]) -> Dict[str, Any]:
     return json.loads(Path(path).read_text())
 
 
-def save(path, value):
+def save(path: Path, value: Dict[str, Any]) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + '.tmp')

@@ -17,7 +17,7 @@ FILES = (
 )
 
 
-def publish(folder, snapshot, sequence):
+def publish(folder: Path, snapshot: Path, sequence: int) -> None:
     folder = Path(folder)
     snapshot = Path(snapshot)
     manifest = read(snapshot / 'export.json')

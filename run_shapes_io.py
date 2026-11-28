@@ -1,5 +1,7 @@
 """Where the shape branch lives, and how it reads, writes and fingerprints files."""
 
+from typing import Any, Dict
+
 import hashlib
 import json
 from pathlib import Path
@@ -8,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 
 
-def read(path):
+def read(path: Path) -> Dict[str, Any]:
     return json.loads(Path(path).read_text())
 
 

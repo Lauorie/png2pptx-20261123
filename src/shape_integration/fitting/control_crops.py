@@ -1,5 +1,8 @@
 """Crops and context images for fitting one object, and the request to crop again."""
 
+from typing import Any, Dict, List
+from pathlib import Path
+
 import math
 from urllib.parse import quote
 import shutil
@@ -19,7 +22,7 @@ from .coordinates import coordinate_mode, model_size, to_pixels, NORM1000_BOX_CO
 SYSTEM = 'Inspect figure geometry using the supplied images. Return only JSON matching the schema. Distinguish source geometry from annotations. Preserve uncertainty.'
 
 
-def needs_more_source(bounds, job):
+def needs_more_source(bounds: List[Any], job: Dict[str, Any]) -> bool:
     """A source-image edge cannot be repaired by requesting a larger crop."""
     if not bounds:
         return False
@@ -30,7 +33,7 @@ def needs_more_source(bounds, job):
     return any(at_edge and name not in fixed for name, at_edge in zip(('left', 'top', 'right', 'bottom'), touches))
 
 
-def withheld_source_context(job):
+def withheld_source_context(job: Dict[str, Any]) -> bool:
     """A partial fit may omit the very member that crosses its crop edge."""
     support = job.get('sam_support') or {}
     bounds = support.get('context_bbox_original')
@@ -43,11 +46,11 @@ def withheld_source_context(job):
     )
 
 
-def schema(properties):
+def schema(properties: Dict[str, Any]) -> Dict[str, Any]:
     return {'type': 'object', 'properties': properties, 'required': list(properties), 'additionalProperties': False}
 
 
-def validate(raw, spec):
+def validate(raw: Dict[str, Any], spec: Dict[str, Any]) -> Dict[str, Any]:
     try:
         Draft202012Validator(spec).validate(raw)
     except ValidationError as exc:
@@ -55,7 +58,7 @@ def validate(raw, spec):
     return raw
 
 
-def safe_id(value):
+def safe_id(value: str) -> str:
     if (
         not isinstance(value, str)
         or not value
@@ -124,7 +127,7 @@ def prepared(
     return job
 
 
-def inspection_images(folder, *, show_samples=True):
+def inspection_images(folder: Path, *, show_samples: bool = True) -> None:
     local = read(folder / 'fit_local.json')
     with Image.open(folder / 'clean.png') as im:
         fit_view = im.convert('RGB')
@@ -206,7 +209,7 @@ def recrop(candidate, item, source, input_path, folder, runtime, options, reason
             'rule': 'Image width/height are not valid endpoints. Use these inclusive maxima at image edges.',
         }
 
-    def check(raw):
+    def check(raw: Dict[str, Any]) -> Dict[str, Any]:
         validate(raw, spec)
         if not valid_box(raw['bbox_2d'], model_size(size, mode)):
             limits = model_size(size, mode)

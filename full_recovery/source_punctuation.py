@@ -5,7 +5,7 @@ the gaps between them. A continuous shaft, geometric overlap or a class label
 cannot witness deletion. No arrow product or source geometry is changed.
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, List, Tuple
 from copy import deepcopy
 
 import cv2
@@ -14,10 +14,10 @@ from scipy.optimize import linear_sum_assignment
 import functools
 
 
-def candidates(rows):
+def candidates(rows: List[Any]) -> List[Any]:
     import unicodedata
 
-    def standalone(row):
+    def standalone(row: Dict[str, Any]) -> bool:
         value = ''.join(row.get('text', '').split())
         # Repeated standalone symbols can be geometric marks just like one
         # glyph. Spelling only nominates; complete source/native ink still
@@ -28,7 +28,7 @@ def candidates(rows):
     return [r for r in rows if r.get('kind', 'text') != 'formula' and standalone(r)]
 
 
-def components(rgb, pigment):
+def components(rgb: np.ndarray, pigment: np.ndarray) -> List[Any]:
     mask = (np.linalg.norm(rgb.astype(float) - pigment, axis=2) < 70).astype('uint8')
     _, labels, stats, centers = cv2.connectedComponentsWithStats(mask, 8)
     result = []
@@ -41,7 +41,14 @@ def components(rgb, pigment):
     return result
 
 
-def replacement_refs(points, pigment, scene, style_data, arrows, plan):
+def replacement_refs(
+    points: np.ndarray,
+    pigment: np.ndarray,
+    scene: Dict[str, Any],
+    style_data: Dict[str, Any],
+    arrows: List[Any],
+    plan: Dict[str, Any],
+) -> List[Any]:
     from .handoff import arrow_strokes, distances, surviving_scene
     from .text_occlusion import part_strokes
 
@@ -153,7 +160,7 @@ def mark_in_occurrence(part, *, box, lo):
     return np.all(center >= box[:2] - 1) and np.all(center <= box[2:] + 1)
 
 
-def mark_agreement(mask, *, kernel, original):
+def mark_agreement(mask: np.ndarray, *, kernel: np.ndarray, original: np.ndarray) -> Tuple[Any, ...]:
     recall = float(cv2.dilate(mask.astype('uint8'), kernel)[original].mean())
     precision = float(cv2.dilate(original.astype('uint8'), kernel)[mask].mean())
     return recall, precision

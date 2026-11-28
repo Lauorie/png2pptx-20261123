@@ -1,5 +1,7 @@
 """Regions and strokes of the native parts a label may lie over."""
 
+from typing import Any, Dict, List, Tuple
+
 import numpy as np
 from shapely import affinity
 from shapely.geometry import Polygon, LineString, box
@@ -14,7 +16,7 @@ def region(row):
     return affinity.rotate(box(x, y, x + w, y + h), row.get('rotation_deg', 0), origin=(x + w / 2, y + h / 2))
 
 
-def part_strokes(part):
+def part_strokes(part: Dict[str, Any]) -> List[Any]:
     """Use the same surviving border segments as the native composition."""
     paths = strokes(part.get('commands', []), 64)
     suppressed = set(part.get('_composition_suppressed_segments', ()))
@@ -29,7 +31,7 @@ def part_strokes(part):
     return [vertices[[i, (i + 1) % len(vertices)]] for i in range(len(vertices)) if i not in suppressed]
 
 
-def part_geometry(part):
+def part_geometry(part: Dict[str, Any]) -> Tuple[Any, ...]:
     paths = strokes(part.get('commands', []), 64)
     lines = unary_union([LineString(p) for p in part_strokes(part) if len(p) > 1])
     closed = part.get('commands', [])[-1:] == [['Z']]
@@ -37,7 +39,7 @@ def part_geometry(part):
     return lines, poly if poly is not None and poly.is_valid else None
 
 
-def frame_candidates(row, scene, styles):
+def frame_candidates(row: Dict[str, Any], scene: Dict[str, Any], styles: Dict[str, Any]) -> List[Any]:
     mask = region(row)
     result = []
     for key, part in scene['parts'].items():
@@ -80,7 +82,9 @@ def arrow_region(row):
     return unary_union(protected)
 
 
-def stroke_candidates(row, scene, styles, arrows):
+def stroke_candidates(
+    row: Dict[str, Any], scene: Dict[str, Any], styles: Dict[str, Any], arrows: List[Any]
+) -> Tuple[Any, ...]:
     """Nominate actual intersecting shafts as well as closed frame borders."""
     mask = region(row)
     shape_keys = []
@@ -117,7 +121,14 @@ def head_region(row):
     return unary_union(heads)
 
 
-def stroke_backing(row, approved, approved_arrows, scene, styles, arrows):
+def stroke_backing(
+    row: Dict[str, Any],
+    approved: List[Any],
+    approved_arrows: List[Any],
+    scene: Dict[str, Any],
+    styles: Dict[str, Any],
+    arrows: List[Any],
+) -> Dict[str, Any]:
     """Cover only approved ink inside the observed label, keeping nearby borders."""
     if not row.get('background_box_px'):
         return row

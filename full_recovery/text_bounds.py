@@ -1,10 +1,13 @@
 """Translate subpixel text-frame overflow without changing glyphs or box size."""
 
+from typing import Any, List, Sequence
+from pathlib import Path
+
 from zipfile import ZipFile, ZIP_DEFLATED
 from lxml import etree
 
 
-def normalize_native_text_frames(path, source_size, *, texts=()):
+def normalize_native_text_frames(path: Path, source_size: List[Any], *, texts: List[Any] = ()) -> List[Any]:
     """Represent on-page glyphs with on-page native frames, without moving ink.
 
     Quarter-turn labels use native vertical text rather than a wide rotated
@@ -132,7 +135,9 @@ def normalize_native_text_frames(path, source_size, *, texts=()):
     return changes
 
 
-def clamp_small_text_overflow(path, source_size, max_shift_px=1.0, *, texts=()):
+def clamp_small_text_overflow(
+    path: Path, source_size: List[Any], max_shift_px: float = 1.0, *, texts: Sequence[Any] = ()
+) -> List[Any]:
     ns = {
         'p': 'http://schemas.openxmlformats.org/presentationml/2006/main',
         'a': 'http://schemas.openxmlformats.org/drawingml/2006/main',

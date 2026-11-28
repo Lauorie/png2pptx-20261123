@@ -1,6 +1,6 @@
 """List the native objects that compete to represent the same source line."""
 
-from typing import Any, Dict
+from typing import Any, Dict, List
 import numpy as np
 from .handoff import strokes, resample, distances, arrow_strokes, json_part_id
 from .choice_parts import attach_heads, colour, filled_routes, filled_terminals, port_node  # noqa: F401  older modules import them from here
@@ -244,7 +244,7 @@ def candidates_of_part(*, key: Any, p: Any, rows: Any, scene: Dict[str, Any], st
     )
 
 
-def candidates(scene, styles, arrows):
+def candidates(scene: Dict[str, Any], styles: Dict[str, Any], arrows: List[Any]) -> List[Any]:
     rows = []
     for key, p in scene['parts'].items():
         candidates_of_part(key=key, p=p, rows=rows, scene=scene, styles=styles)

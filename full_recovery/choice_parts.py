@@ -1,11 +1,15 @@
 """Pieces a line candidate is assembled from: filled shafts, arrowheads and node ports."""
 
+from typing import Any, Dict, List, Optional, Set
+
 import numpy as np
 from shapely.geometry import Polygon, LineString
 from .handoff import resample, distances, json_part_id
 
 
-def filled_terminals(scene, styles, key, ends, width, pigments):
+def filled_terminals(
+    scene: Dict[str, Any], styles: Dict[str, Any], key: str, ends: np.ndarray, width: float, pigments: List[Any]
+) -> List[Any]:
     """Bind round terminal paint to its same-owner solid shaft for review."""
     owner = scene['parts'][key]['object_id']
     found = []
@@ -31,7 +35,7 @@ def filled_terminals(scene, styles, key, ends, width, pigments):
     return [r for r in found if sum(q[0] == r[0] for q in found) == 1]
 
 
-def filled_routes(scene, styles, arrow_rows, claimed):
+def filled_routes(scene: Dict[str, Any], styles: Dict[str, Any], arrow_rows: List[Any], claimed: Set[Any]) -> List[Any]:
     """Nominate filled shafts/silhouettes only against a real matching arrow.
 
     Ordinary faces stay outside line ownership. A small polygon alone is not
@@ -180,7 +184,7 @@ def filled_routes(scene, styles, arrow_rows, claimed):
     return result
 
 
-def attach_heads(rows, scene, styles):
+def attach_heads(rows: List[Any], scene: Dict[str, Any], styles: Dict[str, Any]) -> List[Any]:
     """Bind triangular heads by geometry, independently of their possibly wrong paint.
 
     A head is a complete native object, including hollow or miscoloured heads.
@@ -298,7 +302,9 @@ def attach_heads(rows, scene, styles):
     return [r for r in rows if r['key'] not in attached and r.get('parent_key') not in attached]
 
 
-def port_node(point, outward, nodes, boxes, uncertainty=2.0):
+def port_node(
+    point: np.ndarray, outward: np.ndarray, nodes: List[Any], boxes: List[Any], uncertainty: float = 2.0
+) -> Optional[str]:
     """Nominate a node across a short visible gap, without extending the line.
 
     Direct attachment remains preferred. Allow raster/fit uncertainty at the
@@ -343,11 +349,11 @@ def port_node(point, outward, nodes, boxes, uncertainty=2.0):
     return None
 
 
-def colour(value):
+def colour(value: str) -> np.ndarray:
     return np.array([int(value[i : i + 2], 16) for i in (1, 3, 5)], float)
 
 
-def shared_native_span(a, b, tolerance):
+def shared_native_span(a: np.ndarray, b: np.ndarray, tolerance: float) -> float:
     """Length of a shared linear section of two complete native routes.
 
     A common corner or a transverse crossing is not a shared section. This
@@ -355,7 +361,7 @@ def shared_native_span(a, b, tolerance):
     nor a route's unmatched external sections are cut at the overlap.
     """
 
-    def longest(points, other):
+    def longest(points: np.ndarray, other: np.ndarray) -> float:
         delta = np.diff(points, axis=0)
         segments = np.diff(other, axis=0)
         centers = (points[:-1] + points[1:]) / 2

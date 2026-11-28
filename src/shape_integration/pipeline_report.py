@@ -1,5 +1,7 @@
 """Reports and audits of the shape pipeline, per figure and per run."""
 
+from typing import Any, Dict, List
+
 import os
 from pathlib import Path
 from PIL import Image
@@ -7,7 +9,7 @@ from .common import read, save, sha, now, usage
 from .fitting.coordinates import coordinate_mode, NORM1000_CONVENTION
 
 
-def case_report(folder, scene, records, state):
+def case_report(folder: Path, scene: Dict[str, Any], records: Dict[str, Any], state: str) -> Dict[str, Any]:
     used = usage(folder)
     save(folder / 'usage.json', used)
     summary = {
@@ -91,7 +93,7 @@ def append_styling(workspace, folder, item, scene, summary, runtime, config, poo
     return summary
 
 
-def report(root, items, summaries, prepare_only):
+def report(root: Path, items: List[Any], summaries: Dict[str, Any], prepare_only: bool) -> Dict[str, Any]:
     rows = [summaries.get(i['id'], {'id': i['id'], 'state': 'pending'}) for i in items]
     used = usage(root / 'cases')
     save(root / 'usage.json', used)
@@ -168,7 +170,7 @@ def report(root, items, summaries, prepare_only):
     return summary
 
 
-def audit(root, config):
+def audit(root: Path, config: Dict[str, Any]) -> Dict[str, Any]:
     checked = []
     for p in (root / 'cases').glob('*/fitting/objects/*/revision_*/job.json'):
         job = read(p)

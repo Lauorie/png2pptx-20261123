@@ -5,6 +5,8 @@ is the paint authority; missing or ambiguous metadata never guesses a fill.
 No source product or geometry is modified.
 """
 
+from typing import Any, Dict, Tuple
+
 from copy import deepcopy
 from pathlib import Path
 from zipfile import ZipFile
@@ -40,7 +42,7 @@ def observed_fill(props):
     return {'fill': '#' + value.upper(), 'fill_opacity': opacity}
 
 
-def bind(scene, pptx):
+def bind(scene: Dict[str, Any], pptx: Path) -> Tuple[Any, ...]:
     result = deepcopy(scene)
     blocks = [row for row in result['arrows'] if row.get('kind') == 'block_arrow']
     if not blocks:

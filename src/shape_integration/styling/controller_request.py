@@ -1,5 +1,7 @@
 """Ask the model for the style of one unit of parts: what it is shown, and how the reply is checked."""
 
+from typing import Any, Dict, List
+
 import copy
 from contextlib import nullcontext
 import numpy as np
@@ -11,7 +13,7 @@ from .native_stroke import PROTOCOL as NATIVE_PROTOCOL
 from .controller_findings import numeric_findings_only
 
 
-def fixed_fields(line):
+def fixed_fields(line: Dict[str, Any]) -> List[Any]:
     # Ownership delegates computation; critic feedback can request refitting.
     return ['width_px', 'dash', 'dash_pattern_px']
 

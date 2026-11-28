@@ -5,6 +5,8 @@ are required. Arrow bodies, heads, junction fragments and misplaced existing
 crosses do not authorize new marks. No sample IDs or semantic word guesses.
 """
 
+from typing import Any, List, Tuple
+
 from pathlib import Path
 
 import cv2
@@ -87,7 +89,7 @@ def recover(source, native, candidates):
     return result
 
 
-def append(path, marks, size):
+def append(path: Path, marks: List[Any], size: Tuple[Any, ...]) -> None:
     from pptx import Presentation
     from pptx.enum.shapes import MSO_AUTO_SHAPE_TYPE
     from pptx.dml.color import RGBColor

@@ -1,5 +1,7 @@
 """Compact typed contracts; semantic uncertainty stays separate from format errors."""
 
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
 import re
 import math
 import json
@@ -7,13 +9,13 @@ from ..common import valid_box
 from ..styling.contracts import number, color
 
 
-def ident(v):
+def ident(v: str) -> str:
     if not isinstance(v, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]*', v):
         raise ValueError('ID must start with a letter and contain only letters/digits/_/-')
     return v
 
 
-def discovery(raw, size, known=(), layout=False):
+def discovery(raw: Dict[str, Any], size: List[Any], known: Sequence[Any] = (), layout: bool = False) -> Dict[str, Any]:
     if not isinstance(raw, dict) or not isinstance(raw.get('objects'), list):
         raise ValueError('objects array required')
     objects = []
@@ -36,7 +38,7 @@ def discovery(raw, size, known=(), layout=False):
     return {'objects': objects, 'regions': regions, 'uncertain': raw.get('uncertain', [])}
 
 
-def geometry(raw, size):
+def geometry(raw: Dict[str, Any], size: Sequence[Any]) -> Dict[str, Any]:
     state = raw.get('status', 'ready')
     if state not in ('ready', 'needs_context', 'not_arrow'):
         raise ValueError('status must be ready/needs_context/not_arrow')
@@ -102,7 +104,7 @@ def geometry(raw, size):
     }
 
 
-def review(raw, ids=()):
+def review(raw: Dict[str, Any], ids: Tuple[Any, ...] = ()) -> Dict[str, Any]:
     if raw.get('verdict') not in ('accept', 'revise', 'uncertain'):
         raise ValueError('verdict must be accept/revise/uncertain')
     out = {'verdict': raw['verdict']}
@@ -114,7 +116,7 @@ def review(raw, ids=()):
     return out
 
 
-def geometry_review(raw, geom=None):
+def geometry_review(raw: Dict[str, Any], geom: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Validate visual findings before the verdict; preserve the refine contract."""
     if not isinstance(raw, dict):
         raise ValueError('Geometry review must be a JSON object')
@@ -128,7 +130,7 @@ def geometry_review(raw, geom=None):
         else None
     )
 
-    def text(value, field):
+    def text(value: str, field: str) -> str:
         if not isinstance(value, str) or not value.strip():
             raise ValueError(field + ' must contain nonempty image evidence or an actionable correction')
         return value.strip()
@@ -196,7 +198,7 @@ def geometry_review(raw, geom=None):
     return {**lists, 'reason': reason, 'evidence': evidence, 'suggestion': suggestion, 'verdict': verdict}
 
 
-def styles(raw, paths, mode):
+def styles(raw: Dict[str, Any], paths: List[Any], mode: str) -> Dict[str, Any]:
     field = 'styles' if mode == 'shaft' else 'heads'
     rows = raw.get(field)
     if not isinstance(rows, list):

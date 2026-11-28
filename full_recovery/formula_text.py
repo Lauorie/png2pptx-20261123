@@ -4,6 +4,8 @@ The converter's text-token handling is not brace-aware for nested formatting.
 Only text-mode groups are replaced; mathematical structure is left untouched.
 """
 
+from typing import Any, Tuple
+
 import re
 from lxml import etree
 
@@ -32,7 +34,7 @@ def text_group(command: str) -> bool:
     )
 
 
-def braced(source, index):
+def braced(source: str, index: int) -> Tuple[Any, ...]:
     while index < len(source) and source[index].isspace():
         index += 1
     if index >= len(source) or source[index] != '{':
@@ -106,7 +108,7 @@ def spans(source, bold=None, italic=None, color=None, family=None):
     return result
 
 
-def prepare(source):
+def prepare(source: str) -> Tuple[Any, ...]:
     """Return math-preserving placeholders plus their styled text leaves."""
     marker = 'A2FTextSlot'
     while marker in source:

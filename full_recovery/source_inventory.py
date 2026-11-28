@@ -1,15 +1,17 @@
 """Where to look in the source and what a source inventory reply must contain."""
 
+from typing import Any, Dict, List, Optional, Set, Tuple
+
 import numpy as np
 
 
-def bounds(row):
+def bounds(row: Dict[str, Any]) -> np.ndarray:
     points = [row['points'], *[np.asarray(p) for p in row.get('attachment_bounds', [])]]
     p = np.concatenate(points)
     return np.r_[p.min(0), p.max(0)]
 
 
-def scopes(rows, size, scene=None):
+def scopes(rows: List[Any], size: Tuple[Any, ...], scene: Optional[Dict[str, Any]] = None) -> Tuple[Any, ...]:
     """Spatial indexing locates inspection regions, never duplicate identity."""
     shapes = [r for r in rows if r['layer'] == 'shape' and 'segment' not in r]
     span = max(128.0, min(256.0, max(size) / 8))
@@ -43,7 +45,7 @@ def scopes(rows, size, scene=None):
     # would silently hide a competitor on the other side of a bucket boundary.
     parent = list(range(len(result)))
 
-    def find(i):
+    def find(i: int) -> int:
         while parent[i] != i:
             parent[i] = parent[parent[i]]
             i = parent[i]
@@ -111,7 +113,9 @@ def scopes(rows, size, scene=None):
     return list(merged.values()), outside
 
 
-def validate_inventory(raw, size, assets, *, allow_partial=False):
+def validate_inventory(
+    raw: Dict[str, Any], size: Tuple[Any, ...], assets: Set[Any], *, allow_partial: bool = False
+) -> Dict[str, Any]:
     if not isinstance(raw, dict) or not isinstance(raw.get('objects'), list):
         raise ValueError('Return source objects and uncertainty')
     seen = set()

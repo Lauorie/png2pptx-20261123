@@ -3,7 +3,7 @@
 from __future__ import annotations
 import copy
 import math
-from typing import Literal, Protocol, TypedDict
+from typing import Any, Dict, List, Literal, Optional, Protocol, TypedDict
 
 
 class ReviewDecision(TypedDict):
@@ -19,7 +19,7 @@ class ConflictReviewer(Protocol):
         ...
 
 
-def validate_box(box):
+def validate_box(box: List[Any]) -> None:
     if not isinstance(box, (list, tuple)) or len(box) != 4:
         raise ValueError('Expected four bbox numbers')
     if any(type(v) not in (int, float) or not math.isfinite(v) for v in box):
@@ -28,7 +28,7 @@ def validate_box(box):
         raise ValueError('BBox must have positive area')
 
 
-def intersection_over_union(a, b):
+def intersection_over_union(a: List[Any], b: List[Any]) -> float:
     """Continuous axis-aligned rectangle IoU, with no rounding, padding, or +1."""
     validate_box(a)
     validate_box(b)
@@ -38,15 +38,15 @@ def intersection_over_union(a, b):
 
 
 def filter_candidates(
-    shapes,
-    images,
-    threshold=0.85,
+    shapes: List[Any],
+    images: List[Any],
+    threshold: float = 0.85,
     *,
-    mode='rule_only',
+    mode: str = 'rule_only',
     reviewer: ConflictReviewer | None = None,
-    source=None,
-    review_batch_size=32,
-):
+    source: Optional[Dict[str, Any]] = None,
+    review_batch_size: int = 32,
+) -> Dict[str, Any]:
     if type(threshold) not in (int, float) or not math.isfinite(threshold) or not 0 <= threshold <= 1:
         raise ValueError('Threshold must be between zero and one')
     if mode not in ('rule_only', 'model_review'):

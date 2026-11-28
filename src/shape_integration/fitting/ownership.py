@@ -5,6 +5,8 @@ route inside a registered compound is shape-owned; a directed route stays
 arrow-owned whole.
 """
 
+from typing import Any, Dict, List, Optional, Tuple
+
 from copy import deepcopy
 
 ROLES = (
@@ -23,7 +25,7 @@ ROLES = (
 PROTOCOL = 'declared_source_part_ownership.5'
 
 
-def retained_receipt(current, base, part_ids):
+def retained_receipt(current: Dict[str, Any], base: Optional[Dict[str, Any]], part_ids: List[Any]) -> Dict[str, Any]:
     """Preserved geometry keeps its roles when an edit only returns replacements."""
     if current is None:
         return None
@@ -43,7 +45,7 @@ def retained_receipt(current, base, part_ids):
     return result
 
 
-def schema():
+def schema() -> Dict[str, Any]:
     return {
         'type': 'object',
         'additionalProperties': False,
@@ -64,7 +66,7 @@ def schema():
     }
 
 
-def compile(raw, *, required=False, allow_compound_connections=True):
+def compile(raw: Dict[str, Any], *, required: bool = False, allow_compound_connections: bool = True) -> Tuple[Any, ...]:
     """Strip wire metadata and return (geometry, receipt), never mutate input."""
     from .contracts import ObservationError, part_refs
     from jsonschema import Draft202012Validator

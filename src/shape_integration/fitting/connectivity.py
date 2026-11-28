@@ -1,11 +1,13 @@
 """Fallible endpoint diagnostics shared by geometry review and composition."""
 
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
 from collections import defaultdict
 from pathlib import Path
 import numpy as np
 
 
-def endpoint_node(point, nodes, fallback_nodes=()):
+def endpoint_node(point: np.ndarray, nodes: List[Any], fallback_nodes: Sequence[Any] = ()) -> Optional[str]:
     """Resolve one endpoint; an ambiguous other end must not erase this link."""
     for group in (nodes, fallback_nodes):
         scores = []
@@ -21,12 +23,12 @@ def endpoint_node(point, nodes, fallback_nodes=()):
     return scores[0][1]
 
 
-def node_pair(points, nodes, fallback_nodes=()):
+def node_pair(points: np.ndarray, nodes: List[Any], fallback_nodes: Sequence[Any] = ()) -> Optional[Tuple[Any, ...]]:
     result = [endpoint_node(point, nodes, fallback_nodes) for point in np.asarray(points)[[0, -1]]]
     return tuple(sorted(result)) if all(result) and result[0] != result[1] else None
 
 
-def node_catalog(parts):
+def node_catalog(parts: Dict[str, Any]) -> Tuple[Any, ...]:
     nodes = []
     boxes = []
     for key, part in parts.items():
@@ -58,7 +60,7 @@ def node_catalog(parts):
     return nodes, leaf_boxes
 
 
-def fitted_connections(parts):
+def fitted_connections(parts: Dict[str, Any]) -> Dict[str, Any]:
     """Inspect actual endpoints, never semantic part names; do not delete."""
     nodes, boxes = node_catalog(parts)
     routes = []

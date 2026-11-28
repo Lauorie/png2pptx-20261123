@@ -1,11 +1,13 @@
 """Verify the reference text product's actual provenance schema."""
 
+from typing import Any, Dict
+
 from pathlib import Path
 import time
 from .json_files import read, save, sha
 
 
-def verify(item, output):
+def verify(item: Dict[str, Any], output: Path) -> Dict[str, Any]:
     output = Path(output)
     final = output / 'final'
     scene = read(final / 'scene.json')

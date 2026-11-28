@@ -5,6 +5,9 @@ the complete native source-dot replacement establish ownership, independently
 of a part's name or semantic class.
 """
 
+from typing import Any, Dict, List, Sequence, Tuple
+from pathlib import Path
+
 from itertools import combinations
 
 import cv2
@@ -12,7 +15,9 @@ import numpy as np
 from PIL import Image
 
 
-def source_unique_pattern(centers, extents, xy, diam, rgb, pigment):
+def source_unique_pattern(
+    centers: np.ndarray, extents: np.ndarray, xy: np.ndarray, diam: np.ndarray, rgb: np.ndarray, pigment: np.ndarray
+) -> bool:
     _, _, axes = np.linalg.svd(xy - xy.mean(0), full_matrices=False)
     source_span = float(np.ptp(xy @ axes[0]))
     span = float(np.ptp(centers @ axes[0]))
@@ -39,7 +44,9 @@ def source_unique_pattern(centers, extents, xy, diam, rgb, pigment):
     return count == 4 and all(compact_component(w, h, area) for x, y, w, h, area in stats[1:])
 
 
-def resolve(scene, styles, rows, source, arrows=()):
+def resolve(
+    scene: Dict[str, Any], styles: Dict[str, Any], rows: List[Any], source: Path, arrows: Sequence[Any] = ()
+) -> Tuple[Any, ...]:
     from .stroke_geometry import strokes
     from .source_ellipsis import observe
 

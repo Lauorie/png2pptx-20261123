@@ -1,5 +1,7 @@
 """Editable open paths with native endpoint properties and actual PPT rendering."""
 
+from typing import Any, Dict, List, Optional, Tuple
+
 import copy
 import json
 import zipfile
@@ -16,7 +18,7 @@ from ..styling.export import apply_style, render_native, render_pdf_crop, NS
 from .geometry import commands
 
 
-def write(objects, size, path, base=None):
+def write(objects: List[Any], size: Tuple[Any, ...], path: Path, base: Optional[Path] = None) -> Dict[str, Any]:
     prs = Presentation(str(base)) if base else Presentation()
     if base:
         if len(prs.slides) != 1:

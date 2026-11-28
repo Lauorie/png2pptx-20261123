@@ -1,7 +1,7 @@
 """Check a reply that maps native parts onto observed source objects."""
 
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 import numpy as np
 
 
@@ -223,7 +223,14 @@ def validate_unassigned_item(
     accepted_unassigned.append(item)
 
 
-def validate_mapping(raw, objects, aliases, asset_ids, prior=None, allow_omissions=False):
+def validate_mapping(
+    raw: Dict[str, Any],
+    objects: List[Any],
+    aliases: Dict[str, Any],
+    asset_ids: Dict[str, Any],
+    prior: Optional[Dict[str, Any]] = None,
+    allow_omissions: bool = False,
+) -> Dict[str, Any]:
     if (
         not isinstance(raw, dict)
         or not isinstance(raw.get('objects'), list)
@@ -236,7 +243,7 @@ def validate_mapping(raw, objects, aliases, asset_ids, prior=None, allow_omissio
     accounted = set()
     decisions = {}
 
-    def preserve(item, reason):
+    def preserve(item: Dict[str, Any], reason: str) -> None:
         raw.setdefault('mapping_normalizations', []).append(
             {
                 'source_id': item['id'],

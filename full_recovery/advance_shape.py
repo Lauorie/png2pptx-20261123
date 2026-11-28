@@ -4,7 +4,7 @@ Completed deliveries and completed object observations are preserved. The old
 writer must have released both locks before activation changes any work file.
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, Union
 import argparse
 from contextlib import ExitStack
 import fcntl
@@ -17,11 +17,11 @@ from types import SimpleNamespace
 from .compose import sha
 
 
-def read(p):
+def read(p: Union[str, Path]) -> Dict[str, Any]:
     return json.loads(Path(p).read_text())
 
 
-def save(p, v):
+def save(p: Path, v: Dict[str, Any]) -> None:
     p = Path(p)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(p.name + '.tmp')
@@ -225,7 +225,7 @@ def activate_item(
     return objects_kept
 
 
-def activate(capsule):
+def activate(capsule: Path) -> Dict[str, Any]:
     settings = read(capsule / 'settings.json')
     base = Path(settings['shape_base_run'])
     work = base / 'shape'
@@ -248,7 +248,7 @@ def activate(capsule):
         moved = []
         objects_kept = 0
 
-        def move(path):
+        def move(path: Path) -> None:
             if not path.exists():
                 return
             dest = archive / path.relative_to(base)

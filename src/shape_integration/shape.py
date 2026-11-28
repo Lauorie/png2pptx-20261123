@@ -3,7 +3,7 @@
 import copy
 import math
 from pathlib import Path
-from typing import Any, Callable, List
+from typing import Any, Callable, Dict, List, Tuple
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from collections import Counter
 from PIL import Image
@@ -17,7 +17,7 @@ from .scope import SHAPE_SCOPE, SHAPE_SCOPE_VERSION
 from .shape_discover import discover, validate_plan  # noqa: F401  older modules import them from here
 
 
-def assign(objects, regions, global_size, source_size):
+def assign(objects: List[Any], regions: List[Any], global_size: List[Any], source_size: List[Any]) -> Tuple[Any, ...]:
     owners = {}
     unassigned = []
     for o in objects:
@@ -44,7 +44,7 @@ def local_review_checker(
     return evidence.review_validator(checker, folder, candidates, isolate_coverage_conflicts=True)
 
 
-def clipped_new_object(box, meta, source_size):
+def clipped_new_object(box: List[Any], meta: Dict[str, Any], source_size: List[Any]) -> bool:
     """An internal crop cut is not an observed whole-object boundary."""
     w, h = meta['actual_crop_input_size_px']
     crop = meta['source_crop_half_open']

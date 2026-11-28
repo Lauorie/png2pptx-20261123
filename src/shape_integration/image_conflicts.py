@@ -1,5 +1,7 @@
 """Visual batch review of rule-selected shape/image conflicts before fitting."""
 
+from typing import Any, Dict, List
+
 from pathlib import Path
 import copy
 
@@ -19,7 +21,7 @@ SYSTEM = (
 COLORS = {'S': '#d10070', 'I': '#008eb8'}
 
 
-def prompt_for(packets):
+def prompt_for(packets: List[Any]) -> Dict[str, Any]:
     candidates = [
         {'shape_id': 'S_' + p['shape']['id'], 'image_ids': ['I_' + m['asset']['id'] for m in p['overlapping_images']]}
         for p in packets
@@ -69,7 +71,7 @@ def prompt_for(packets):
     }
 
 
-def validate_response(raw, prompt):
+def validate_response(raw: Dict[str, Any], prompt: Dict[str, Any]) -> Dict[str, Any]:
     try:
         Draft202012Validator(prompt['output_schema']).validate(raw)
     except ValidationError as exc:
@@ -132,7 +134,7 @@ class VisualBatchReviewer:
         self.batches = []
         self.clean = None
 
-    def __call__(self, packets):
+    def __call__(self, packets: List[Any]) -> List[Any]:
         if self.clean is None:
             if sha(self.source['path']) != self.source['sha256']:
                 raise ValueError('Conflict-review source image changed')

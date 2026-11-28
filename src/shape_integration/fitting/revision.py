@@ -1,5 +1,7 @@
 """Bounded part edits: source-guided changes, programmatically preserved siblings."""
 
+from typing import Any, Dict, List, Optional, Tuple
+
 import copy
 from pathlib import Path
 
@@ -7,7 +9,7 @@ from ..common import read
 from .contracts import part_refs, validate_observation
 
 
-def plan_revision(folder, review):
+def plan_revision(folder: Path, review: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     local = read(folder / 'fit_local.json')
     base = local['observation']
     parts = {p['id']: p for p in base['parts']}
@@ -48,7 +50,7 @@ def plan_revision(folder, review):
     }
 
 
-def revision_prompt(context, size, mode):
+def revision_prompt(context: Dict[str, Any], size: Tuple[Any, ...], mode: str) -> Dict[str, Any]:
     base = context['base_observation']
     editable = [p for p in base['parts'] if p['id'] in context['editable_ids']]
     refs = {pid for p in editable for pid in part_refs(p)}
@@ -77,7 +79,7 @@ def revision_prompt(context, size, mode):
     }
 
 
-def reframe_context(context, frame):
+def reframe_context(context: Dict[str, Any], frame: Dict[str, Any]) -> Dict[str, Any]:
     """Transport one bounded edit to a larger crop; source geometry stays fixed."""
     from .frames import FitFrame
 
@@ -155,7 +157,7 @@ def merge_revision(patch, context, object_id, size, *, audit):
     return out
 
 
-def preserve_fits(local, context):
+def preserve_fits(local: Dict[str, Any], context: Dict[str, Any]) -> List[Any]:
     """Retain successful protected commands/parameters exactly, not by re-fitting."""
     previous = read(Path(context['source_revision']) / 'fit_local.json')
     from .frames import FitFrame

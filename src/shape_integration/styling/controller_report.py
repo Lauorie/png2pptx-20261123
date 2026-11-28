@@ -1,5 +1,8 @@
 """Write the records, summary and report of one styled figure."""
 
+from typing import Any, Dict, List, Set
+from pathlib import Path
+
 import copy
 from ..common import save, sha, digest, now
 
@@ -9,26 +12,26 @@ SCHEDULING_PROTOCOL = 'semantic_then_native_fit_reviewed_commit.21'
 
 def write_case_report(
     *,
-    calls,
-    checks,
-    evidence,
-    folder,
-    group_audit,
-    grouped,
-    identity,
-    latest,
-    model_enabled,
-    options,
-    records,
-    relations,
-    scene,
-    selected,
-    snapshots,
-    styles,
-    supports,
-    table,
-    work_units,
-):
+    calls: Dict[str, Any],
+    checks: Dict[str, Any],
+    evidence: Dict[str, Any],
+    folder: Path,
+    group_audit: Dict[str, Any],
+    grouped: Set[Any],
+    identity: Dict[str, Any],
+    latest: Dict[str, Any],
+    model_enabled: bool,
+    options: Dict[str, Any],
+    records: Dict[str, Any],
+    relations: Dict[str, Any],
+    scene: Dict[str, Any],
+    selected: Set[Any],
+    snapshots: List[Any],
+    styles: Dict[str, Any],
+    supports: Dict[str, Any],
+    table: Dict[str, Any],
+    work_units: List[Any],
+) -> Dict[str, Any]:
     """Write the per-part records, the summary and the report of one styled figure; return the summary."""
     for key, record in records.items():
         value = checks.get(key, {}).get('value')

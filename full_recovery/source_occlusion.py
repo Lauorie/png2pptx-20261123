@@ -1,6 +1,8 @@
 """Order lines and the shapes they cross by what the source shows in front."""
 
-from typing import Any, Dict
+from pathlib import Path
+
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 import math
 import numpy as np
 from .stroke_geometry import distances, strokes  # noqa: F401  older modules import them from here
@@ -181,7 +183,16 @@ def occlude_row(
         placements[row['id']] = {'before': sorted(set(before)), 'after': sorted(set(after))}
 
 
-def source_occlusion(scene, styles, arrows, source, excluded, *, part_placements=False, texts=()):
+def source_occlusion(
+    scene: Dict[str, Any],
+    styles: Dict[str, Any],
+    arrows: List[Any],
+    source: Optional[Path],
+    excluded: Set[Any],
+    *,
+    part_placements: bool = False,
+    texts: Sequence[Any] = (),
+) -> Tuple[Any, ...]:
     """Place a line behind a filled object only where source pixels hide it."""
     if source is None:
         return {}, []

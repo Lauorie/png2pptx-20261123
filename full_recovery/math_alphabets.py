@@ -1,10 +1,12 @@
 """Keep mathematical letter styling in degraded plain-run previews."""
 
+from typing import Any, Dict, Tuple
+
 from copy import deepcopy
 import unicodedata
 
 
-def letter(char):
+def letter(char: str) -> Tuple[Any, ...]:
     name = unicodedata.name(char, '')
     for prefix, style in [
         ('MATHEMATICAL BOLD ITALIC ', 'bi'),
@@ -18,7 +20,7 @@ def letter(char):
     return char, None
 
 
-def preview_row(row):
+def preview_row(row: Dict[str, Any]) -> Tuple[Any, ...]:
     """Use base glyphs plus weight/slant only in the disposable fallback.
 
     The recognized row and native LaTeX/OMML stay untouched. Arial contains K

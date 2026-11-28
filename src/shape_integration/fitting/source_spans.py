@@ -4,6 +4,8 @@ These are observations for the existing critic, never automatic deletions.
 Real dash gaps, source occlusion and unstroked boundaries remain source judgements.
 """
 
+from typing import Any, Dict, Tuple
+
 from pathlib import Path
 import math
 import cv2
@@ -14,7 +16,7 @@ from ..common import save, read, sha
 from .paths import command_strokes
 
 
-def inspect(local, job, folder, *, limit=1):
+def inspect(local: Dict[str, Any], job: Dict[str, Any], folder: Path, *, limit: int = 1) -> Tuple[Any, ...]:
     parts = local['parts']
     if (
         len(parts) != 1

@@ -1,5 +1,7 @@
 """Review the first rendering against the source and refine the parts found wrong, once."""
 
+from typing import Any, Dict
+
 import copy
 import time
 from concurrent.futures import as_completed
@@ -68,7 +70,7 @@ def review_and_refine(
 
         # Reuse the first actual render. Only unresolved numerical patterns
         # without an existing categorical correction get this small observation.
-        def inspect_pattern(key):
+        def inspect_pattern(key: str) -> Dict[str, Any]:
             root = folder / 'pattern_observations' / digest(key)[:16]
             images, _, _ = views.prepare(
                 source,

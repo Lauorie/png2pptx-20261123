@@ -4,16 +4,18 @@ An original-pixel icon with a measured rim already covers its internal native
 linework. External/rim strokes and any cleanup intersection remain independent.
 """
 
+from typing import Any, Dict, List, Sequence
+
 import math
 import numpy as np
 from PIL import Image, ImageDraw
 
 
-def footprint(row):
+def footprint(row: Dict[str, Any]) -> np.ndarray:
     return np.concatenate([row['points'], *[np.asarray(p) for p in row.get('attachment_bounds', [])]])
 
 
-def contained(row, asset, *, inset=0.0):
+def contained(row: Dict[str, Any], asset: Dict[str, Any], *, inset: float = 0.0) -> bool:
     points = footprint(row)
     b = np.asarray(asset['source_box_half_open'], float)
     if np.any(points < b[:2] + inset) or np.any(points > b[2:] - 1 - inset):
@@ -29,7 +31,7 @@ def contained(row, asset, *, inset=0.0):
     return True
 
 
-def resolve(rows, assets):
+def resolve(rows: List[Any], assets: Sequence[Any]) -> Dict[str, Any]:
     from .image_edit import cleanup_mask
 
     choices = []

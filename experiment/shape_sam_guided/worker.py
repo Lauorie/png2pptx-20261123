@@ -1,5 +1,7 @@
 """One fixed 8-GPU worker: persistent GLM/SAM, paired forward reconstruction and evaluation."""
 
+from typing import Any, Dict, List
+
 import argparse
 import fcntl
 import os
@@ -14,7 +16,7 @@ import re
 from core import read, save
 
 
-def completion_counts(comparison):
+def completion_counts(comparison: Path) -> Dict[str, Any]:
     manifest = comparison / 'manifest.json'
     if not manifest.exists():
         return {}
@@ -43,7 +45,7 @@ def wait_workload(process, services, run, state, interval=10):
     return process.returncode
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument('--run-dir', type=Path, required=True)
     args = parser.parse_args()
@@ -123,7 +125,7 @@ def main():
             check=True,
         )
 
-        def wait_ready(processes, paths, phase):
+        def wait_ready(processes: List[Any], paths: List[Any], phase: str) -> None:
             start = time.monotonic()
             while True:
                 if any(p.poll() is not None for p in processes):

@@ -6,6 +6,8 @@ new chunks keep arriving. Cancellation closes the async response before releasin
 the slot; incomplete output is evidence only and never reaches a validator.
 """
 
+from typing import Any, Callable, Dict, List, Optional
+
 import asyncio
 import base64
 import hashlib
@@ -35,7 +37,14 @@ class DeadlineDetectorClient(DetectorClient):
             raise ValueError('request_timeout_seconds must be finite and positive')
         self.request_timeout_seconds = request_timeout_seconds
 
-    def call(self, tag, system, prompt, images, validator=None):
+    def call(
+        self,
+        tag: str,
+        system: str,
+        prompt: Dict[str, Any],
+        images: List[Any],
+        validator: Optional[Callable[..., Any]] = None,
+    ) -> Dict[str, Any]:
         if self.max_attempts != 1:
             raise ValueError('Streaming geometry experiments require exactly one attempt')
         folder = self.root / tag
@@ -99,7 +108,7 @@ class DeadlineDetectorClient(DetectorClient):
         state = 'queued'
         save(folder / 'stream_status.json', {**timing, 'state': state})
 
-        async def consume():
+        async def consume() -> None:
             nonlocal usage, finish_reason
             async with httpx.AsyncClient(
                 timeout=httpx.Timeout(self.read_timeout, connect=15, write=30, pool=15),
@@ -173,7 +182,7 @@ class DeadlineDetectorClient(DetectorClient):
                                 )
                                 last_status = time.monotonic()
 
-        async def bounded_stream():
+        async def bounded_stream() -> None:
             await asyncio.wait_for(consume(), timeout=self.request_timeout_seconds)
 
         try:

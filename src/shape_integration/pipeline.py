@@ -1,5 +1,7 @@
 """Unified experimental localization -> fitting -> checks -> scene/export runner."""
 
+from typing import Any, Dict, Tuple
+
 import copy
 import fcntl
 import json
@@ -83,7 +85,7 @@ def run_case(
         runtime.for_stage(shape_schema_retries=options.get('context_retries', 1)) if runtime is not None else None
     )
 
-    def checkpoint(state):
+    def checkpoint(state: str) -> Tuple[Any, ...]:
         save(
             fitted / 'candidates.json',
             {'objects': candidates, 'upstream_geometry_sha256': sha(folder / 'geometry.json')},
@@ -106,7 +108,7 @@ def run_case(
         ):
             raise ValueError('Retained source scene changed')
 
-    def fit_candidate(candidate, index, context):
+    def fit_candidate(candidate: Dict[str, Any], index: int, context: Dict[str, Any]) -> Dict[str, Any]:
         target = fitted / 'objects' / candidate['id']
         kwargs = dict(
             namespace=root.name + '/' + item['id'],

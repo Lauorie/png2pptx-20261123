@@ -1,6 +1,6 @@
 """Which styles a run may change, and how parts are grouped into units of bounded size."""
 
-from typing import Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 import copy
 from pathlib import Path
 from ..common import read, sha, digest
@@ -15,7 +15,9 @@ LINE_PROTOCOL = NATIVE_PROTOCOL
 LINE_REASONS = {'no_separate_stroke_evidence', 'partial_boundary_support', 'width_ambiguous', 'dash_needs_visual_check'}
 
 
-def unchanged_styles(scene, table, root, assets=()):
+def unchanged_styles(
+    scene: Dict[str, Any], table: Dict[str, Any], root: Optional[Path], assets: Tuple[Any, ...] = ()
+) -> Tuple[Any, ...]:
     """Recheck existing paint instead of regenerating it for unchanged geometry."""
     if not root:
         return {}, None
@@ -66,7 +68,7 @@ def style_policy() -> Dict[str, str]:
     return {path.name: sha(path) for path in policy_files(Path(__file__).parent)}
 
 
-def bounded_units(units, limit):
+def bounded_units(units: List[Any], limit: int) -> List[Any]:
     """Bound reply size, retaining the whole component as visual context."""
     result = []
     for unit in units:

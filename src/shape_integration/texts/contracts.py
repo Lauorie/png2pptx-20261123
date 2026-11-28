@@ -1,12 +1,21 @@
 """Validate meaningful text fields; allow harmless additional output metadata."""
 
+from typing import Any, Dict, List, Sequence
+
 import math
 import re
 from ..common import valid_box
 from . import FONTS
 
 
-def recognition(raw, size, *, known=(), local=False, default_font=FONTS[0]):
+def recognition(
+    raw: Dict[str, Any],
+    size: List[Any],
+    *,
+    known: Sequence[Any] = (),
+    local: bool = False,
+    default_font: str = FONTS[0],
+) -> Dict[str, Any]:
     if not isinstance(raw, dict) or not isinstance(raw.get('texts'), list):
         raise ValueError('texts must be an array')
     rows = []

@@ -1,5 +1,7 @@
 """Process-safe case slots shared by shape and text controllers."""
 
+from typing import Any, Dict
+
 from contextlib import contextmanager
 import fcntl
 import json
@@ -9,7 +11,7 @@ import time
 
 
 class CaseSlots:
-    def __init__(self, config, branch):
+    def __init__(self, config: Dict[str, Any], branch: str) -> None:
         self.config = config
         self.branch = branch
         if branch not in ('shape', 'text'):

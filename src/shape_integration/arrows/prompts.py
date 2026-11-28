@@ -1,15 +1,17 @@
 """Small stage-specific prompts. No global coordinates or candidate style guesses."""
 
+from typing import Any, Dict, List, Optional, Sequence
+
 from . import PROTOCOL
 
 HEAD_GUIDE_LABEL = 'Native head enum shape legend; displayed size and color are illustrative'
 
 
-def path_context(geom):
+def path_context(geom: Dict[str, Any]) -> List[Any]:
     return [{k: p[k] for k in ('id', 'start_head', 'end_head')} for p in geom['paths']]
 
 
-def path_topology(geom):
+def path_topology(geom: Dict[str, Any]) -> List[Any]:
     """Identity and point order only; no coordinates or fitting-model explanations."""
     return [
         {
@@ -26,7 +28,9 @@ SYSTEM = 'Recover line arrows from the supplied scientific figure. Return only t
 SCOPE = 'Recover arrows expressible as a stroked centerline plus native endpoint heads, including short arrows, long feedback routes, bends/curves, double heads and branching networks. Include headless connector lines when they visibly connect diagram components; never invent heads. An open V head is a line arrow even when short or thick after crop enlargement. Exclude broad filled block-arrow polygons with a wide body and shoulders; judge structure, not enlarged pixel width. Exclude text, unheaded plot curves, image texture and ordinary shape borders. Follow visible routes, not connections implied only by diagram semantics.'
 
 
-def discover(size, known=(), *, layout=False, concerns=()):
+def discover(
+    size: List[Any], known: Sequence[Any] = (), *, layout: bool = False, concerns: Sequence[Any] = ()
+) -> Dict[str, Any]:
     p = {
         'protocol': PROTOCOL,
         'task': 'Locate complete line arrows and connected arrow networks; approximate enclosures suffice. Detailed centerlines and styles will be fitted later.'
@@ -95,7 +99,9 @@ def geometry(size, description, previous=None, feedback=None):
     return p
 
 
-def critic(geom, style=None, size=None):
+def critic(
+    geom: Dict[str, Any], style: Optional[Dict[str, Any]] = None, size: Optional[List[Any]] = None
+) -> Dict[str, Any]:
     if style is None:
         return {
             'protocol': PROTOCOL,
@@ -153,7 +159,15 @@ def critic(geom, style=None, size=None):
     return p
 
 
-def style(mode, geom, current=None, feedback=None, minimum=0, *, size=None):
+def style(
+    mode: str,
+    geom: Dict[str, Any],
+    current: Optional[Dict[str, Any]] = None,
+    feedback: Optional[Dict[str, Any]] = None,
+    minimum: float = 0,
+    *,
+    size: Optional[List[Any]] = None,
+) -> Dict[str, Any]:
     p = {
         'protocol': PROTOCOL,
         'task': (

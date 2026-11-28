@@ -5,10 +5,12 @@ already paid for the evidence; dropping it at the repair boundary makes a
 compound target fall back to an unaided whole-image count.
 """
 
+from typing import Any, Dict, List
+
 from copy import deepcopy
 
 
-def repair_context(context, repair):
+def repair_context(context: Dict[str, Any], repair: Dict[str, Any]) -> Dict[str, Any]:
     """Carry the discovery, its search scope and its evidence as one repair input."""
     from .observation import sanitize_feedback
 
@@ -32,7 +34,7 @@ def repair_context(context, repair):
     return result
 
 
-def bind(repairs, existing, evidence, decisions):
+def bind(repairs: List[Any], existing: List[Any], evidence: Dict[str, Any], decisions: List[Any]) -> List[Any]:
     boxes = {row['id']: row['bbox_2d'] for row in existing}
     pending = {row['sam_id'] for row in decisions if row['action'] == 'uncertain'}
     result = deepcopy(repairs)
@@ -59,7 +61,7 @@ def bind(repairs, existing, evidence, decisions):
     return result
 
 
-def local_anchors(job):
+def local_anchors(job: Dict[str, Any]) -> List[Any]:
     anchors = job.get('input_context', {}).get('coverage_source_anchors', [])
     if not anchors:
         return []
@@ -88,7 +90,7 @@ def local_anchors(job):
     return result
 
 
-def augment_prompt(prompt, job):
+def augment_prompt(prompt: Dict[str, Any], job: Dict[str, Any]) -> Dict[str, Any]:
     requests = job.get('input_context', {}).get('coverage_source_requests', [])
     if requests:
         prompt['coverage_requested_corrections'] = {

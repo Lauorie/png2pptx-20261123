@@ -4,7 +4,7 @@ The existing texture decision supplies the prompt. No new routing/critic loop.
 Native geometry is removed only after a nonempty, aligned RGBA is validated.
 """
 
-from typing import Any
+from typing import Any, Dict, List
 import base64
 import hashlib
 import json
@@ -208,7 +208,7 @@ def edit_instruction(*, crop: Any, offset: Any, prompt: Any, role: Any, size: An
     if isinstance(prompt, dict):
         # The planner describes the target; ownership and coordinate
         # conversion have one author here, after the canvas is prepared.
-        def canvas_box(bounds):
+        def canvas_box(bounds: List[Any]) -> List[Any]:
             return [round(offset[i % 2] + bounds[i] * size[i % 2] / crop.size[i % 2], 2) for i in range(4)]
 
         instructions = [
@@ -244,7 +244,7 @@ def edit_instruction(*, crop: Any, offset: Any, prompt: Any, role: Any, size: An
 
 
 class Editor:
-    def __init__(self, config):
+    def __init__(self, config: Dict[str, Any]) -> None:
         self.config = {'base_url': DEFAULT_BASE_URL, **config}
         self.config['base_url'] = image_edit_base(self.config['base_url'])
         self.slots = threading.BoundedSemaphore(config.get('concurrency', 2))
@@ -367,7 +367,7 @@ class Editor:
         return receipt
 
 
-def replace_objects(base, output, assets):
+def replace_objects(base: Path, output: Path, assets: List[Any]) -> Path:
     """Compatibility entry; all image placement uses the same owner commit."""
     from .image_commit import commit
 

@@ -1,5 +1,7 @@
 """One owner, one visual decision, one raster commit (including old registries)."""
 
+from typing import Any, Dict
+
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
@@ -144,7 +146,7 @@ def review(
     # No native competitor means there is no representation choice to repeat.
     # Preserve already registered photos/icons; decoration backgrounds still
     # need foreground removal and cannot take this pass-through path.
-    def needs_cleanup(asset):
+    def needs_cleanup(asset: Dict[str, Any]) -> bool:
         region = box(*asset['source_box_half_open'])
         if any(t.get('bbox_2d') and region.intersection(box(*t['bbox_2d'])).area > 4 for t in texts):
             return True

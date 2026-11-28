@@ -24,7 +24,7 @@ from .common import read, save
 class BoundaryScheduler:
     """Share workers across figures, releasing them when the last review finishes."""
 
-    def __init__(self, workers):
+    def __init__(self, workers: int) -> None:
         if not isinstance(workers, int) or workers < 1:
             raise ValueError('Boundary workers must be a positive integer')
         self.workers = workers

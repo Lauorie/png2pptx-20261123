@@ -5,6 +5,8 @@ horizontal word followed by empty lines. Apply only inside the text worker;
 do not modify the shared environment or the evaluator's libraries.
 """
 
+from typing import Any, Callable
+
 from functools import wraps
 
 
@@ -16,7 +18,7 @@ def install() -> None:
         if getattr(original, '_native_append_order', False):
             continue
 
-        def ordered(method):
+        def ordered(method: Callable[..., Any]) -> Callable[..., Any]:
             @wraps(method)
             def append(self, *args, **kwargs):
                 node = method(self, *args, **kwargs)

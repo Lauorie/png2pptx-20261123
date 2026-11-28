@@ -96,7 +96,7 @@ def measure(clean, mask, pigment, scale=1.0):
     points = reference[supported] + normal[supported] * offsets[supported, None]
 
     # Fit the observed perimeter; do not impose equal axes on actual ellipses.
-    def residual(z):
+    def residual(z: np.ndarray) -> np.ndarray:
         a = z[4]
         r = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
         q = (points - z[:2]) @ r

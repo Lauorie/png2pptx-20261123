@@ -1,6 +1,8 @@
 """Remove arrows that two branches recovered twice, keeping the one the source supports."""
 
-from typing import Any, Dict
+from pathlib import Path
+
+from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 from .stroke_geometry import distances, strokes  # noqa: F401  older modules import them from here
 from PIL import Image
@@ -10,7 +12,7 @@ from .stroke_geometry import arrow_strokes, resample  # noqa: F401  older module
 from .duplicate_arrow_rows import has_matching_heads, settle_duplicate_row  # noqa: F401  older modules import them from here
 
 
-def duplicate_arrow_routes(arrows, source):
+def duplicate_arrow_routes(arrows: List[Any], source: Optional[Path]) -> Tuple[Any, ...]:
     """Remove only coincident straight routes when CLEAN shows one source stroke."""
     if source is None:
         return [], []
@@ -93,7 +95,14 @@ def duplicate_arrow_routes(arrows, source):
     return sorted(set(drop)), audit
 
 
-def duplicate_arrows(scene, styles, arrows, source=None, *, represented_image_parts=None):
+def duplicate_arrows(
+    scene: Dict[str, Any],
+    styles: Dict[str, Any],
+    arrows: List[Any],
+    source: Optional[Path] = None,
+    *,
+    represented_image_parts: Optional[Dict[str, Any]] = None,
+) -> Tuple[Any, ...]:
     from .line_identity import compatible, single_source_stroke, node_pair, separate_parallel_sources
 
     rgb = None

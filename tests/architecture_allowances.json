@@ -26,7 +26,7 @@
     "full_recovery/prepare.py::prepare": 160,
     "full_recovery/quality_choice.py::review": 363,
     "full_recovery/source_external_repair.py::repair": 331,
-    "full_recovery/source_mapping.py::select_mapping": 205,
+    "full_recovery/source_mapping.py::select_mapping": 211,
     "full_recovery/source_occlusion.py::occlude_row": 167,
     "full_recovery/source_occlusion_band.py::occlude_band": 189,
     "full_recovery/source_ownership.py::review": 196,
@@ -57,9 +57,9 @@
     "src/shape_integration/styling/native_stroke_profiles.py::fit_profiles": 223,
     "src/shape_integration/styling/runner.py::run": 205,
     "src/shape_integration/texts/runner.py::run": 153,
-    "src/shape_integration/transport.py::DeadlineDetectorClient.call": 226
+    "src/shape_integration/transport.py::DeadlineDetectorClient.call": 233
   },
-  "unannotated_functions": 1489,
+  "unannotated_functions": 957,
   "full_recovery_mutual_imports": [],
   "imports_tests": [],
   "tests_editing_sys_path": 16,

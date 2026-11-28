@@ -6,6 +6,8 @@ pixels lie mostly in the contour band. The resulting support can veto ink that
 SAM assigns elsewhere; where no target mask exists the support is unknown.
 """
 
+from typing import Any, Dict, List, Tuple
+
 import math
 import numpy as np
 from PIL import Image
@@ -13,7 +15,7 @@ from scipy.ndimage import distance_transform_edt, binary_dilation
 from .lines import subpaths, polyline
 
 
-def plan_tiles(part, image_size, side, overlap=0.25):
+def plan_tiles(part: Dict[str, Any], image_size: List[Any], side: int, overlap: float = 0.25) -> List[Any]:
     """Square tile boxes [x0, y0, side] covering every subpath of the contour."""
     boxes = []
     for sub in subpaths(part['commands']):
@@ -67,13 +69,13 @@ def tile_image(image, box, size):
     return canvas.resize((size, size), Image.Resampling.LANCZOS)
 
 
-def to_tile(xy, box, size):
+def to_tile(xy: np.ndarray, box: List[Any], size: int) -> np.ndarray:
     x0, y0, side = box
     k = size / side
     return (np.asarray(xy, float) - [x0, y0] + 0.5) * k - 0.5
 
 
-def path_band(part, box, size, half_width):
+def path_band(part: Dict[str, Any], box: List[Any], size: int, half_width: int) -> np.ndarray:
     """Tile-pixel distance (in source px) from the fitted contour."""
     line = np.zeros((size, size), bool)
     for sub in subpaths(part['commands']):
@@ -115,7 +117,14 @@ def path_band(part, box, size, half_width):
     return distance_transform_edt(~line) * box[2] / size
 
 
-def select_targets(masks, distance, half_width, scale, min_inside=0.6, min_band_area=2.0):
+def select_targets(
+    masks: List[Any],
+    distance: np.ndarray,
+    half_width: float,
+    scale: int,
+    min_inside: float = 0.6,
+    min_band_area: float = 2.0,
+) -> Tuple[Any, ...]:
     """Masks that are thin structures along this contour; returns union and audit.
 
     ``scale`` is tile pixels per source pixel; ``min_band_area`` is in source px^2.

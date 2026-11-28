@@ -6,6 +6,8 @@ Outputs per case: ``<out>/<config>/<case>/tiles/*`` (tile PNG, SAM predictions)
 and ``line_evidence.json`` (per-part tile list + target mask audit).
 """
 
+from typing import Any, Dict, List, Sequence
+
 import argparse
 import hashlib
 import json
@@ -28,7 +30,7 @@ STYLE_CATEGORIES = ('line', 'rectangle', 'circle', 'ellipse', 'polygon', 'other'
 SIZE = 1008
 
 
-def prompts_for(kind, mode):
+def prompts_for(kind: str, mode: str) -> List[Any]:
     if mode == 'line':
         return [{'name': 'line'}]
     # A native ellipse also represents a circle. Query both detector families
@@ -40,7 +42,7 @@ def prompts_for(kind, mode):
     return [{'name': name} for name in ['line', *families]]
 
 
-def masks_from(prediction, threshold, categories):
+def masks_from(prediction: Dict[str, Any], threshold: float, categories: Sequence[Any]) -> List[Any]:
     out = []
     for p in prediction['predictions']:
         if p['score'] < threshold or p['category'] not in categories:

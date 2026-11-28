@@ -1,5 +1,7 @@
 """Visual style groups across repeated single-part objects; compounds excluded."""
 
+from typing import Any, Dict, List, Set
+
 import math
 from concurrent.futures import as_completed
 from .geometry import bounds, closed
@@ -10,7 +12,7 @@ from ..transport import RequestTimeout
 PROTOCOL = 'shape_integration.semantic_style_groups.2'
 
 
-def candidate_sets(scene, table, selected):
+def candidate_sets(scene: Dict[str, Any], table: Dict[str, Any], selected: Set[Any]) -> List[Any]:
     """Geometry proposes candidates only; the model must confirm appearance."""
     entries = []
     for obj in scene['objects'].values():
@@ -42,7 +44,7 @@ def candidate_sets(scene, table, selected):
     return [[x[0] for x in group] for group in groups if len(group) > 1]
 
 
-def validate(raw, mapping):
+def validate(raw: Dict[str, Any], mapping: Dict[str, Any]) -> Dict[str, Any]:
     groups = raw.get('groups') if isinstance(raw, dict) else None
     if not isinstance(groups, list):
         raise ValueError('groups must be an array, possibly empty')
@@ -80,7 +82,7 @@ def discover(scene, source, table, selected, folder, runtime, options, pool, ass
         'errors': [],
     }
 
-    def classify(index, keys):
+    def classify(index: int, keys: List[Any]) -> List[Any]:
         root = folder / f'candidate_{index:03d}'
         mapping = {f'C{i}': k for i, k in enumerate(keys)}
         images, units, _ = views.prepare(source, table, mapping, root / 'input', options, assets=assets)

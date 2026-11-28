@@ -4,6 +4,8 @@ These checks request joint visual recovery and prevent worsening collisions.
 They neither delete text nor use source PDFs, glyph scores, or sample names.
 """
 
+from typing import Any, Dict, List, Tuple
+
 from copy import deepcopy
 import ast
 import hashlib
@@ -13,7 +15,7 @@ from pathlib import Path
 PROTOCOL = 'bounded_text_occurrence_recovery.3'
 
 
-def inventory_repair_prompt(prompt, rejected, accepted):
+def inventory_repair_prompt(prompt: Dict[str, Any], rejected: Dict[str, Any], accepted: List[Any]) -> Dict[str, Any]:
     """A malformed proposal is not evidence that all but one instance exists."""
     result = deepcopy(prompt)
     result.update(
@@ -38,13 +40,13 @@ def inventory_repair_prompt(prompt, rejected, accepted):
     return result
 
 
-def overlap(a, b):
+def overlap(a: List[Any], b: List[Any]) -> float:
     area = lambda q: max(0, q[2] - q[0]) * max(0, q[3] - q[1])
     intersection = max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
     return intersection / max(1e-9, min(area(a), area(b)))
 
 
-def new_conflicts(rows, updates, threshold=0.20):
+def new_conflicts(rows: List[Any], updates: Dict[str, Any], threshold: float = 0.2) -> List[Any]:
     """Existing collisions also need a joint source reread, not an exemption."""
     baseline = {r['id']: r for r in rows}
     active = [(r['id'], child) for r in rows for child in updates.get(r['id'], [r])]
@@ -68,7 +70,7 @@ def new_conflicts(rows, updates, threshold=0.20):
     return events
 
 
-def reconcile(rows, updates, threshold=0.20):
+def reconcile(rows: List[Any], updates: Dict[str, Any], threshold: float = 0.2) -> Tuple[Any, ...]:
     """An already overlapping baseline cannot authorize a worse collision.
 
     Existing source occurrences remain present. A rollback is still reported

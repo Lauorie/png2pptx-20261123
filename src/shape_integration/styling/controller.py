@@ -124,7 +124,7 @@ def run_case(
     started = time.monotonic()
     timings = []
 
-    def elapsed(stage, beginning):
+    def elapsed(stage: str, beginning: float) -> None:
         timings.append({'stage': stage, 'wall_seconds': time.monotonic() - beginning})
         save(folder / 'timings.json', {'stages': timings, 'elapsed_wall_seconds': time.monotonic() - started})
 

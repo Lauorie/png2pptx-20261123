@@ -20,7 +20,7 @@ from .text_glyph_check import verify_glyphs  # noqa: F401  older modules import 
 PROTOCOL = 'source_text_coverage.6'
 
 
-def is_symbol(text):
+def is_symbol(text: str) -> bool:
     return bool(text and text.strip()) and all(
         c.isspace() or (unicodedata.category(c).startswith(('P', 'S')) and 'ARROW' not in unicodedata.name(c, ''))
         for c in text
@@ -89,7 +89,9 @@ def candidates(source, rows, native=None):
     ]
 
 
-def validate(value, aliases, fonts, *, allow_omissions=False):
+def validate(
+    value: Dict[str, Any], aliases: Dict[str, Any], fonts: List[Any], *, allow_omissions: bool = False
+) -> Dict[str, Any]:
     if not isinstance(value, dict) or not all(isinstance(value.get(k), list) for k in ('missing_text', 'other')):
         raise ValueError('Account for every isolated source mark as missing text or another diagram mark')
     seen = set()

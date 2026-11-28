@@ -1,5 +1,7 @@
 """Verify actual native-PPT conversion before starting expensive inference."""
 
+from typing import Any, Dict
+
 import hashlib
 import json
 from pathlib import Path
@@ -7,7 +9,7 @@ import subprocess
 import tempfile
 
 
-def validate(executable, output, timeout=120):
+def validate(executable: str, output: Path, timeout: int = 120) -> Dict[str, Any]:
     from pptx import Presentation
     from pptx.enum.shapes import MSO_AUTO_SHAPE_TYPE, MSO_CONNECTOR
     from pptx.util import Inches

@@ -1,6 +1,6 @@
 """Nominate whole native routes that duplicate each other for comparison."""
 
-from typing import Any
+from typing import Any, List, Optional
 import numpy as np
 from shapely.geometry import Polygon
 from .handoff import distances
@@ -226,7 +226,7 @@ def nominate_pair(*, a: Any, b: Any, curved_ids: Any, node_counts: Any, pairs: A
     )
 
 
-def nominate(rows, source_rgb=None):
+def nominate(rows: List[Any], source_rgb: Optional[np.ndarray] = None) -> List[Any]:
     # Shape may store its head separately while arrows include the tip in the
     # route. Compare their complete visible extents without changing native
     # geometry; otherwise short arrows become two unrelated existence checks.

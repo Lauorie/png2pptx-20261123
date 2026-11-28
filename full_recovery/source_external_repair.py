@@ -4,6 +4,8 @@ The new source observation sees only an original-image crop. Existing native
 paths are compared afterwards; no geometry, paint or image pixels are edited.
 """
 
+from typing import Any, Callable, Dict, List, Tuple
+
 import copy
 from pathlib import Path
 
@@ -13,20 +15,28 @@ from shapely.geometry import LineString, box as footprint
 import functools
 
 
-def outside(row, asset):
+def outside(row: Dict[str, Any], asset: Dict[str, Any]) -> bool:
     points = np.concatenate([row['points'], *[np.asarray(p) for p in row.get('attachment_bounds', [])]])
     low, high = points.min(0), points.max(0)
     box = np.asarray(asset['source_box_half_open'], float)
     return bool(np.any(low < box[:2] - 1) or np.any(high > box[2:] + 1))
 
 
-def incident(row, asset):
+def incident(row: Dict[str, Any], asset: Dict[str, Any]) -> bool:
     b = np.asarray(asset['source_box_half_open'], float)
     tolerance = max(4.0, 0.05 * float(min(b[2:] - b[:2])))
     return LineString(row['points']).distance(footprint(*b)) <= tolerance
 
 
-def repair_wholly_visible(ident, *, aliases, bounds, box, focus, scale):
+def repair_wholly_visible(
+    ident: str,
+    *,
+    aliases: Dict[str, Any],
+    bounds: Callable[..., Any],
+    box: List[Any],
+    focus: np.ndarray,
+    scale: np.ndarray,
+) -> bool:
     b = (bounds(aliases[ident]) - np.tile(box[:2], 2)) * np.tile(scale, 2)
     return bool(np.all(b[:2] >= focus[:2] - 1) and np.all(b[2:] <= focus[2:] + 1))
 
@@ -59,7 +69,7 @@ def repair(inventory, mapping, aliases, assets, images, source, box, scale, fold
     folder = Path(folder)
     original = np.asarray(source.convert('RGB'))
 
-    def source_gap_score(group):
+    def source_gap_score(group: Tuple[Any, ...]) -> float:
         # Intrinsic edge fits may protrude a pixel beyond an image. Actual
         # inter-image connections traverse uncovered source space; prioritize
         # that evidence rather than the arbitrary order of native IDs.
@@ -173,7 +183,7 @@ def repair(inventory, mapping, aliases, assets, images, source, box, scale, fold
             },
         }
 
-        def validate(value):
+        def validate(value: Dict[str, Any]) -> Dict[str, Any]:
             value = validate_inventory(value, size, set(), allow_partial=True)
             if any(o['kind'] not in ('line', 'arrow', 'uncertain') for o in value['objects']):
                 raise ValueError(

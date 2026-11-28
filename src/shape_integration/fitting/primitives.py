@@ -1,5 +1,7 @@
 """Contour point fits. No image-specific cases or raster-edge snapping."""
 
+from typing import Any, Dict, Optional
+
 import math
 import numpy as np
 from scipy.optimize import least_squares
@@ -8,7 +10,7 @@ from scipy.optimize import least_squares
 class FitError(ValueError):
     """A part failed; retain its raw observations and numerical diagnostics."""
 
-    def __init__(self, message, diagnostics=None):
+    def __init__(self, message: str, diagnostics: Optional[Dict[str, Any]] = None) -> None:
         super().__init__(message)
         self.diagnostics = diagnostics or {}
 
@@ -28,12 +30,12 @@ def require_solver(result):
         raise FitError('Optimizer did not return a finite converged solution', {'solver': solver_record(result)})
 
 
-def rotation(angle):
+def rotation(angle: float) -> np.ndarray:
     c, s = np.cos(angle), np.sin(angle)
     return np.array([[c, -s], [s, c]])
 
 
-def contour(p, count=720):
+def contour(p: Dict[str, Any], count: int = 720) -> np.ndarray:
     c = np.array(p['center'])
     w = p['width']
     h = p['height']
@@ -61,7 +63,7 @@ def contour(p, count=720):
     return q @ rotation(a).T + c
 
 
-def rr_signed_distance(points, params):
+def rr_signed_distance(points: np.ndarray, params: np.ndarray) -> np.ndarray:
     cx, cy, w, h, angle, adjust = params
     local = (points - [cx, cy]) @ rotation(angle)
     radius = adjust * min(w, h)
@@ -69,7 +71,7 @@ def rr_signed_distance(points, params):
     return np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(np.max(q, axis=1), 0) - radius
 
 
-def ellipse_approx_distance(points, params):
+def ellipse_approx_distance(points: np.ndarray, params: np.ndarray) -> np.ndarray:
     cx, cy, w, h, angle = params
     local = (points - [cx, cy]) @ rotation(angle)
     a = w / 2
@@ -144,7 +146,7 @@ def fit_boundary(kind, points, robust_scale_px=2.0):
         local = (q - x[:2]) @ rotation(x[4])
         t = np.arctan2(local[:, 1] / (x[3] / 2), local[:, 0] / (x[2] / 2))
 
-        def residual(z):
+        def residual(z: np.ndarray) -> np.ndarray:
             pred = np.column_stack([z[2] / 2 * np.cos(z[5:]), z[3] / 2 * np.sin(z[5:])]) @ rotation(z[4]).T + z[:2]
             return (pred - q).ravel()
 

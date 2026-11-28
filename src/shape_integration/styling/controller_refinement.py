@@ -1,5 +1,8 @@
 """What a review round changes: which units to review again, and how a refinement is committed or rolled back."""
 
+from typing import Any, Dict, List, Optional, Tuple
+from pathlib import Path
+
 import copy
 import numpy as np
 from PIL import Image
@@ -7,7 +10,9 @@ from shapely.geometry import box as shape_box
 from .geometry import raster, bounds
 
 
-def resolve_pattern_consensus(styles, checks, evidence):
+def resolve_pattern_consensus(
+    styles: Dict[str, Any], checks: Dict[str, Any], evidence: Dict[str, Any]
+) -> Dict[str, Any]:
     """Use an existing measurement only when the last source review agrees."""
     changes = {}
     for key, check in checks.items():
@@ -39,7 +44,12 @@ def resolve_pattern_consensus(styles, checks, evidence):
     return changes
 
 
-def commit_refinement(previous, proposed, checks, visibility_evidence=None):
+def commit_refinement(
+    previous: Dict[str, Any],
+    proposed: Dict[str, Any],
+    checks: Dict[str, Any],
+    visibility_evidence: Optional[Dict[str, Any]] = None,
+) -> Tuple[Any, ...]:
     """A correction is provisional until the existing post-edit critic accepts it."""
     result = copy.deepcopy(proposed)
     rejected = []
@@ -104,7 +114,14 @@ def commit_refinement(previous, proposed, checks, visibility_evidence=None):
     return result, rejected
 
 
-def visibility_changes(source, before, after, previous, proposed, geometries):
+def visibility_changes(
+    source: Path,
+    before: Path,
+    after: Path,
+    previous: Dict[str, Any],
+    proposed: Dict[str, Any],
+    geometries: Dict[str, Any],
+) -> Dict[str, Any]:
     """Report transparency-related pixel differences in existing renders.
 
     Only changed pixels inside a face whose opacity was reduced participate.
@@ -153,7 +170,14 @@ def visibility_changes(source, before, after, previous, proposed, geometries):
     return result
 
 
-def affected_review_units(units, table, previous, current, previous_order, current_order):
+def affected_review_units(
+    units: List[Any],
+    table: Dict[str, Any],
+    previous: Dict[str, Any],
+    current: Dict[str, Any],
+    previous_order: List[Any],
+    current_order: List[Any],
+) -> Tuple[Any, ...]:
     """Recheck changed targets and actual overlapping paint dependencies.
 
     Padded whole-object crops are context, not dependencies of every target.
@@ -179,7 +203,7 @@ def affected_review_units(units, table, previous, current, previous_order, curre
     return result, changed, reordered
 
 
-def order_feedback(key, value, order):
+def order_feedback(key: str, value: Optional[Dict[str, Any]], order: List[Any]) -> Optional[Dict[str, Any]]:
     """Use the existing critic's explicit order, irrespective of style verdict."""
     if not value or value.get('verdict') == 'uncertain':
         return value

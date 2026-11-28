@@ -8,7 +8,9 @@ from shapely.ops import unary_union
 from .stroke_geometry import arrow_strokes, resample  # noqa: F401  older modules import them from here
 
 
-def has_matching_heads(row, part, scene, styles):
+def has_matching_heads(
+    row: Dict[str, Any], part: Dict[str, Any], scene: Dict[str, Any], styles: Dict[str, Any]
+) -> bool:
     ends = []
     for end, head in zip(('start', 'end'), row.get('heads', ['none', 'none'])):
         actual = row.get('style', {}).get(end)

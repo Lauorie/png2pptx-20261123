@@ -4,6 +4,7 @@ The producer supplies original-image bbox coordinates and a mask crop frame.
 The same provider is shared by initial observations and bounded revisions.
 No network calls, per-object inference, or extra critic calls occur here.
 """
+from typing import Any, Dict, List, Sequence, Tuple
 import copy
 from pathlib import Path
 
@@ -13,20 +14,20 @@ from PIL import Image, ImageDraw
 from .common import save
 
 
-def area(b):
+def area(b: List[Any]) -> float:
     return max(0., b[2]-b[0])*max(0., b[3]-b[1])
 
 
-def overlap(a, b):
+def overlap(a: List[Any], b: List[Any]) -> float:
     return max(0., min(a[2], b[2])-max(a[0], b[0]))*max(0., min(a[3], b[3])-max(a[1], b[1]))
 
 
-def iou(a, b):
+def iou(a: List[Any], b: List[Any]) -> float:
     intersection = overlap(a, b)
     return intersection/max(1e-9, area(a)+area(b)-intersection)
 
 
-def local_box(box, crop, size):
+def local_box(box: List[Any], crop: List[Any], size: Sequence[Any]) -> List[Any]:
     return [(v-crop[i % 2]+.5)*size[i % 2]/(crop[i % 2+2]-crop[i % 2])-.5
             for i, v in enumerate(box)]
 
@@ -44,18 +45,17 @@ def project_mask(prediction, crop, size):
 
 
 class SamEvidence:
-    def __init__(self, groups, assets=(), *, region_limit=32, object_limit=3, object_iou=.45,
-                 min_mask_short_side=64, processor_resolution=1008):
+    def __init__(self, groups: List[Any], assets: Tuple[Any, ...]=(), *, region_limit: int=32, object_limit: int=3, object_iou: float=0.45, min_mask_short_side: int=64, processor_resolution: int=1008) -> None:
         self.groups = groups
         self.assets = assets
         self.region_limit, self.object_limit, self.object_iou = region_limit, object_limit, object_iou
         self.min_mask_short_side, self.processor_resolution = min_mask_short_side, processor_resolution
         self.inventory = []
 
-    def set_inventory(self, inventory):
+    def set_inventory(self, inventory: List[Any]) -> None:
         self.inventory = copy.deepcopy(inventory)
 
-    def eligible(self, group):
+    def eligible(self, group: Dict[str, Any]) -> bool:
         box = group['representative']['bbox']
         # An image asset owns its interior. This does not reject an enclosing container.
         return not any(overlap(box, a['bbox_2d'])/max(1e-9, area(box)) > .9
@@ -92,7 +92,7 @@ class SamEvidence:
         rows.sort(key=lambda pair: (-pair[0], -pair[1]['representative']['score'], pair[1]['id']))
         return [g for _, g in rows[:self.object_limit]]
 
-    def render(self, clean_path, groups, crop, path, *, masks):
+    def render(self, clean_path: Path, groups: List[Any], crop: List[Any], path: Path, *, masks: bool) -> List[Any]:
         with Image.open(clean_path) as im:
             image = im.convert('RGB'); size = image.size
         draw = ImageDraw.Draw(image)

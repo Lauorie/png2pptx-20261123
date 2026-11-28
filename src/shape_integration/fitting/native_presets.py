@@ -5,10 +5,12 @@ orientation lacks the top-right box corner; flips cover the other orientations.
 Unrepresentable geometry continues through the existing custom-path exporter.
 """
 
+from typing import Any, Dict, List, Optional
+
 import numpy as np
 
 
-def from_commands(commands):
+def from_commands(commands: List[Any]) -> Optional[Dict[str, Any]]:
     if not commands or commands[-1][0] != 'Z' or any(c[0] not in ('M', 'L', 'Z') for c in commands):
         return None
     if sum(c[0] == 'M' for c in commands) != 1:

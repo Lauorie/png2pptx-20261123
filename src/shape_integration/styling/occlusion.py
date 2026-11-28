@@ -1,5 +1,7 @@
 """Whole-component occlusion; internal part order belongs to geometry recovery."""
 
+from typing import Any, Dict, List, Tuple
+
 import heapq
 import numpy as np
 from shapely.geometry import GeometryCollection, Point, box
@@ -16,11 +18,11 @@ from .occlusion_paint_order import (
 PROTOCOL = 'shape_integration.component_occlusion.6'
 
 
-def relation_batches(pairs, limit):
+def relation_batches(pairs: List[Any], limit: int) -> List[Any]:
     """Never shrink unrelated overlap components into one model input crop."""
     parent = {}
 
-    def find(key):
+    def find(key: str) -> str:
         parent.setdefault(key, key)
         while parent[key] != key:
             parent[key] = parent[parent[key]]
@@ -37,7 +39,7 @@ def relation_batches(pairs, limit):
     return [group[i : i + limit] for group in components.values() for i in range(0, len(group), limit)]
 
 
-def discover(table, options):
+def discover(table: Dict[str, Any], options: Dict[str, Any]) -> Tuple[Any, ...]:
     geoms = {}
     issues = {}
     edges = []
@@ -110,7 +112,7 @@ def discover(table, options):
     }
 
 
-def order(scene, table, relations):
+def order(scene: Dict[str, Any], table: Dict[str, Any], relations: Dict[str, Any]) -> Dict[str, Any]:
     if relations.get('scope') != 'components':
         raise ValueError('Expected component occlusion relations; old part-level runs must stay frozen')
     owners = {k: p['object_id'] for k, p in table.items()}

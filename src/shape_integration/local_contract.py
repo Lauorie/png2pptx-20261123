@@ -1,3 +1,4 @@
+from typing import Any, Callable, Dict, List
 from PIL import Image, ImageDraw, ImageFont
 from native_qwen.element_protocol import KINDS
 from png2pptx.frames import scale_box
@@ -44,7 +45,7 @@ def candidate_overlay(clean, items, frame, work_box, path, source_size):
     im.save(path)
 
 
-def prompt_for(assignment, meta):
+def prompt_for(assignment: Dict[str, Any], meta: Dict[str, Any]) -> Dict[str, Any]:
     size = meta['actual_crop_input_size_px']
     return {
         'stage': 'visual_candidate_review',
@@ -88,8 +89,8 @@ def prompt_for(assignment, meta):
     }
 
 
-def validator(assigned, size):
-    def check(raw):
+def validator(assigned: List[Any], size: List[Any]) -> Callable[..., Any]:
+    def check(raw: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(raw, dict) or set(raw) != {'reviews', 'new_objects', 'uncertain', 'more_pending'}:
             raise ValueError('Expected reviews,new_objects,uncertain,more_pending')
         if not isinstance(raw['reviews'], list) or not isinstance(raw['new_objects'], list):

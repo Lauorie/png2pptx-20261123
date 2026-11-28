@@ -6,7 +6,7 @@ from scipy.optimize import minimize_scalar
 from . import lines
 
 
-def sample(array, xy, order=1):
+def sample(array: np.ndarray, xy: np.ndarray, order: int = 1) -> np.ndarray:
     xy = np.asarray(xy)
     if array.ndim == 2:
         return map_coordinates(array, [xy[..., 1], xy[..., 0]], order=order, mode='nearest')

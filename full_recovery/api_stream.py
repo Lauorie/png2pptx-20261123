@@ -1,12 +1,20 @@
 """Shape a request for the upstream API, reassemble its streamed reply, and pace request starts."""
 
+from typing import Any, Dict, List, Optional
+
 import copy
 import json
 import threading
 import time
 
 
-def payload_for_api(body, model, force_effort=None, service_tier=None, image_detail=None):
+def payload_for_api(
+    body: Dict[str, Any],
+    model: str,
+    force_effort: Optional[str] = None,
+    service_tier: Optional[str] = None,
+    image_detail: Optional[str] = None,
+) -> Dict[str, Any]:
     payload = copy.deepcopy(body)
     template = payload.pop('chat_template_kwargs', {})
     payload['model'] = model
@@ -51,7 +59,7 @@ class IncompleteStream(RuntimeError):
     pass
 
 
-def assemble(events):
+def assemble(events: List[Any]) -> Dict[str, Any]:
     content, reasoning, metadata = [], [], {}
     usage, finish, done = None, None, False
     for raw in events:
@@ -97,7 +105,7 @@ def assemble(events):
 class RequestPacer:
     """One start schedule and rate-limit cooldown shared by all relay threads."""
 
-    def __init__(self, interval=0.0, cooldown=0.0):
+    def __init__(self, interval: float = 0.0, cooldown: float = 0.0) -> None:
         self.interval, self.cooldown = max(0.0, float(interval)), max(0.0, float(cooldown))
         self.next_start = self.cooldown_until = 0.0
         self.lock = threading.Lock()
@@ -116,7 +124,7 @@ class RequestPacer:
                     return
             cancelled.wait(min(delay, 1.0, max(0.0, deadline - now)))
 
-    def limited(self, retry_after=None):
+    def limited(self, retry_after: Optional[float] = None) -> None:
         try:
             delay = max(self.cooldown, float(retry_after or 0))
         except (TypeError, ValueError):

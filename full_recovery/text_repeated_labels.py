@@ -1,10 +1,12 @@
 """Nominate complete labels that repeat elsewhere in the figure but were read only once."""
 
+from typing import Any, List, Optional
+
 import cv2
 import numpy as np
 
 
-def repeated_labels(rgb, rows, known, rendered):
+def repeated_labels(rgb: np.ndarray, rows: List[Any], known: np.ndarray, rendered: Optional[np.ndarray]) -> List[Any]:
     """Nominate complete repeated labels, including ink touching a node frame."""
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     height, width = gray.shape

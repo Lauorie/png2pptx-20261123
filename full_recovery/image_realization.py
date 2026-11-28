@@ -39,7 +39,7 @@ def realize_assets(
         if receipt.get('source_kind') in ('line', 'arrow') and receipt.get('status') in ('resolved', 'incomplete'):
             approved.update(c[6:] for c in receipt.get('candidate_ids', []) if c.startswith('arrow:'))
 
-    def one(asset):
+    def one(asset: Dict[str, Any]) -> None:
         if not asset.get('pending_edit'):
             return
         local = Path(asset['path']).parent

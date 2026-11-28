@@ -4,10 +4,12 @@ The axis is evidence indexing only; export always retains the original native
 path, including every dash and head. Networks and internal grids abstain.
 """
 
+from typing import Any, Dict, List, Optional
+
 import numpy as np
 
 
-def terminal_groups(lines, width=1.0):
+def terminal_groups(lines: List[Any], width: float = 1.0) -> List[Any]:
     """Disjoint shaft/head pairs inside one multi-route native path.
 
     Only unique exact terminal attachments bind a pair. Independent paths keep
@@ -25,7 +27,7 @@ def terminal_groups(lines, width=1.0):
     return [(a, b, found) for a, b, found in matches if counts[a] == counts[b] == 1]
 
 
-def terminal(lines, width):
+def terminal(lines: List[Any], width: float) -> Optional[Dict[str, Any]]:
     """Index a native shaft whose two short wings share its terminal tip.
 
     One wing may continue the shaft's subpath and the other start after M.
@@ -78,7 +80,7 @@ def terminal(lines, width):
     }
 
 
-def recognize(lines, width=1.0):
+def recognize(lines: List[Any], width: float = 1.0) -> Optional[Dict[str, Any]]:
     if len(lines) == 2:
         found = terminal(lines, width)
         if found is not None:

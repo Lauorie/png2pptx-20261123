@@ -1,17 +1,19 @@
 """Conservative identity evidence for independently fitted straight strokes."""
 
+from typing import Any, Dict, Optional
+
 import numpy as np
 from shape_integration.fitting.connectivity import node_pair
 
 
-def pattern(style):
+def pattern(style: Dict[str, Any]) -> str:
     value = style.get('dash', 'solid')
     if isinstance(value, dict):
         value = value.get('preset', value.get('type', 'solid'))
     return {'continuous': 'solid', 'dashed': 'dash', 'dotted': 'dot'}.get(value, value)
 
 
-def compatible(shape_style, arrow_style):
+def compatible(shape_style: Dict[str, Any], arrow_style: Dict[str, Any]) -> bool:
     if pattern(shape_style) != pattern(arrow_style):
         return False
     a, b = shape_style.get('width_px'), arrow_style.get('width_px')
@@ -25,11 +27,11 @@ def compatible(shape_style, arrow_style):
     return True
 
 
-def distinct_source_routes(rgb, a, b):
+def distinct_source_routes(rgb: np.ndarray, a: Dict[str, Any], b: Dict[str, Any]) -> bool:
     """Protect two independently visible paths even when they share both nodes."""
     from .stroke_geometry import distances
 
-    def supported(row, other):
+    def supported(row: Dict[str, Any], other: Dict[str, Any]) -> bool:
         points = np.asarray(row['points'], float)
         width = float(row.get('style', {}).get('width_px') or 1)
         radius = max(1.5, min(3.0, width / 2 + 1))
@@ -58,7 +60,9 @@ def distinct_source_routes(rgb, a, b):
     return supported(a, b) and supported(b, a)
 
 
-def separate_parallel_sources(rgb, a, b, color, tolerance, other_color=None):
+def separate_parallel_sources(
+    rgb: np.ndarray, a: np.ndarray, b: np.ndarray, color: str, tolerance: float, other_color: Optional[str] = None
+) -> bool:
     a, b = np.asarray(a, float), np.asarray(b, float)
     if a.shape != (2, 2) or b.shape != (2, 2):
         return False
@@ -96,7 +100,9 @@ def separate_parallel_sources(rgb, a, b, color, tolerance, other_color=None):
     return bool(np.argmin(abs(centers)) != np.argmin(abs(centers - shift)))
 
 
-def single_source_stroke(rgb, a, b, color, tolerance, width=1.0):
+def single_source_stroke(
+    rgb: np.ndarray, a: np.ndarray, b: np.ndarray, color: str, tolerance: float, width: float = 1.0
+) -> float:
     """Two predictions must bracket ONE observed stroke, not parallel routes.
 
     Discard junction/end regions. A normal strip with zero/multiple pigment

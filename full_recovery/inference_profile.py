@@ -1,5 +1,7 @@
 """Explicit, reversible inference profiles for newly prepared runs only."""
 
+from typing import Any, Dict, Optional, Tuple
+
 import copy
 
 
@@ -11,7 +13,15 @@ PROFILES = {
 }
 
 
-def apply(settings, shape, text, *, model, effort=None, profile='full'):
+def apply(
+    settings: Dict[str, Any],
+    shape: Dict[str, Any],
+    text: Dict[str, Any],
+    *,
+    model: str,
+    effort: Optional[str] = None,
+    profile: str = 'full',
+) -> Tuple[Any, ...]:
     if profile not in PROFILES:
         raise ValueError('Unknown critic profile: ' + profile)
     if effort not in (None, 'low', 'medium', 'high'):

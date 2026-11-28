@@ -1,5 +1,7 @@
 """CPU rjob owner for a fresh complete PPT batch, hosted GLM and shared SAM."""
 
+from typing import Any, Dict, Optional, Tuple
+
 import argparse
 import fcntl
 import hashlib
@@ -20,11 +22,11 @@ from full_recovery.api_gateway import ApiRelay
 from full_recovery.api_budget import BudgetGuard, BudgetPaused
 
 
-def read(path):
+def read(path: Path) -> Dict[str, Any]:
     return json.loads(Path(path).read_text())
 
 
-def read_progress(path, previous=None):
+def read_progress(path: Path, previous: Optional[Dict[str, Any]] = None) -> Tuple[Any, ...]:
     """Progress is telemetry; an incomplete legacy write must not kill work."""
     try:
         value = read(path)

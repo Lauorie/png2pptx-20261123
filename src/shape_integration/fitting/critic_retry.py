@@ -1,11 +1,14 @@
 """Repair pure metadata errors without repeating the visual assessment."""
 
+from typing import Any, Callable, Dict, List, Optional
+from pathlib import Path
+
 import copy
 
 from ..common import read
 
 
-def known_fields(raw, spec):
+def known_fields(raw: Optional[Dict[str, Any]], spec: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Projection ONLY for error classification, never an accepted response."""
     if not isinstance(raw, dict):
         return raw
@@ -24,8 +27,10 @@ def known_fields(raw, spec):
     return out
 
 
-def retry_builder(system, prompt, images, validator):
-    def build(folder, error):
+def retry_builder(
+    system: str, prompt: Dict[str, Any], images: List[Any], validator: Callable[..., Any]
+) -> Callable[..., Any]:
+    def build(folder: Path, error: str) -> Dict[str, Any]:
         content = (folder / 'content.txt').read_text() if (folder / 'content.txt').exists() else None
         raw = read(folder / 'parsed_response.json') if (folder / 'parsed_response.json').exists() else None
         projected = known_fields(raw, prompt['output_schema'])
@@ -47,7 +52,7 @@ def retry_builder(system, prompt, images, validator):
                 pass
             else:
 
-                def preserve_uncertainty(value):
+                def preserve_uncertainty(value: Dict[str, Any]) -> Dict[str, Any]:
                     result = validator(value)
                     if result != conservative:
                         raise ValueError('decision repair must preserve all findings and material uncertainty')
@@ -94,7 +99,7 @@ def retry_builder(system, prompt, images, validator):
                 pass
         if format_only:
 
-            def preserve_findings(value):
+            def preserve_findings(value: Dict[str, Any]) -> Dict[str, Any]:
                 result = validator(value)
                 for key in projected:
                     if key == 'notes':

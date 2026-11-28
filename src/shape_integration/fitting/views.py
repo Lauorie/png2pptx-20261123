@@ -1,5 +1,7 @@
 """Review observed points and fitted parts on the exact frozen clean crop."""
 
+from typing import Any, Dict, List, Sequence, Tuple
+
 from pathlib import Path
 import math
 
@@ -12,7 +14,7 @@ REVIEW_PALETTE = PALETTE + ['#92462f', '#008c99', '#657300', '#9d4b98', '#4c5361
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 
 
-def repeated_details(local, job, folder):
+def repeated_details(local: Dict[str, Any], job: Dict[str, Any], folder: Path) -> List[Any]:
     """Bounded, aligned detail views for the existing geometry review.
 
     A network can also be a long repeated layout. Connections must not replace
@@ -85,7 +87,9 @@ def repeated_details(local, job, folder):
     return images
 
 
-def geometry_only(local, size, output, width=3, *, labels=True):
+def geometry_only(
+    local: Dict[str, Any], size: Sequence[Any], output: Path, width: int = 3, *, labels: bool = True
+) -> None:
     """A prediction-only view must never inherit source fills or require point metadata."""
     image = Image.new('RGB', tuple(size), 'white')
     draw = ImageDraw.Draw(image)
@@ -115,7 +119,7 @@ def geometry_only(local, size, output, width=3, *, labels=True):
     image.save(output)
 
 
-def inspection_style(size, sizing):
+def inspection_style(size: Tuple[Any, ...], sizing: Dict[str, Any]) -> Dict[str, Any]:
     """Line width and point radius grow linearly from 3 to 6 crop pixels."""
     low = sizing.get('crop_min_long_edge', 1080)
     high = sizing.get('crop_max_long_edge', 2048)
@@ -137,13 +141,13 @@ def inspection_style(size, sizing):
     }
 
 
-def comparison(clean_path, raw, result, output_path):
+def comparison(clean_path: Path, raw: Dict[str, Any], result: Dict[str, Any], output_path: Path) -> None:
     clean = Image.open(clean_path).convert('RGB')
     size = clean.size
     clean.thumbnail((540, 540), Image.Resampling.LANCZOS)
     sx, sy = clean.width / size[0], clean.height / size[1]
 
-    def xy(point):
+    def xy(point: List[Any]) -> Tuple[Any, ...]:
         return ((point[0] + 0.5) * sx - 0.5, (point[1] + 0.5) * sy - 0.5)
 
     observed = clean.copy()

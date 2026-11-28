@@ -5,13 +5,15 @@ These source crops help read glyphs, orientation and script placement; they neve
 new geometry, choose a formula, or add a model stage.
 """
 
+from typing import Any, List
+
 from pathlib import Path
 import math
 
 from PIL import Image, ImageDraw
 
 
-def images(units, clean_path, folder):
+def images(units: List[Any], clean_path: Path, folder: Path) -> List[Any]:
     from shape_integration.common import save
 
     folder = Path(folder)

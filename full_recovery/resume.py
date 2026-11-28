@@ -4,12 +4,20 @@ Only completed stages are linked read-only by their consumers. Interrupted stage
 start in fresh directories so changed budgets/prompts cannot collide with traces.
 """
 
+from typing import Any, Dict, Sequence, Tuple
+
 import json
 from pathlib import Path
 from .compose import sha, COMPOSITION_PROTOCOL
 
 
-def stage_completed(source, target, repair_shapes=(), *, reuse_stages=('arrow', 'text', 'shape', 'composition')):
+def stage_completed(
+    source: Path,
+    target: Path,
+    repair_shapes: Sequence[Any] = (),
+    *,
+    reuse_stages: Tuple[Any, ...] = ('arrow', 'text', 'shape', 'composition'),
+) -> Dict[str, Any]:
     source = Path(source).resolve()
     target = Path(target).resolve()
     read = lambda p: json.loads(p.read_text())
@@ -17,7 +25,7 @@ def stage_completed(source, target, repair_shapes=(), *, reuse_stages=('arrow', 
     items = read(target / 'source_manifest.json')['images']
     records = []
 
-    def link(src, dst, kind, ident):
+    def link(src: Path, dst: Path, kind: str, ident: str) -> None:
         if dst.exists():
             raise ValueError('Resume destination already exists: ' + str(dst))
         dst.parent.mkdir(parents=True, exist_ok=True)

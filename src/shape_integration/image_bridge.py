@@ -1,5 +1,8 @@
 """Use the symlinked image pipeline for detection only, sharing the API limiter."""
 
+from typing import Any, Dict
+from pathlib import Path
+
 from argparse import Namespace
 from png2pptx.images import pipeline
 from .common import read
@@ -19,7 +22,7 @@ def configure(runtime):
     pipeline.review_boundaries = BoundaryScheduler(runtime.config['api_concurrency'])
 
 
-def detect(source, root, config):
+def detect(source: Path, root: Path, config: Dict[str, Any]) -> Dict[str, Any]:
     options = config['image_detection']
     args = Namespace(
         image=source,

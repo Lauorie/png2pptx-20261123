@@ -6,13 +6,13 @@ native survivor for every member; residual misalignment remains explicit.
 No new line or arrow geometry is generated.
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 from collections import defaultdict
 
 import numpy as np
 
 
-def simple(row):
+def simple(row: Dict[str, Any]) -> Optional[int]:
     style = row.get('style', {})
     dash = style.get('dash', 'solid')
     if isinstance(dash, dict):

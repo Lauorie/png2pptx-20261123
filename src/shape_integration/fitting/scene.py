@@ -1,5 +1,7 @@
 """Assemble immutable object revisions in original coordinates; export geometry."""
 
+from typing import Any, Callable, Dict, List, Optional
+
 import copy
 import json
 import math
@@ -21,7 +23,7 @@ from .paths import sample_commands, command_strokes
 from .views import PALETTE
 
 
-def native_parameters(part, frame):
+def native_parameters(part: Dict[str, Any], frame: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Exact affine primitive transport; never average unequal x/y scales."""
     if '_preserved_native_parameters_original' in part:
         return copy.deepcopy(part['_preserved_native_parameters_original'])
@@ -184,7 +186,7 @@ def exportable(scene, accepted_only=False):
         yield obj, parts, PALETTE[index % len(PALETTE)]
 
 
-def svg(scene, accepted_only=False):
+def svg(scene: Dict[str, Any], accepted_only: bool = False) -> str:
     w, h = scene['source_size']
     lines = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="-0.5 -0.5 {w} {h}">',
@@ -254,7 +256,14 @@ def paint_exportable(scene, accepted_only=False, paint_order=None):
         yield obj, parts, color, name
 
 
-def write_pptx(scene, path, accepted_only=False, *, style_writer=None, paint_order=None):
+def write_pptx(
+    scene: Dict[str, Any],
+    path: Path,
+    accepted_only: bool = False,
+    *,
+    style_writer: Optional[Callable[..., Any]] = None,
+    paint_order: Optional[List[Any]] = None,
+) -> Dict[str, Any]:
     prs = Presentation()
     w, h = scene['source_size']
     scale = Inches(13.333333) / w
@@ -328,7 +337,7 @@ def write_pptx(scene, path, accepted_only=False, *, style_writer=None, paint_ord
     return counts
 
 
-def export(scene, folder, source):
+def export(scene: Dict[str, Any], folder: Path, source: Path) -> Dict[str, Any]:
     import cairosvg
 
     with Image.open(source) as im:

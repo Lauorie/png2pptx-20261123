@@ -4,10 +4,15 @@ Only measured simple source enclosures participate. A rectangular image bbox
 alone never authorizes hiding an external connection.
 """
 
+from typing import Any, List, Tuple
+from pathlib import Path
+
 import numpy as np
 
 
-def reconcile(assets, arrows, source, dropped, texts=()):
+def reconcile(
+    assets: List[Any], arrows: List[Any], source: Path, dropped: List[Any], texts: Tuple[Any, ...] = ()
+) -> Tuple[Any, ...]:
     from .handoff import source_occlusion
 
     parts = {}

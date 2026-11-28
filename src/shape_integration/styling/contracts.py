@@ -1,18 +1,20 @@
 """Small style contracts; independent rows survive unrelated field failures."""
 
+from typing import Any, Dict
+
 import math
 import re
 from collections import Counter
 from .geometry import closed
 
 
-def color(value):
+def color(value: str) -> str:
     if not isinstance(value, str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', value):
         raise ValueError('must be #RRGGBB or null')
     return value.upper()
 
 
-def number(value, name, positive=False):
+def number(value: float, name: str, positive: bool = False) -> float:
     if type(value) not in (int, float) or not math.isfinite(value) or (positive and value <= 0):
         raise ValueError(name + ': must be a finite ' + ('positive ' if positive else '') + 'number')
     return float(value)
@@ -71,7 +73,7 @@ def style(row, part, candidates=None):
     return result
 
 
-def to_source_pixels(value, source_to_crop_scale):
+def to_source_pixels(value: Dict[str, Any], source_to_crop_scale: float) -> Dict[str, Any]:
     """Normalize one validated model style once; rule styles never pass here."""
     scale = number(source_to_crop_scale, 'source_to_crop_scale', True)
     result = dict(value)

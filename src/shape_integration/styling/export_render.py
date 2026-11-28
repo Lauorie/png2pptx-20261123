@@ -1,5 +1,7 @@
 """Render native shapes to pixels through the office renderer."""
 
+from typing import Any, Sequence, Tuple
+
 import fcntl
 import os
 import shutil
@@ -19,7 +21,7 @@ PDF_CROP_PROTOCOL = 'direct_pdf_crop.1'
 _PDF_LOCK = threading.Lock()
 
 
-def render_native(pptx, output, size, timeout=180):
+def render_native(pptx: Path, output: Path, size: Sequence[Any], timeout: float = 180) -> Path:
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     cmd = [
@@ -78,7 +80,14 @@ def render_native(pptx, output, size, timeout=180):
     return output.parent / 'native.png'
 
 
-def render_pdf_crop(pdf, source_size, box, size, scale, offset):
+def render_pdf_crop(
+    pdf: Path,
+    source_size: Tuple[Any, ...],
+    box: Sequence[Any],
+    size: Tuple[Any, ...],
+    scale: float,
+    offset: Sequence[Any],
+) -> Tuple[Any, ...]:
     """Rasterize the actual PPT PDF once, on the CLEAN crop's pixel grid.
 
     Map the full PDF page to original-image coordinates, then apply exactly the

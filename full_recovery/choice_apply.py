@@ -1,10 +1,12 @@
 """Apply reviewed choices: keep the selected branch in each overlap and everything outside it."""
 
+from typing import Any, Dict, List
+
 import numpy as np
 from .handoff import distances
 
 
-def apply_choices(rows, choices):
+def apply_choices(rows: List[Any], choices: List[Any]) -> Dict[str, Any]:
     """Keep the selected branch within each overlap; preserve everything outside."""
     table = {r['id']: r for r in rows}
     removed = []

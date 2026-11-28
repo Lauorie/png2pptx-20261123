@@ -1,5 +1,7 @@
 """Font-file measurement and optional one-batch native metrics; no VLM sizes."""
 
+from typing import Any, Dict, Tuple
+
 import math
 import subprocess
 from functools import lru_cache
@@ -10,7 +12,7 @@ from ..common import save
 
 
 @lru_cache(maxsize=64)
-def resolve_font(family, bold=False, italic=False):
+def resolve_font(family: str, bold: bool = False, italic: bool = False) -> Dict[str, Any]:
     pattern = family + ':weight=' + ('bold' if bold else 'regular') + ':slant=' + ('italic' if italic else 'roman')
     proc = subprocess.run(
         ['fc-match', '-f', '%{file}\n%{family[0]}\n', pattern], capture_output=True, text=True, check=True, timeout=10
@@ -21,7 +23,7 @@ def resolve_font(family, bold=False, italic=False):
     return {'requested': family, 'resolved': actual, 'path': path, 'fallback': actual.casefold() != family.casefold()}
 
 
-def pillow_metrics(row, size=24.0):
+def pillow_metrics(row: Dict[str, Any], size: float = 24.0) -> Dict[str, Any]:
     """Measure scripted runs on a shared baseline in a high-resolution font."""
     font_info = resolve_font(row['font'], row['bold'], row['italic'])
     cursor = 0.0
@@ -150,7 +152,7 @@ def native_metrics(rows, folder, slots, opt):
     return output
 
 
-def compact_frame_geometry(measurement, size):
+def compact_frame_geometry(measurement: Dict[str, Any], size: float) -> Tuple[Any, ...]:
     """Keep the native line origin, with room only for ink and rounding.
 
     Native metrics include the font's ascent/baseline offset. Positive insets
@@ -167,7 +169,7 @@ def compact_frame_geometry(measurement, size):
     return width, height, [left, top, 0.0, 0.0]
 
 
-def tighten_frame(row):
+def tighten_frame(row: Dict[str, Any]) -> Dict[str, Any]:
     """Shrink a saved layout without refitting its font, bbox or visible origin."""
     fw, fh, insets = compact_frame_geometry(row['layout']['measurement'], row['font_size_px'])
     x, y, w, h = row['frame_px']
@@ -188,7 +190,7 @@ def tighten_frame(row):
     }
 
 
-def fit(row, measurement, fraction=0.98):
+def fit(row: Dict[str, Any], measurement: Dict[str, Any], fraction: float = 0.98) -> Dict[str, Any]:
     """Fit rotated ink, then compensate the Office frame's ink offset."""
     b = row['bbox_2d']
     bw = b[2] - b[0] + 1

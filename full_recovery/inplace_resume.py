@@ -5,6 +5,8 @@ the adapter and replacement input documents; the original worker still verifies
 every original snapshot hash before execution.
 """
 
+from typing import Any, Callable, Dict, List, Union
+
 import argparse
 import hashlib
 import importlib
@@ -17,15 +19,15 @@ import sys
 import time
 
 
-def read(path):
+def read(path: Path) -> Dict[str, Any]:
     return json.loads(Path(path).read_text())
 
 
-def sha(path):
+def sha(path: Union[str, Path]) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def verify_spec(path):
+def verify_spec(path: Path) -> Dict[str, Any]:
     spec = read(path)
     for name, digest in spec['artifacts'].items():
         if sha(name) != digest:
@@ -36,16 +38,16 @@ def verify_spec(path):
     return spec
 
 
-def input_reader(spec):
+def input_reader(spec: Dict[str, Any]) -> Callable[..., Any]:
     mapping = {str(Path(k).resolve()): Path(v) for k, v in spec['inputs'].items()}
 
-    def load(path):
+    def load(path: Path) -> Dict[str, Any]:
         return read(mapping.get(str(Path(path).resolve()), path))
 
     return load
 
 
-def recover_transport_cache(root):
+def recover_transport_cache(root: Path) -> List[Any]:
     """Archive only failed transient image calls, never successful/schema calls.
 
     The detector otherwise rethrows persisted errors without issuing a request.

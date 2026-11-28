@@ -1,5 +1,7 @@
 """Adapted from native_qwen.element_protocol text task; no model font sizes."""
 
+from typing import Any, Dict, List, Sequence
+
 from . import PROTOCOL, FONTS
 
 SYSTEM = (
@@ -8,7 +10,15 @@ SYSTEM = (
 )
 
 
-def recognize(size, *, local=False, known=(), assets=False, max_regions=8, default_font=FONTS[0]):
+def recognize(
+    size: List[Any],
+    *,
+    local: bool = False,
+    known: Sequence[Any] = (),
+    assets: bool = False,
+    max_regions: int = 8,
+    default_font: str = FONTS[0],
+) -> Dict[str, Any]:
     prompt = {
         'protocol': PROTOCOL,
         'task': 'Read every visible text line and locate its tight ink bbox.',

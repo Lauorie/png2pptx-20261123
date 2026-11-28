@@ -13,7 +13,7 @@ from . import PROTOCOL, options
 from .controller import run_case
 
 
-def base_ppt(case):
+def base_ppt(case: Path) -> Path:
     return next(
         (
             case / p

@@ -1,5 +1,7 @@
 """Reuse native text glyphs; composition only selects labels and their backing."""
 
+from typing import Any, List, Set, Tuple
+
 from pathlib import Path
 import re
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -37,7 +39,7 @@ def remove_plain_text(source, output, ids):
             archive.writestr(name, data)
 
 
-def exact_audit_duplicates(rows):
+def exact_audit_duplicates(rows: List[Any]) -> Tuple[Any, ...]:
     """An audit recall must not duplicate an already localized occurrence.
 
     Match the complete literal content and exact original-source glyph box.
@@ -76,7 +78,7 @@ def exact_audit_duplicates(rows):
     return sorted(set(dropped)), audit
 
 
-def select_native_text(source, output, rows):
+def select_native_text(source: Path, output: Path, rows: List[Any]) -> None:
     """Preserve paragraphs, metrics, OMML and fallbacks from the supplied PPTX.
 
     A scene is a composition index, not a portable serialization of every
@@ -159,7 +161,7 @@ def select_native_text(source, output, rows):
             archive.writestr(name, data)
 
 
-def remove_plain_text(source, output, ids):
+def remove_plain_text(source: Path, output: Path, ids: Set[Any]) -> None:
     """Remove uniquely named plain labels while retaining every other OPC part."""
     source, output = Path(source), Path(output)
     if source.resolve() == output.resolve():

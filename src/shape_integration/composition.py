@@ -4,6 +4,8 @@ No inference, image editing, re-OCR or geometry modification happens here.
 Image registries are resolved through saved run provenance, never by image ID.
 """
 
+from typing import Any, Dict, List, Tuple
+
 import hashlib
 import math
 import re
@@ -29,7 +31,7 @@ SOURCE_KEYS = (
 )
 
 
-def resolve_registry(workspace, run, item):
+def resolve_registry(workspace: Path, run: Path, item: Dict[str, Any]) -> Tuple[Any, ...]:
     """Prefer the case's own registry, then follow its declared source lineage."""
     workspace = Path(workspace)
     queue = [Path(run).resolve()]
@@ -70,7 +72,7 @@ def resolve_registry(workspace, run, item):
     raise ValueError('No image registry in source lineage for ' + item['id'])
 
 
-def base_ppt(case, *, with_text=True, with_images=True):
+def base_ppt(case: Path, *, with_text: bool = True, with_images: bool = True) -> Path:
     paths = []
     if with_text and with_images:
         paths.append('complete/combined.pptx')
@@ -94,7 +96,7 @@ def is_text(shape):
     return bool(shape._element.xpath('.//*[local-name()="oMath" or local-name()="oMathPara"]'))
 
 
-def inject(assets, size, base, path):
+def inject(assets: List[Any], size: List[Any], base: Path, path: Path) -> Dict[str, Any]:
     base = Path(base)
     path = Path(path)
     if base.resolve() == path.resolve():

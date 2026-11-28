@@ -4,6 +4,9 @@ Only coincident intrinsic strokes and fully represented operator glyphs are
 deduplicated. Containers, labels and neighbouring occurrences stay intact.
 """
 
+from typing import Any, Dict, Optional
+from pathlib import Path
+
 import math
 import numpy as np
 from .stroke_geometry import distances, strokes  # noqa: F401  older modules import them from here
@@ -25,7 +28,16 @@ from .duplicate_text import (
 from .source_occlusion import source_occlusion  # noqa: F401  older modules import them from here
 
 
-def reconcile(scene, style_data, arrow_scene, text_scene, source=None, *, quality=None, texture=None):
+def reconcile(
+    scene: Dict[str, Any],
+    style_data: Dict[str, Any],
+    arrow_scene: Dict[str, Any],
+    text_scene: Dict[str, Any],
+    source: Optional[Path] = None,
+    *,
+    quality: Optional[Dict[str, Any]] = None,
+    texture: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     styles = {k: v['style'] for k, v in style_data['parts'].items()}
     quality = quality or {}
     texture = texture or {}

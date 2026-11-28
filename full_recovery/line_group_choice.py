@@ -4,7 +4,7 @@ Geometric nomination is fallible. Unresolved groups retain their union and stay
 explicitly unresolved; another existence review cannot override that abstention.
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, List, Sequence, Tuple
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw
 BATCH_SIZE = 6
 
 
-def eligible(rows, nominations=()):
+def eligible(rows: List[Any], nominations: Sequence[Any] = ()) -> bool:
     # Whole-branch choice is useful for one route versus its complementary
     # pieces. A transitive group containing duplicates within a branch needs
     # an independently editable subset, not all-or-nothing provenance choice.
@@ -146,7 +146,7 @@ def validate(raw, prepared):
     return {'groups': result}
 
 
-def validate_batch(raw, prepared):
+def validate_batch(raw: Dict[str, Any], prepared: Dict[str, Any]) -> Dict[str, Any]:
     """Keep independently valid groups; failed rows have no deletion authority."""
     from collections import Counter
 
@@ -267,7 +267,7 @@ def compare(groups, table, clean, native, evidence, contexts, folder, runtime):
             batches.append([])
         batches[-1].append(entry)
 
-    def one(item):
+    def one(item: Tuple[Any, ...]) -> Tuple[Any, ...]:
         index, batch = item
         stage = runtime.for_stage(reasoning_effort='low', request_timeout_seconds=600, shape_schema_retries=0)
         try:

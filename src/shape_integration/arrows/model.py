@@ -1,5 +1,8 @@
 """Use the shared deadline/limiter; exact saved-response format feedback once."""
 
+from typing import Any, Callable, Dict
+from pathlib import Path
+
 from ..common import read, save, sha, digest
 from .prompts import SYSTEM
 
@@ -45,7 +48,7 @@ def ask(runtime, folder, prompt, images, validator, opt):
     )
 
 
-def validate_response(raw, validator, folder):
+def validate_response(raw: Dict[str, Any], validator: Callable[..., Any], folder: Path) -> Dict[str, Any]:
     """Unwrap the observed prompt-echo envelope only; keep full semantic validation."""
     fields = {'objects', 'status', 'points', 'paths', 'verdict', 'styles', 'heads'}
     if isinstance(raw, dict) and not fields.intersection(raw) and isinstance(raw.get('output'), dict):

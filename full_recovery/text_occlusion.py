@@ -6,7 +6,7 @@ shape trimming, broad image-error optimisation or extra pipeline is involved.
 """
 
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 import copy
 import math
 from concurrent.futures import ThreadPoolExecutor
@@ -31,7 +31,7 @@ from .text_occlusion_fill import safe_fill, visible_padding_stroke, visible_sour
 PROTOCOL = 'source_text_stroke_fill.8'
 
 
-def write_backings(path, rows, size):
+def write_backings(path: Path, rows: List[Any], size: Tuple[Any, ...]) -> None:
     """Native label backings precede every glyph, including Office equations."""
     from zipfile import ZipFile, ZIP_DEFLATED
     from lxml import etree
@@ -72,7 +72,7 @@ def write_backings(path, rows, size):
             archive.writestr(name, data)
 
 
-def validate(raw, candidates, palette):
+def validate(raw: Dict[str, Any], candidates: Dict[str, Any], palette: List[Any]) -> Dict[str, Any]:
     if not isinstance(raw, dict) or set(raw) != {'decision', 'fill', 'occluded_parts', 'evidence'}:
         raise ValueError('Return decision, fill, occluded_parts and evidence only')
     if raw['decision'] not in ('transparent', 'fill', 'unresolved'):
@@ -173,7 +173,7 @@ def review_rows(
 ) -> List[Dict[str, Any]]:
     """Review the paint under each text row, eight at a time; return one audit row per text."""
 
-    def review(row):
+    def review(row: Dict[str, Any]) -> Dict[str, Any]:
         if review_ids is not None and row['id'] not in review_ids:
             return {'text_id': row['id'], 'applied': False, 'model_calls': 0, 'selection': 'outside_requested_review'}
         keys = frame_candidates(row, scene, styles)

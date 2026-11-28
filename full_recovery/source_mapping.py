@@ -1,5 +1,7 @@
 """Ask which native parts realise each observed source object, in bounded batches."""
 
+from typing import Any, Dict, List, Optional, Sequence, Set
+
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import numpy as np
@@ -7,7 +9,7 @@ from PIL import Image, ImageDraw
 from .source_mapping_validation import validate_mapping  # noqa: F401  older modules import them from here
 
 
-def detail_coordinates(content, crop_box, size):
+def detail_coordinates(content: Dict[str, Any], crop_box: Sequence[Any], size: Sequence[Any]) -> Dict[str, Any]:
     """All model-facing geometry uses the pixels of the supplied detail images.
 
     Canonical source identities and the parent-view ledger remain unchanged.
@@ -20,7 +22,7 @@ def detail_coordinates(content, crop_box, size):
     def points(values):
         return ((np.asarray(values, float) - origin + 0.5) * scale - 0.5).round(4).tolist()
 
-    def bbox(values):
+    def bbox(values: List[Any]) -> List[Any]:
         return np.asarray(points(np.asarray(values).reshape(2, 2))).reshape(4).tolist()
 
     for obj in result['source_objects']:
@@ -46,7 +48,7 @@ def detail_coordinates(content, crop_box, size):
     return result
 
 
-def merge_mapping_receipt(target, row):
+def merge_mapping_receipt(target: Dict[str, Any], row: Dict[str, Any]) -> None:
     """An uncertain residual batch cannot revoke earlier verified selections."""
     fields = ('candidate_ids', 'keep_ids', 'drop_prior_ids', 'status', 'reason')
     history = target.setdefault(
@@ -113,7 +115,13 @@ def select_mapping(runtime, local, prompt, images, objects, aliases, assets, box
     if current:
         groups.append((current, included))
 
-    def request(index, targets, keys, residual=False, previous=None):
+    def request(
+        index: int,
+        targets: List[Any],
+        keys: Set[Any],
+        residual: bool = False,
+        previous: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         supplied = dict(list((k, aliases[k]) for k in aliases if k in keys)[:64])
         prior = {k: v['keep_ids'] for k, v in (previous or {}).items()}
         if previous is not None:
@@ -218,7 +226,7 @@ def select_mapping(runtime, local, prompt, images, objects, aliases, assets, box
             if display_size is not None:
                 content = detail_coordinates(content, crop_box, display_size)
 
-        def validate_batch(value):
+        def validate_batch(value: Dict[str, Any]) -> Dict[str, Any]:
             return validate_mapping(value, targets, supplied, assets, prior=prior, allow_omissions=True)
 
         result = mapper.call(

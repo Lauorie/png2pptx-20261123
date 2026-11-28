@@ -6,6 +6,8 @@ without source-image confirmation. Object checks share the normal revision
 budget and do not introduce another reconstruction loop.
 """
 
+from typing import Any, Callable, Dict, List
+
 import copy
 from pathlib import Path
 
@@ -132,7 +134,7 @@ class FixedSamEvidence(GuidedSamEvidence):
         return rows[: self.region_limit], len(rows)
 
     @staticmethod
-    def _identity_boxes(candidate):
+    def _identity_boxes(candidate: Dict[str, Any]) -> List[Any]:
         # Coverage knows actual output. A registered but empty fit does not
         # represent visible geometry; regional discovery only knows identity.
         if 'fitted_part_boxes' in candidate:
@@ -141,7 +143,9 @@ class FixedSamEvidence(GuidedSamEvidence):
             return [candidate['fitted_bbox_2d']] if candidate['fitted_bbox_2d'] else []
         return [candidate['bbox_2d']]
 
-    def review_validator(self, base, folder, existing, *, isolate_coverage_conflicts=False):
+    def review_validator(
+        self, base: Callable[..., Any], folder: Path, existing: List[Any], *, isolate_coverage_conflicts: bool = False
+    ) -> Callable[..., Any]:
         path = Path(folder) / 'sam_evidence.json'
         evidence = read(path)
         measurements = {r['id']: r for r in evidence['shown']}
@@ -159,7 +163,7 @@ class FixedSamEvidence(GuidedSamEvidence):
                 (v + 0.5) * (crop[i % 2 + 2] - crop[i % 2]) / size[i % 2] + crop[i % 2] - 0.5 for i, v in enumerate(box)
             ]
 
-        def validate(raw):
+        def validate(raw: Dict[str, Any]) -> Dict[str, Any]:
             raw = copy.deepcopy(raw)
             conflicts = raw.pop('sam_coverage_conflicts', [])
             rows = raw.pop('sam_decisions', None)

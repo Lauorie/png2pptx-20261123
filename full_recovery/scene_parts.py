@@ -1,7 +1,9 @@
 """Which native parts of a scene survive, and the id each one carries in the slide."""
 
+from typing import Any, Dict
 
-def surviving_scene(scene, plan):
+
+def surviving_scene(scene: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
     """Read the same surviving disconnected strokes as the native merge."""
     dropped = set(plan.get('drop_shape_keys', ()))
     suppression = plan.get('shape_subpath_suppression', {})
@@ -32,7 +34,7 @@ def surviving_scene(scene, plan):
     return {**scene, 'parts': parts}
 
 
-def json_part_id(key):
+def json_part_id(key: str) -> str:
     # Canonical scene keys contain provenance, owner and local part ID.
     import json
 

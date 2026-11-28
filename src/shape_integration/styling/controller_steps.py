@@ -1,5 +1,7 @@
 """Steps of styling one figure: fit a style key, apply it, render the result."""
 
+from typing import Any, Dict, Optional, Sequence
+
 import copy
 import time
 from contextlib import nullcontext
@@ -11,7 +13,17 @@ from .width_limit import limit as limit_width
 from .stroke_fit import fit as fit_stroke
 
 
-def observed_order(table, geoms, relations, key, behind=(), in_front_of=(), origin='critic', *, scene=None):
+def observed_order(
+    table: Dict[str, Any],
+    geoms: Dict[str, Any],
+    relations: Dict[str, Any],
+    key: str,
+    behind: Sequence[Any] = (),
+    in_front_of: Sequence[Any] = (),
+    origin: str = 'critic',
+    *,
+    scene: Optional[Dict[str, Any]] = None,
+) -> bool:
     """Apply a part observation only to its named parts, including across owners."""
     before = copy.deepcopy((relations.get('internal_model_edges', []), relations.get('cross_part_model_edges', [])))
     edges = list(relations.get('internal_model_edges', []))

@@ -1,5 +1,7 @@
 """Small shared utilities; import the unchanged reference geometry implementation."""
 
+from typing import Any, Dict
+
 import copy
 import hashlib
 import json
@@ -23,11 +25,11 @@ CODE_ROOT = (
 sys.path[:0] = [str(CODE_ROOT / 'src'), str(CODE_ROOT / 'vendor')]
 
 
-def read(path):
+def read(path: Path) -> Dict[str, Any]:
     return json.loads(Path(path).read_text())
 
 
-def save(path, value):
+def save(path: Path, value: Dict[str, Any]) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + '.tmp')
@@ -35,7 +37,7 @@ def save(path, value):
     tmp.replace(path)
 
 
-def sha(path):
+def sha(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 

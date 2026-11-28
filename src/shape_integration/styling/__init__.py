@@ -1,5 +1,7 @@
 """Fixed-geometry style recovery. Model acceptance is not visual ground truth."""
 
+from typing import Any, Dict
+
 import math
 
 DEFAULTS = {
@@ -38,7 +40,7 @@ DEFAULTS = {
 }
 
 
-def options(config):
+def options(config: Dict[str, Any]) -> Dict[str, Any]:
     result = {**DEFAULTS, **config.get('styling', {})}
     result['image_ownership_stage'] = config.get('image_ownership_stage', 'prefit')
     from .width_limit import validate

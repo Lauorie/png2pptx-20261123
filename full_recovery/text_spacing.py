@@ -5,10 +5,12 @@ baseline labels use spaces consistently in text, runs, measurement and export.
 Explicit multiline/stacked/formula layout keeps its original structure.
 """
 
+from typing import Any, Dict
+
 from copy import deepcopy
 
 
-def normalize(row):
+def normalize(row: Dict[str, Any]) -> Dict[str, Any]:
     if (
         row.get('kind', 'text') != 'text'
         or row.get('layout_mode', 'single_line') != 'single_line'

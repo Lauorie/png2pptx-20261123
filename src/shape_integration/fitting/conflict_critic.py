@@ -1,5 +1,7 @@
 """Bounded source observation when a revision retypes an existing primitive."""
 
+from typing import Any, Dict, List
+
 import math
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -7,7 +9,7 @@ from ..common import read, save
 from .paths import command_strokes
 
 
-def changed_primitives(before, after):
+def changed_primitives(before: Dict[str, Any], after: Dict[str, Any]) -> List[Any]:
     # A context request explicitly rejected the completeness of the old crop.
     # Its clipped primitive cannot veto the newly observed complete contour.
     if before.get('frame', {}).get('crop_bounds_global_half_open') != after.get('frame', {}).get(
@@ -95,7 +97,7 @@ def inspect_revision(source, before, after, folder, runtime, options):
         'output': {'choice': 'before|after|unknown', 'source_evidence': 'one brief concrete source observation'},
     }
 
-    def validate(raw):
+    def validate(raw: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(raw, dict) or raw.get('choice') not in ('before', 'after', 'unknown'):
             raise ValueError('Expected before/after/unknown')
         if not isinstance(raw.get('source_evidence'), str) or not raw['source_evidence'].strip():

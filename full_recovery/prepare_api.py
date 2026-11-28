@@ -1,6 +1,6 @@
 """Transport/resource adaptation of a newly frozen complete-PPT workflow."""
 
-from typing import Any
+from typing import Any, Dict
 import hashlib
 import json
 import os
@@ -71,7 +71,7 @@ def stage_credentials(run, key_files):
     return staged_keys
 
 
-def align_shape_limits(settings, config):
+def align_shape_limits(settings: Dict[str, Any], config: Dict[str, Any]) -> None:
     """Use the allocated relay budget instead of the local-model default."""
     limit = next(
         (row['api_global_concurrency'] for row in settings.get('api_relays', []) if row['role'] == 'shape'),

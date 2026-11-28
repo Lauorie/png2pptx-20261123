@@ -1,5 +1,8 @@
 """What the shape pipeline takes in: the source manifest and imported localizations."""
 
+from typing import Any, Dict, List
+from pathlib import Path
+
 import shutil
 from .common import read, save, sha, valid_box
 from .fitting.control import safe_id
@@ -24,7 +27,7 @@ IMPORT_FILES = [
 ]
 
 
-def source_manifest(source, items):
+def source_manifest(source: Path, items: List[Any]) -> Dict[str, Any]:
     if source is None:
         return None
     m = read(source / 'manifest.json')
@@ -48,7 +51,7 @@ def source_manifest(source, items):
     }
 
 
-def import_localization(folder, source, item, provenance):
+def import_localization(folder: Path, source: Path, item: Dict[str, Any], provenance: Dict[str, Any]) -> Dict[str, Any]:
     folder.mkdir(parents=True, exist_ok=True)
     prefix = 'cases/' + item['id'] + '/'
     for relative, digest in provenance['sha256'].items():
@@ -74,7 +77,7 @@ def import_localization(folder, source, item, provenance):
     return read(folder / 'summary.json')
 
 
-def validate_candidates(data, item):
+def validate_candidates(data: Dict[str, Any], item: Dict[str, Any]) -> None:
     if data['image_size'] != item['source_size'] or data.get('coordinate_system') != 'image_pixel_centers':
         raise ValueError('Candidate coordinate frame mismatch')
     ids = [safe_id(o['id']) for o in data['objects']]

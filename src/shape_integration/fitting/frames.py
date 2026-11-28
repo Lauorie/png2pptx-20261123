@@ -1,5 +1,7 @@
 """Explicit pixel-center transport, independent of VLM and historical paths."""
 
+from typing import Any, Dict, List
+
 from dataclasses import dataclass
 import math
 
@@ -40,7 +42,7 @@ class FitFrame:
                 raise ValueError('Native-source crop and global crop disagree')
         return frame
 
-    def metadata(self):
+    def metadata(self) -> Dict[str, Any]:
         return {
             'actual_crop_input_size_px': list(self.input_size),
             'global_image_size_px': list(self.global_size),
@@ -48,16 +50,16 @@ class FitFrame:
             'crop_bounds_global_half_open': list(self.crop_bounds),
         }
 
-    def to_global(self, xy):
+    def to_global(self, xy: List[Any]) -> List[Any]:
         return [
             self.crop_bounds[i] + (v + 0.5) * (self.crop_bounds[i + 2] - self.crop_bounds[i]) / self.input_size[i] - 0.5
             for i, v in enumerate(xy)
         ]
 
-    def to_original(self, xy):
+    def to_original(self, xy: List[Any]) -> List[Any]:
         return [(v + 0.5) * self.original_size[i] / self.global_size[i] - 0.5 for i, v in enumerate(self.to_global(xy))]
 
-    def to_local(self, xy):
+    def to_local(self, xy: List[Any]) -> List[Any]:
         global_xy = [(v + 0.5) * self.global_size[i] / self.original_size[i] - 0.5 for i, v in enumerate(xy)]
         return [
             (v - self.crop_bounds[i] + 0.5) * self.input_size[i] / (self.crop_bounds[i + 2] - self.crop_bounds[i]) - 0.5

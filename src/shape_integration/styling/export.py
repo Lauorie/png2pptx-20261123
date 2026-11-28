@@ -1,5 +1,7 @@
 """Native editable styles plus an actual PPT render, with invariant geometry audit."""
 
+from typing import Any, Dict, List, Optional, Tuple
+
 import copy
 import fcntl
 import math
@@ -29,7 +31,7 @@ NS = {
 }
 
 
-def pattern(style):
+def pattern(style: Dict[str, Any]) -> Optional[List[Any]]:
     if not style.get('stroke') or style['dash'] == 'solid':
         return None
     w = style['width_px']
@@ -39,7 +41,7 @@ def pattern(style):
     )
 
 
-def path_pattern(style, backend='svg'):
+def path_pattern(style: Dict[str, Any], backend: str = 'svg') -> Optional[List[Any]]:
     """Convert visible on/off lengths to path lengths before round end caps."""
     visible = pattern(style)
     if not visible or style['dash'] != 'dot':
@@ -124,7 +126,7 @@ def apply_style(shape, part, scale, style):
     line.set('cap', 'rnd' if style['dash'] == 'dot' else 'flat')
 
 
-def ordered_scene(scene, relations):
+def ordered_scene(scene: Dict[str, Any], relations: Dict[str, Any]) -> Dict[str, Any]:
     out = copy.deepcopy(scene)
     order = relations['object_order'] + [k for k in scene['objects'] if k not in relations['object_order']]
     out['objects'] = {k: out['objects'][k] for k in order}
@@ -134,7 +136,9 @@ def ordered_scene(scene, relations):
     return out
 
 
-def source_safe_native_scene(scene, styles, relations):
+def source_safe_native_scene(
+    scene: Dict[str, Any], styles: Dict[str, Any], relations: Dict[str, Any]
+) -> Tuple[Any, ...]:
     """Do not let Office's hardcoded can-top lightening alter recovered paint."""
     out = scene
     fallbacks = []
@@ -166,7 +170,7 @@ def source_safe_native_scene(scene, styles, relations):
     return out, fallbacks
 
 
-def svg(scene, styles, relations):
+def svg(scene: Dict[str, Any], styles: Dict[str, Any], relations: Dict[str, Any]) -> str:
     w, h = scene['source_size']
     defs = []
     paths = []
@@ -198,7 +202,7 @@ def svg(scene, styles, relations):
     )
 
 
-def geometry_signature(path):
+def geometry_signature(path: Path) -> Dict[str, Any]:
     with zipfile.ZipFile(path) as archive:
         root = etree.fromstring(archive.read('ppt/slides/slide1.xml'))
     rows = {}

@@ -4,6 +4,8 @@ Sampling clauses remain unchanged; four compact rules cover ownership,
 contours, layer completion and output. No history module is imported.
 """
 
+from typing import Any, Dict, Optional, Sequence, Tuple
+
 import re
 from .contracts import model_observation_schema
 from .semantics import GEOMETRY_RULES
@@ -17,7 +19,7 @@ EDIT_SYSTEM = (
 )
 
 
-def system_for(job):
+def system_for(job: Dict[str, Any]) -> str:
     return EDIT_SYSTEM if job.get('revision_context') else SYSTEM
 
 
@@ -48,7 +50,7 @@ EXTENT_NUMBER = re.compile(
 )
 
 
-def sanitize(text):
+def sanitize(text: str) -> Tuple[Any, ...]:
     pieces = re.split(r';|(?<=[.!?])\s+', str(text))
     kept = []
     removed = []
@@ -78,7 +80,7 @@ def sanitize(text):
     return '; '.join(kept), removed
 
 
-def sanitize_feedback(text):
+def sanitize_feedback(text: str) -> str:
     """Keep qualitative critique (including 'pixels'); remove numerical geometry only."""
     value = str(text)
     value = re.sub(r'[\[(][^\[\]()]*[0-9][^\[\]()]*[\])]', '', value)
@@ -92,7 +94,7 @@ def sanitize_feedback(text):
     return re.sub(r'\s+', ' ', value).strip(' ,;')
 
 
-def source_clipping(job):
+def source_clipping(job: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     frame = job['frame']
     crop = frame.get('source_crop_half_open')
     size = frame.get('original_image_size_px')
@@ -123,7 +125,7 @@ def source_clipping(job):
     )
 
 
-def make_prompt(job, descriptions=()):
+def make_prompt(job: Dict[str, Any], descriptions: Sequence[Any] = ()) -> Dict[str, Any]:
     w, h = job['frame']['actual_crop_input_size_px']
     mode = coordinate_mode(job)
     context = job.get('input_context', {})

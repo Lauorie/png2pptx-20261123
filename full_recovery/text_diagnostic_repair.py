@@ -1,5 +1,7 @@
 """Route source diagnostics through existing bounded text recovery calls."""
 
+from typing import Any, Callable, Dict, List, Tuple
+
 from copy import deepcopy
 
 PROTOCOL = 'bounded_source_text_diagnostic_repair.3'
@@ -207,7 +209,15 @@ def adapt_inventory(source):
     return source.replace(before, after)
 
 
-def repair_typography(warnings, rows, selected, recovery_ids, job, fit, reconcile):
+def repair_typography(
+    warnings: List[Any],
+    rows: List[Any],
+    selected: Dict[str, Any],
+    recovery_ids: List[Any],
+    job: Callable[..., Any],
+    fit: Callable[..., Any],
+    reconcile: Callable[..., Any],
+) -> Tuple[Any, ...]:
     """A flagged size is a source-reread target, never a peer-style vote.
 
     Reuse the existing geometry/attribute job at the stable parent anchor.

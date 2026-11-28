@@ -1,5 +1,7 @@
 """Checkpointed bounded calls; model failures never erase baseline geometry."""
 
+from typing import Any, Dict, List, Optional
+
 import base64
 import copy
 import fcntl
@@ -17,7 +19,7 @@ from request_io import ModelTransportError, request_json
 
 
 class Models:
-    def __init__(self, config):
+    def __init__(self, config: Dict[str, Any]) -> None:
         self.config = config
         self.api_mode = config.get('glm_transport') == 'api'
         self.slots = threading.BoundedSemaphore(config['glm_concurrency'])
@@ -156,7 +158,7 @@ class Models:
                 save(folder / f'error_{attempt}.json', {'error': failure, 'seconds': time.monotonic() - start})
         raise RuntimeError('Model call failed: ' + str(failure))
 
-    def sam(self, image, folder, prompts=None):
+    def sam(self, image: Path, folder: Path, prompts: Optional[List[Any]] = None) -> Dict[str, Any]:
         folder = Path(folder)
         identity = {'image_sha256': sha(image), 'threshold': self.config['sam_threshold'], 'prompts': prompts}
         if self.external_sam and self.config.get('external_sam_epoch') is not None:
@@ -250,7 +252,7 @@ class Models:
         finally:
             self.ports.put(port)
 
-    def verify_external_sam(self, result):
+    def verify_external_sam(self, result: Dict[str, Any]) -> Dict[str, Any]:
         """Accept both service envelopes while checking the actual served weights."""
         checkpoint = result.get('best_checkpoint') or result.get('checkpoint') or {}
         expected = self.config.get('external_sam_epoch')

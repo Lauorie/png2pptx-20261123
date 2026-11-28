@@ -5,6 +5,8 @@ shared extrusion vector may rotate onto a repeated, source-visible direction.
 This runs inside numerical fitting; no new crop, model call or revision loop.
 """
 
+from typing import Any, Dict, List
+
 import copy
 import cv2
 import numpy as np
@@ -17,7 +19,7 @@ def angular_distance(a, b):
     return abs((np.asarray(a) - b + 90) % 180 - 90)
 
 
-def face_conflicts(local, job):
+def face_conflicts(local: Dict[str, Any], job: Dict[str, Any]) -> List[Any]:
     """Flag folded face interiors; source review decides the correction."""
     if job.get('proposed_type', job.get('candidate', {}).get('kind')) != 'projected_3d':
         return []
@@ -139,7 +141,7 @@ def refine(local, job, clean):
         return {**audit, 'reason': 'direction_supported_or_ambiguous'}
     distance = distance_transform_edt(edge == 0)
 
-    def score(fits):
+    def score(fits: List[Any]) -> float:
         chunks = []
         for part in fits:
             for stroke in command_strokes(part['commands']):

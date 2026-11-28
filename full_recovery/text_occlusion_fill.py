@@ -1,5 +1,7 @@
 """Decide where a label backing may be painted without erasing visible source strokes."""
 
+from typing import Any, Dict, List, Optional, Sequence
+
 import numpy as np
 from shapely.geometry import box
 from .handoff import arrow_strokes
@@ -12,7 +14,9 @@ from .text_occlusion_geometry import (
 )  # noqa: F401  older modules import them from here
 
 
-def visible_padding_stroke(row, source, color, paths, stroke, width):
+def visible_padding_stroke(
+    row: Dict[str, Any], source: np.ndarray, color: str, paths: List[Any], stroke: Optional[str], width: int
+) -> bool:
     """Never erase source-visible continuation outside the observed glyph box."""
     if not stroke or 'bbox_2d' not in row:
         return False
@@ -45,7 +49,15 @@ def visible_padding_stroke(row, source, color, paths, stroke, width):
     return bool(np.any(visible[:-2] & visible[1:-1] & visible[2:]))
 
 
-def visible_source_stroke(row, source, color, paths, stroke, width, glyph_pixels=None):
+def visible_source_stroke(
+    row: Dict[str, Any],
+    source: np.ndarray,
+    color: str,
+    paths: List[Any],
+    stroke: Optional[str],
+    width: int,
+    glyph_pixels: Optional[np.ndarray] = None,
+) -> bool:
     """An approved backing cannot erase an independently visible source stroke.
 
     A native glyph mask explains text ink only inside this occurrence's source
@@ -105,19 +117,19 @@ def visible_source_stroke(row, source, color, paths, stroke, width, glyph_pixels
 
 
 def safe_fill(
-    row,
-    approved,
-    color,
-    scene,
-    styles,
-    arrows,
-    rows,
-    images=(),
+    row: Dict[str, Any],
+    approved: List[Any],
+    color: str,
+    scene: Dict[str, Any],
+    styles: Dict[str, Any],
+    arrows: List[Any],
+    rows: List[Any],
+    images: Sequence[Any] = (),
     *,
-    approved_arrows=(),
-    source_pixels=None,
-    glyph_pixels=None,
-):
+    approved_arrows: Sequence[Any] = (),
+    source_pixels: Optional[np.ndarray] = None,
+    glyph_pixels: Optional[np.ndarray] = None,
+) -> Optional[str]:
     mask = region(row)
     for arrow in arrows:
         if mask.intersects(arrow_region(arrow)):

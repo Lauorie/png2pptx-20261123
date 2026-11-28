@@ -1,5 +1,7 @@
 """Editable one-line text frames; source pixels and all base objects stay intact."""
 
+from typing import Any, Dict, List, Optional
+
 from pathlib import Path
 from lxml import etree
 from PIL import Image
@@ -12,7 +14,7 @@ from ..common import save, sha, compare
 from ..styling.export import render_native
 
 
-def write(rows, size, path, base=None):
+def write(rows: List[Any], size: List[Any], path: Path, base: Optional[Path] = None) -> Dict[str, Any]:
     prs = Presentation(str(base)) if base else Presentation()
     if base:
         if len(prs.slides) != 1 or abs(prs.slide_width / prs.slide_height - size[0] / size[1]) > 1e-4:
@@ -88,7 +90,7 @@ def write(rows, size, path, base=None):
     }
 
 
-def retained_images(base, size):
+def retained_images(base: Optional[Path], size: List[Any]) -> List[Any]:
     """Read actual retained pictures, including axis-aligned nested group transforms."""
     if not base:
         return []

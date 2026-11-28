@@ -1,11 +1,13 @@
 """Group competing candidates and describe what a reviewer is shown and may choose."""
 
+from typing import Any, Dict, List, Sequence, Set, Tuple
+
 import numpy as np
 from shapely.geometry import LineString
 from .handoff import resample, distances
 
 
-def protect_parallel_pairs(rows, pairs, rgb):
+def protect_parallel_pairs(rows: List[Any], pairs: List[Any], rgb: np.ndarray) -> Tuple[Any, ...]:
     """Keep demonstrated distinct source strokes before any fallible review."""
     from .line_identity import separate_parallel_sources, distinct_source_routes
 
@@ -39,7 +41,7 @@ def protect_parallel_pairs(rows, pairs, rgb):
     return kept, protected
 
 
-def candidate_components(rows):
+def candidate_components(rows: Sequence[Any]) -> Dict[str, Any]:
     """Couple only whole-contour/segment edits of the SAME native object.
 
     Shared nodes, endpoints, owners and heads do not make routes duplicates.
@@ -68,7 +70,7 @@ def candidate_components(rows):
     return components
 
 
-def comparison_groups(pairs, rows=()):
+def comparison_groups(pairs: List[Any], rows: Sequence[Any] = ()) -> List[Any]:
     """Group direct competitors and actual native edit dependencies.
 
     Shared endpoints do not couple independently editable connections. Batching
@@ -93,7 +95,7 @@ def comparison_groups(pairs, rows=()):
     return groups
 
 
-def allowed_branches(batch, rows, scene, styles):
+def allowed_branches(batch: List[Any], rows: List[Any], scene: Dict[str, Any], styles: Dict[str, Any]) -> List[Any]:
     """Only native editability limits choices; geometry never chooses quality."""
     if any(r.get('immutable_border') for r in rows):
         return ['shape']
@@ -111,7 +113,7 @@ def connection_route(row):
     return np.quantile(distances(row['points'], [row['points'][[0, -1]]]), 0.95) <= max(2.0, 0.03 * row['length'])
 
 
-def validate_choice(raw, allowed=('shape', 'arrows', 'none')):
+def validate_choice(raw: Dict[str, Any], allowed: Sequence[Any] = ('shape', 'arrows', 'none')) -> Dict[str, Any]:
     """One branch choice; echoed input metadata never becomes another decision."""
     if (
         not isinstance(raw, dict)
@@ -123,7 +125,7 @@ def validate_choice(raw, allowed=('shape', 'arrows', 'none')):
     return {'keep': raw['keep'], 'reason': raw['reason']}
 
 
-def comparison_box(rows, size, padding=18):
+def comparison_box(rows: List[Any], size: Tuple[Any, ...], padding: int = 18) -> Tuple[Any, ...]:
     """Keep complete competing geometry; clip read-only peers to this view.
 
     A long node/rail displayed as context must not enlarge a local comparison
@@ -142,7 +144,7 @@ def comparison_box(rows, size, padding=18):
     )
 
 
-def enclosing_context_keys(rows, scene, styles):
+def enclosing_context_keys(rows: List[Any], scene: Dict[str, Any], styles: Dict[str, Any]) -> Set[Any]:
     """Retain existing painted enclosures behind a native comparison.
 
     Endpoint nodes alone leave white recoveries invisible on a white slide.
@@ -196,7 +198,7 @@ def source_span_evidence(nodes, table, definitions):
     return result
 
 
-def candidate_branch_labels(rows):
+def candidate_branch_labels(rows: List[Any]) -> Dict[str, Any]:
     """Opaque provenance labels avoid inferring heads from a branch name."""
     layers = list(dict.fromkeys(row['layer'] for row in rows))
     return {layer: f'B{i+1}' for i, layer in enumerate(layers)}

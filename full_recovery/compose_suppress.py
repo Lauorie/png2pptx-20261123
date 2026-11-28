@@ -1,5 +1,8 @@
 """Hide selected strokes of a native object without rebuilding it, for evidence views and merging."""
 
+from typing import Any, List
+from pathlib import Path
+
 from copy import deepcopy
 from zipfile import ZipFile, ZIP_DEFLATED
 from lxml import etree
@@ -167,7 +170,7 @@ def evidence_path(props):
     return path
 
 
-def selection_subset(source, output, rows):
+def selection_subset(source: Path, output: Path, rows: List[Any]) -> None:
     """Isolate the entire decision in place, retaining native order and paint.
 
     Partial strokes are pruned inside their original objects. Attached heads
@@ -217,9 +220,9 @@ def selection_subset(source, output, rows):
             archive.writestr(name, data)
 
 
-def subpath_subset(source, output, references, index):
+def subpath_subset(source: Path, output: Path, references: List[Any], index: int) -> None:
     selection_subset(source, output, [{'refs': references, 'subpath': index}])
 
 
-def segment_subset(source, output, references, segment_index):
+def segment_subset(source: Path, output: Path, references: List[Any], segment_index: int) -> None:
     selection_subset(source, output, [{'refs': references, 'segment': segment_index}])

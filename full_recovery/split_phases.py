@@ -20,7 +20,7 @@ def acquire_released_slots(root, total, cancel, progress):
     errors = []
     mutex = threading.Lock()
 
-    def wait_one(index):
+    def wait_one(index: int) -> None:
         try:
             handle = (Path(root) / f'{index:02d}.lock').open('r')
             fcntl.flock(handle, fcntl.LOCK_EX)

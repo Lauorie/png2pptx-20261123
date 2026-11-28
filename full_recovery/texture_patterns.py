@@ -1,5 +1,7 @@
 """Which native fill patterns exist, and which parts of a scene may carry a texture."""
 
+from typing import Any, Dict, List
+
 import re
 from shapely.geometry import Polygon
 from .handoff import strokes
@@ -8,7 +10,7 @@ from .handoff import strokes
 PATTERNS = ('smCheck', 'smGrid', 'diagCross', 'ltDnDiag', 'ltUpDiag', 'pct25', 'pct50')
 
 
-def texture_candidates(scene, edit_enabled=False):
+def texture_candidates(scene: Dict[str, Any], edit_enabled: bool = False) -> List[Any]:
     out = []
     for oid, obj in scene['objects'].items():
         evidence = ' '.join(
