@@ -25,6 +25,7 @@ from .image_scope import (
 import functools
 from .image_owner_choice import chosen_image_scope, validate_owner_choice, whole_pixel_box  # noqa: F401  older modules import them from here
 from .image_asset_make import ASSET_SCOPE_PROTOCOL, make_image_asset  # noqa: F401  older modules import them from here
+from .part_extent import part_extent
 
 
 def review_owner(
@@ -68,7 +69,7 @@ def review_owner(
     if registered and keys:
         # Registry scope owns the icon, not its enclosing card/background.
         regions = [box(*a['source_box_half_open']).buffer(3) for a in registered]
-        scoped = [k for k in keys if any(g.covers(box(*scene['parts'][k]['bbox_2d'])) for g in regions)]
+        scoped = [k for k in keys if any(g.covers(part_extent(scene['parts'][k]['bbox_2d'])) for g in regions)]
         partial = bool(scoped and len(scoped) < len(keys))
         if partial:
             keys = scoped

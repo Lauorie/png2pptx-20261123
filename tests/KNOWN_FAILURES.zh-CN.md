@@ -18,6 +18,12 @@
 | `test_representation_receipts::test_wholly_delegated_observation_survives_history_and_empty_scene` | 断言不成立 | 未查 |
 | `test_sam_retry_evidence::test_committed_evidence_is_byte_identical_on_retry` | 比对的报错文字已改 | 测试钉住了已变更的文字 |
 | `test_second10_repairs::test_editor_json_api_data_uri_and_cache_do_not_repeat_generation` | 比对图像编辑提示词原文，提示词已改 | 测试钉住了已变更的文字 |
-| `test_unified_image_assets::test_source_texture_replaces_all_owned_grid_strokes_in_one_commit` | 期望替换 1 处，得到 0 处 | 未查 |
 
 "未查"的几条最值得先看：它们断言的是行为而不是文字，有可能是真缺陷。
+
+## 已经查明并修好的
+
+- `test_unified_image_assets::test_source_texture_replaces_all_owned_grid_strokes_in_one_commit`（2026-11-28）：
+  真缺陷。正好水平或竖直的线，包围盒宽或高为零；把它当矩形问"区域是否覆盖它"时永远得到"否"。
+  于是含这种线的图标，评审选择"用图片替换"会被校验拒绝（`all21_g` 的 `icml26_aidata` 里发生过两次）。
+  现在 8 处这样的判断都改用 `full_recovery/part_extent.py`：零宽或零高的包围盒按线段算。

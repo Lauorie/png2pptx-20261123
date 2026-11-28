@@ -5,6 +5,7 @@ import numpy as np
 from shapely.geometry import box, LineString
 from .handoff import json_part_id, strokes, arrow_strokes
 from .texture_patterns import PATTERNS, polygon, texture_candidates
+from .part_extent import part_extent
 
 
 def validate_owner_choice(
@@ -128,7 +129,7 @@ def validate_owner_choice(
                     'edit_box leaves target_box. For whole-target editing omit edit_box; source_box is observation context only.'
                 )
         replacement_scope = box(*image_scope(d)).buffer(1)
-        if any(not replacement_scope.covers(box(*scene['parts'][k]['bbox_2d'])) for k in replace):
+        if any(not replacement_scope.covers(part_extent(scene['parts'][k]['bbox_2d'])) for k in replace):
             raise ValueError(
                 'Image scope does not cover complete replace_parts. Expand edit_box to cover those parts, or retain the parts outside the edit region.'
             )

@@ -31,6 +31,7 @@ from .image_scope import (
 from .image_nested import consolidate_nested_assets  # noqa: F401  older modules import them from here
 import functools
 from .image_review_owner import ASSET_SCOPE_PROTOCOL, review_owner  # noqa: F401  older modules import them from here
+from .part_extent import part_extent
 
 
 def review(
@@ -113,12 +114,12 @@ def review(
             scene['source_size']
         ):
             continue
-        keys = [k for k, p in scene['parts'].items() if region.buffer(3).covers(box(*p['bbox_2d']))]
+        keys = [k for k, p in scene['parts'].items() if region.buffer(3).covers(part_extent(p['bbox_2d']))]
         keys = [
             k
             for k in keys
             if not any(
-                box(*other['bbox_2d']).covers(box(*scene['parts'][k]['bbox_2d']))
+                box(*other['bbox_2d']).covers(part_extent(scene['parts'][k]['bbox_2d']))
                 and not region.buffer(3).covers(box(*other['bbox_2d']))
                 for other in scene['parts'].values()
                 if other.get('native_parameters_original')

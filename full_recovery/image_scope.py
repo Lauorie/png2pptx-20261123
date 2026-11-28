@@ -6,6 +6,7 @@ from shapely.geometry import box, LineString
 from shapely.ops import unary_union
 from .handoff import json_part_id, strokes, arrow_strokes
 from .texture_patterns import PATTERNS, polygon, texture_candidates
+from .part_extent import part_extent
 
 
 def clip_source_edge(path, placement, canvas, source_box):
@@ -112,7 +113,8 @@ def clip_asset_scope(rgba, placement, target_box, scene, styles, frames=(), fore
         owned_parts
         and enclosed
         and all(
-            any(surface.covers(box(*scene['parts'][key]['bbox_2d'])) for _, surface in enclosed) for key in owned_parts
+            any(surface.covers(part_extent(scene['parts'][key]['bbox_2d'])) for _, surface in enclosed)
+            for key in owned_parts
         )
     ):
         # Several failed symbols inside separate native cells own those cell
@@ -122,7 +124,7 @@ def clip_asset_scope(rgba, placement, target_box, scene, styles, frames=(), fore
                 [
                     surface.buffer(-max(1.0, (styles.get(key, {}).get('width_px') or 0) / 2 + 1))
                     for key, surface in enclosed
-                    if any(surface.covers(box(*scene['parts'][part]['bbox_2d'])) for part in owned_parts)
+                    if any(surface.covers(part_extent(scene['parts'][part]['bbox_2d'])) for part in owned_parts)
                 ]
             )
         )
@@ -179,7 +181,7 @@ def owner_matches(scene, images):
             # Bbox overlap nominates an owner only when it actually has native
             # content inside that image's replacement footprint. Word labels
             # such as "network" or "icon" do not establish this relation.
-            scoped = [box(*p['bbox_2d']) for p in parts if a.buffer(3).covers(box(*p['bbox_2d']))]
+            scoped = [box(*p['bbox_2d']) for p in parts if a.buffer(3).covers(part_extent(p['bbox_2d']))]
             if parts and not scoped:
                 continue
             g = box(*b)
@@ -288,7 +290,7 @@ def matched_subowners(scene, matched, covered=(), protected_keys=()):
         for child, keys in by_owner.items():
             if child in matched or not keys or set(keys) & claimed:
                 continue
-            if any(all(region.covers(box(*scene['parts'][k]['bbox_2d'])) for k in keys) for region in regions):
+            if any(all(region.covers(part_extent(scene['parts'][k]['bbox_2d'])) for k in keys) for region in regions):
                 eligible = [k for k in keys if k not in protected_keys]
                 result.setdefault(oid, []).extend(eligible)
                 claimed.update(eligible)
