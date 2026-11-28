@@ -4,6 +4,7 @@ Geometric nomination is fallible. Unresolved groups retain their union and stay
 explicitly unresolved; another existence review cannot override that abstention.
 """
 
+from typing import Any, Dict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -177,6 +178,65 @@ def validate_batch(raw, prepared):
     return {'groups': groups, 'failed_groups': errors}
 
 
+def compare_batch(
+    *,
+    batch: Any,
+    candidate_branch_labels: Any,
+    clean: Any,
+    contexts: Any,
+    evidence: Any,
+    folder: Path,
+    native: Any,
+    nodes: Any,
+    prepared: Any,
+    requests: Any,
+    table: Dict[str, Any],
+) -> None:
+    """One pass of compare: put one batch of line groups to the reviewer and file the answers."""
+    ident = batch[0]['id']
+    rows = [table[n] for n in nodes]
+    aliases = {f'C{i+1}': n for i, n in enumerate(nodes)}
+    labels = candidate_branch_labels(rows)
+    branches = {alias: labels[table[n]['layer']] for alias, n in aliases.items()}
+    implementations = {label: [a for a in aliases if branches[a] == label] for label in labels.values()}
+    required = [a for a, n in aliases.items() if table[n].get('immutable_border')]
+    context_ids = {v['native_key']: k for k, v in contexts[ident].items()}
+    images, regions = evidence(batch, nodes)
+    aligned = aligned_view(clean, [native[(ident, layer)] for layer in labels], rows, folder / ident)
+    if aligned is not None:
+        images.append((ident + ' SOURCE and full native candidates; one shared transform', aligned))
+    prepared[ident] = {
+        'aliases': aliases,
+        'branches': branches,
+        'implementations': implementations,
+        'required': required,
+        'nodes': nodes,
+        'pairs': [p['id'] for p in batch],
+        'images': images,
+    }
+    requests.append(
+        {
+            'id': ident,
+            'branch_implementations': implementations,
+            'required': required,
+            'allowed_keep_branches': [b for b, ids in implementations.items() if set(required) <= set(ids)],
+            'source_crop_box_px': list(map(int, regions[0])),
+            'context_objects': {k: {'bbox_2d': v['bbox_2d']} for k, v in contexts[ident].items()},
+            'candidate_geometry': {
+                a: {
+                    'source_points': table[n]['points'][np.linspace(0, len(table[n]['points']) - 1, 5).astype(int)]
+                    .round(2)
+                    .tolist(),
+                    'endpoint_context_ids': [
+                        context_ids[k] for k in table[n].get('endpoint_nodes', ()) if k in context_ids
+                    ],
+                }
+                for a, n in aliases.items()
+            },
+        }
+    )
+
+
 def compare(groups, table, clean, native, evidence, contexts, folder, runtime):
     from shape_integration.common import save
     from .choice_groups import candidate_branch_labels
@@ -185,47 +245,18 @@ def compare(groups, table, clean, native, evidence, contexts, folder, runtime):
     folder.mkdir(parents=True, exist_ok=True)
     prepared, requests = {}, []
     for batch, nodes in groups:
-        ident = batch[0]['id']
-        rows = [table[n] for n in nodes]
-        aliases = {f'C{i+1}': n for i, n in enumerate(nodes)}
-        labels = candidate_branch_labels(rows)
-        branches = {alias: labels[table[n]['layer']] for alias, n in aliases.items()}
-        implementations = {label: [a for a in aliases if branches[a] == label] for label in labels.values()}
-        required = [a for a, n in aliases.items() if table[n].get('immutable_border')]
-        context_ids = {v['native_key']: k for k, v in contexts[ident].items()}
-        images, regions = evidence(batch, nodes)
-        aligned = aligned_view(clean, [native[(ident, layer)] for layer in labels], rows, folder / ident)
-        if aligned is not None:
-            images.append((ident + ' SOURCE and full native candidates; one shared transform', aligned))
-        prepared[ident] = {
-            'aliases': aliases,
-            'branches': branches,
-            'implementations': implementations,
-            'required': required,
-            'nodes': nodes,
-            'pairs': [p['id'] for p in batch],
-            'images': images,
-        }
-        requests.append(
-            {
-                'id': ident,
-                'branch_implementations': implementations,
-                'required': required,
-                'allowed_keep_branches': [b for b, ids in implementations.items() if set(required) <= set(ids)],
-                'source_crop_box_px': list(map(int, regions[0])),
-                'context_objects': {k: {'bbox_2d': v['bbox_2d']} for k, v in contexts[ident].items()},
-                'candidate_geometry': {
-                    a: {
-                        'source_points': table[n]['points'][np.linspace(0, len(table[n]['points']) - 1, 5).astype(int)]
-                        .round(2)
-                        .tolist(),
-                        'endpoint_context_ids': [
-                            context_ids[k] for k in table[n].get('endpoint_nodes', ()) if k in context_ids
-                        ],
-                    }
-                    for a, n in aliases.items()
-                },
-            }
+        compare_batch(
+            batch=batch,
+            candidate_branch_labels=candidate_branch_labels,
+            clean=clean,
+            contexts=contexts,
+            evidence=evidence,
+            folder=folder,
+            native=native,
+            nodes=nodes,
+            prepared=prepared,
+            requests=requests,
+            table=table,
         )
 
     batches = []

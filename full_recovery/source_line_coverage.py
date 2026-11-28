@@ -78,6 +78,109 @@ def coverage(points, survivor, rgb, native=None, normal_reference=None):
     return result
 
 
+def guard_candidate(
+    *,
+    audit: Any,
+    cache: Any,
+    choice: Any,
+    ident: Any,
+    kept: Any,
+    native_views: Any,
+    rgb: Any,
+    selection: Any,
+    single_source: Any,
+    survivors: Any,
+    table: Dict[str, Any],
+    witnesses: Any,
+) -> None:
+    """One pass of guard_choice: check that dropping one candidate leaves its source pixels covered."""
+    row = table[ident]
+    if ident in kept:
+        return
+    if ident not in cache:
+        cache[ident] = visible_points(row, rgb)
+    points = cache[ident]
+    if choice.get('source_ridge_certificate'):
+        # The measured source ridge identifies a displaced fit. Check
+        # replacement coverage there, rather than at its wrong pixels.
+        points = np.asarray(choice['source_ridge_certificate']['source_visible_points'], float)
+    if not survivors:
+        if choice.get('source_kind') == 'image_content':
+            return
+        if len(points) < max(8, 0.35 * len(row['points'])):
+            return
+        kept.add(ident)
+        audit.append(
+            {
+                'candidate_id': ident,
+                'source_visible_samples': len(points),
+                'replacement_coverage': 0.0,
+                'head_content_covered': False,
+                'reason': 'source_visible_native_content_requires_a_surviving_representation',
+            }
+        )
+        return
+    if len(points) < 8:
+        audit.append(
+            {
+                'candidate_id': ident,
+                'source_visible_samples': len(points),
+                'decision': 'abstain',
+                'deletion_veto': False,
+                'reason': 'Insufficient source evidence cannot establish zero replacement coverage',
+            }
+        )
+        return
+    covered = np.zeros(len(points), bool)
+    head_points = [
+        row['points'][0 if i == 0 else -1] for i, h in enumerate(row.get('heads', [])) if h not in (None, 'none')
+    ]
+    retained_heads = [
+        s['points'][0 if i == 0 else -1]
+        for s in survivors
+        for i, h in enumerate(s.get('heads', []))
+        if h not in (None, 'none')
+    ]
+    has_heads = all(
+        any(np.linalg.norm(p - q) <= max(4.0, 0.04 * row['length']) for q in retained_heads) for p in head_points
+    )
+    for survivor in survivors:
+        if len(points):
+            covered |= coverage(
+                points, survivor, rgb, native=(native_views or {}).get(survivor['layer']), normal_reference=row
+            )
+    fraction = float(covered.mean()) if len(points) >= 8 else 0.0
+    if fraction < 0.9 or not has_heads:
+        if ident in witnesses or single_source:
+            # Original-source mapping already names a replacement of
+            # this SAME physical object. Fit errors remain unresolved;
+            # reinstating its rejected complete copy creates a duplicate.
+            audit.append(
+                {
+                    'candidate_id': ident,
+                    'source_object_id': choice.get('source_object_id'),
+                    'source_visible_samples': len(points),
+                    'replacement_coverage': fraction,
+                    'head_content_covered': has_heads,
+                    'decision': 'retain_selected_source_representation',
+                    'deletion_veto': False,
+                    'replacement_witness': witnesses.get(ident, selection),
+                    'reason': 'Same-source replacement is explicit; remaining native fit is unresolved',
+                }
+            )
+            return
+        kept.add(ident)
+        audit.append(
+            {
+                'candidate_id': ident,
+                'source_visible_samples': len(points),
+                'replacement_coverage': fraction,
+                'head_content_covered': has_heads,
+                'reason': 'replacement_does_not_cover_original_visible_native_content',
+            }
+        )
+
+
 def guard_choice(*, audit: Any, cache: Any, choice: Any, native_views: Any, rgb: Any, table: Dict[str, Any]) -> None:
     """One pass of guard: check one choice against the source pixels it claims to cover."""
     kept = set(choice.get('keep_ids', []))
@@ -147,91 +250,20 @@ def guard_choice(*, audit: Any, cache: Any, choice: Any, native_views: Any, rgb:
             )
         return
     for ident in choice['candidate_ids']:
-        row = table[ident]
-        if ident in kept:
-            continue
-        if ident not in cache:
-            cache[ident] = visible_points(row, rgb)
-        points = cache[ident]
-        if choice.get('source_ridge_certificate'):
-            # The measured source ridge identifies a displaced fit. Check
-            # replacement coverage there, rather than at its wrong pixels.
-            points = np.asarray(choice['source_ridge_certificate']['source_visible_points'], float)
-        if not survivors:
-            if choice.get('source_kind') == 'image_content':
-                continue
-            if len(points) < max(8, 0.35 * len(row['points'])):
-                continue
-            kept.add(ident)
-            audit.append(
-                {
-                    'candidate_id': ident,
-                    'source_visible_samples': len(points),
-                    'replacement_coverage': 0.0,
-                    'head_content_covered': False,
-                    'reason': 'source_visible_native_content_requires_a_surviving_representation',
-                }
-            )
-            continue
-        if len(points) < 8:
-            audit.append(
-                {
-                    'candidate_id': ident,
-                    'source_visible_samples': len(points),
-                    'decision': 'abstain',
-                    'deletion_veto': False,
-                    'reason': 'Insufficient source evidence cannot establish zero replacement coverage',
-                }
-            )
-            continue
-        covered = np.zeros(len(points), bool)
-        head_points = [
-            row['points'][0 if i == 0 else -1] for i, h in enumerate(row.get('heads', [])) if h not in (None, 'none')
-        ]
-        retained_heads = [
-            s['points'][0 if i == 0 else -1]
-            for s in survivors
-            for i, h in enumerate(s.get('heads', []))
-            if h not in (None, 'none')
-        ]
-        has_heads = all(
-            any(np.linalg.norm(p - q) <= max(4.0, 0.04 * row['length']) for q in retained_heads) for p in head_points
+        guard_candidate(
+            audit=audit,
+            cache=cache,
+            choice=choice,
+            ident=ident,
+            kept=kept,
+            native_views=native_views,
+            rgb=rgb,
+            selection=selection,
+            single_source=single_source,
+            survivors=survivors,
+            table=table,
+            witnesses=witnesses,
         )
-        for survivor in survivors:
-            if len(points):
-                covered |= coverage(
-                    points, survivor, rgb, native=(native_views or {}).get(survivor['layer']), normal_reference=row
-                )
-        fraction = float(covered.mean()) if len(points) >= 8 else 0.0
-        if fraction < 0.9 or not has_heads:
-            if ident in witnesses or single_source:
-                # Original-source mapping already names a replacement of
-                # this SAME physical object. Fit errors remain unresolved;
-                # reinstating its rejected complete copy creates a duplicate.
-                audit.append(
-                    {
-                        'candidate_id': ident,
-                        'source_object_id': choice.get('source_object_id'),
-                        'source_visible_samples': len(points),
-                        'replacement_coverage': fraction,
-                        'head_content_covered': has_heads,
-                        'decision': 'retain_selected_source_representation',
-                        'deletion_veto': False,
-                        'replacement_witness': witnesses.get(ident, selection),
-                        'reason': 'Same-source replacement is explicit; remaining native fit is unresolved',
-                    }
-                )
-                continue
-            kept.add(ident)
-            audit.append(
-                {
-                    'candidate_id': ident,
-                    'source_visible_samples': len(points),
-                    'replacement_coverage': fraction,
-                    'head_content_covered': has_heads,
-                    'reason': 'replacement_does_not_cover_original_visible_native_content',
-                }
-            )
     choice['keep_ids'] = [k for k in choice['candidate_ids'] if k in kept]
 
 
