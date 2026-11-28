@@ -1,0 +1,70 @@
+{
+  "long_files": {
+    "full_recovery/api_gateway.py": 425,
+    "full_recovery/compose.py": 471,
+    "full_recovery/handoff.py": 832,
+    "full_recovery/image_assets.py": 916,
+    "full_recovery/quality_choice.py": 1487,
+    "full_recovery/source_ownership.py": 808,
+    "full_recovery/text_occlusion.py": 418,
+    "png2pptx/full_pipeline.py": 456,
+    "run_shapes.py": 423,
+    "src/shape_integration/fitting/control.py": 583,
+    "src/shape_integration/fitting/critic.py": 475,
+    "src/shape_integration/styling/controller.py": 952,
+    "src/shape_integration/styling/native_stroke.py": 685
+  },
+  "full_recovery_mutual_imports": [
+    [
+      "arrow_backend",
+      "prepare"
+    ],
+    [
+      "arrow_implementation",
+      "prepare"
+    ],
+    [
+      "external_arrow_products",
+      "prepare"
+    ],
+    [
+      "fresh_arrow",
+      "prepare"
+    ],
+    [
+      "handoff",
+      "line_identity"
+    ],
+    [
+      "handoff",
+      "node_terminal_ownership"
+    ],
+    [
+      "handoff",
+      "source_dot_ownership"
+    ],
+    [
+      "image_assets",
+      "image_edit"
+    ],
+    [
+      "image_assets",
+      "texture_fallback"
+    ],
+    [
+      "line_group_choice",
+      "quality_choice"
+    ],
+    [
+      "prepare",
+      "text_test_fixtures"
+    ],
+    [
+      "source_external_repair",
+      "source_ownership"
+    ]
+  ],
+  "imports_tests": [],
+  "tests_editing_sys_path": 44,
+  "frozen_digest": "292327c2cb258bf86437259bfc614026f2bdbadf4a4ebea9eb1b3423330da896"
+}
