@@ -13,7 +13,7 @@
 | `test_fitting_local::test_original_4_8_16_point_clauses_are_unchanged` | 比对提示词原文，提示词已改 | 测试钉住了已变更的文字 |
 | `test_full_composition::test_invalid_fitted_image_bbox_falls_back_to_valid_source_bbox` | 坐标相差一倍（`[0,20,41,61]` 对 `[0,40,82,122]`） | 坐标单位换过，测试未跟 |
 | `test_generalized_composition::test_source_locked_internal_lines_are_owned_even_without_any_shape_competitor` | 期望图片内部的一条箭头线被丢弃，实际没有丢 | **需要负责人判断。** `image_line_scope.resolve` 认定这条线属于图片内部，凭据里写着 `removed: true`；但 `choice_apply.apply_choices` 有一条明文规则：候选全是箭头分支的对象时一律保留（注释：合成阶段对已交付的箭头分支没有第二次删除权）。结果是凭据说删了、实际没删。要么测试落后于这条规则，要么规则漏了"图片已经画出这条线"的情形；两种都说得通，我没有改 |
-| `test_generalized_composition::test_source_visible_face_boundary_prevents_pattern_occlusion` | 期望层级顺序 back < front < ticks，实际是 front、ticks、back | 未查 |
+| `test_generalized_composition::test_source_visible_face_boundary_prevents_pattern_occlusion` | 两个互相重叠的不透明方框，期望层级 back < front，实际没有得到任何先后关系，顺序就是输入顺序（front、ticks、back） | **可能是真缺口，需要负责人判断。** 测试要求出现来源为 `source_visible_face_boundary` 的边，而这个名字在整个代码库里不存在（现有的来源只有 `contains`、`opaque_internal_contains`、`source_visible_frame_order`、`divider_follows_observed_face_order`、`attached_line_behind_opaque_node`）。相近的 `source_visible_frame_order` 在这个输入上没有产出边。治理前的提交 `cb89c22` 上结果相同，不是重构引入的。原图里 front 的边框明显压在 back 上，按输入顺序画会把 back 盖在上面 |
 | `test_integration::test_frozen_13_unique_inputs` | 期望 13 张冻结输入，找到 0 张 | 依赖交接时没有带过来的数据 |
 | `test_normalized_coordinates::test_recrop_then_refine_uses_normalized_wire_and_pixel_critic_images` | 期望 `accepted_by_model`，得到 `unresolved` | 测试落后于实现 |
 | `test_representation_receipts::test_wholly_delegated_observation_survives_history_and_empty_scene` | 断言不成立 | 未查 |
