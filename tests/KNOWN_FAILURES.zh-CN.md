@@ -19,6 +19,14 @@
 
 标了"需要负责人判断"的三条最值得先看：它们断言的是行为而不是文字，有可能是真缺陷。
 
+其次是评审流程的四条（2026-11-29 重新跑过，现象如下），它们断言的也是行为，我判断不了哪边对：
+
+- `test_critic_protocol::test_extra_fields_with_decision_conflict_require_images` 和 `test_normalized_coordinates::test_recrop_then_refine_…`：期望最终状态 `accepted_by_model`，实际 `unresolved`。
+- `test_critic_recovery::test_three_refinements_and_four_observation_attempts_are_independent`：期望修订 3 次，实际 1 次。
+- `test_critic_recovery::test_bad_point_table_retry_keeps_geometric_revision_budget`：实际比期望多一次 `check_01`。
+
+如果现行的修订预算和收敛规则是有意改的，这四条改断言即可；如果不是，就是评审环节比设计时更早放弃或多问了一次。
+
 ## 查明是测试落后、已改成断言现行规则的
 
 | 测试 | 原因 |
