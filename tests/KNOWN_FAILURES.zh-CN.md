@@ -20,7 +20,7 @@
 | `test_sam_retry_evidence::test_committed_evidence_is_byte_identical_on_retry` | 比对的报错文字已改 | 测试钉住了已变更的文字 |
 | `test_second10_repairs::test_editor_json_api_data_uri_and_cache_do_not_repeat_generation` | 比对图像编辑提示词原文，提示词已改 | 测试钉住了已变更的文字 |
 
-"未查"的几条最值得先看：它们断言的是行为而不是文字，有可能是真缺陷。
+标了"需要负责人判断"的三条最值得先看：它们断言的是行为而不是文字，有可能是真缺陷。
 
 ## 查明是测试落后、已改成断言现行规则的
 
