@@ -17,6 +17,12 @@
         code as a value, name it after --not-retained to state that nothing
         keeps it for later; the tool cannot see that.
 
+    python scripts/lift.py span FILE FUNCTION FIRST LAST NEW_NAME [--not-retained CLOSURE...]
+        The statements directly in FUNCTION's body from the one starting at
+        line FIRST to the one starting at line LAST: move them into a
+        module-level function NEW_NAME. Names they read become keyword
+        arguments; names they bind that later code reads are returned.
+
 OUTER and FUNCTION may be dotted paths through nested functions or classes
 (`Relay.handle`). Both commands refuse when they cannot show the change keeps
 the meaning: a captured variable assigned again later, `nonlocal`, a name not
@@ -39,10 +45,11 @@ from lift_analysis import (
     first_use,
     free_names,
     loads_name,
+    own_nodes,
     parameters,
     scope_stores,
     stores_with_lines,
-)  # noqa: F401  older modules import them from here
+)
 
 
 def find(tree: ast.AST, dotted: str) -> ast.AST:
@@ -240,6 +247,68 @@ def extract_branch(path: Path, function_path: str, line: int, new_name: str, not
     print(f'moved the block at line {line} of {function_path} to {new_name}; inputs {inputs}')
 
 
+def extract_span(
+    path: Path, function_path: str, first_line: int, last_line: int, new_name: str, not_retained: Set[str]
+) -> None:
+    """Move the statements from the one starting at first_line to the one starting at last_line."""
+    text = path.read_text()
+    lines = text.split('\n')
+    tree = ast.parse(text)
+    function = find(tree, function_path)
+    starts = [n.lineno for n in function.body]
+    if first_line not in starts or last_line not in starts or last_line < first_line:
+        raise SystemExit(
+            f'lines {first_line} and {last_line} must each start a statement directly in the body of {function_path}'
+        )
+    begin, end = starts.index(first_line), starts.index(last_line)
+    before, span, after = function.body[:begin], function.body[begin : end + 1], function.body[end + 1 :]
+    own = own_nodes(ast.Module(body=list(span), type_ignores=[]))
+    banned = (ast.Return, ast.Nonlocal, ast.Global, ast.Yield, ast.YieldFrom, ast.Await)
+    if any(isinstance(n, banned) for n in own):
+        raise SystemExit('the span uses return, nonlocal, global, yield or await')
+    if new_name in {n.name for n in tree.body if isinstance(n, (*FUNCTIONS, ast.ClassDef))}:
+        raise SystemExit(f'{new_name} already exists at module level')
+    check_closures(function, span, [], not_retained)
+    stores = scope_stores(span)
+    closures = {n: c for n, c in closures_of(function).items() if not span[0].lineno <= c.lineno <= span[-1].end_lineno}
+    seen_by_closures = set().union(*(captures(name, closures) for name in closures)) if closures else set()
+    # An output is a name the span binds that later code may read, directly or through a closure.
+    outputs = sorted(n for n in stores if first_use(after, n) == READ or n in seen_by_closures)
+    made_here = sorted(set(outputs) & {n for n in closures_of(function) if n not in closures})
+    if made_here:
+        raise SystemExit(f'later code uses functions the span defines: {made_here}')
+    bound_before = {name for name, at in stores_with_lines(function) if at < first_line}
+    outer_path = function_path.rpartition('.')[0]
+    outer_names = enclosing_locals(tree, outer_path) if outer_path else set()
+    candidates = (free_names(span, set()) | set(outputs)) & (bound_before | outer_names)
+    # A name is an input if some path reads it before the span assigns it, or if the span
+    # hands it on without always assigning it.
+    inputs = sorted(
+        n for n in candidates if first_use(span, n) == READ or (n in outputs and first_use(span, n) != ASSIGNED)
+    )
+    never_bound = sorted(n for n in outputs if n not in inputs and first_use(span, n) != ASSIGNED)
+    unsure = [
+        n for n in inputs if n not in parameters(function) and n not in outer_names and first_use(before, n) != ASSIGNED
+    ] + never_bound
+    if unsure:
+        raise SystemExit(f'the span uses or hands on {unsure}, which may not be bound on every path')
+    first, last = span[0].lineno, span[-1].end_lineno
+    indent = len(lines[first - 1]) - len(lines[first - 1].lstrip())
+    while (
+        first > 1 and lines[first - 2].strip().startswith('#') and first - 1 > (before[-1].end_lineno if before else 0)
+    ):
+        first -= 1
+    body = textwrap.indent(textwrap.dedent('\n'.join(lines[first - 1 : last])), '    ')
+    if outputs:
+        body += '\n    return ' + ', '.join(outputs)
+    new_function = f"def {new_name}(*, {', '.join(inputs)}):\n{body}" if inputs else f'def {new_name}():\n{body}'
+    call = f"{new_name}({', '.join(f'{n}={n}' for n in inputs)})"
+    lines[first - 1 : last] = [' ' * indent + (f"{', '.join(outputs)} = {call}" if outputs else call)]
+    insert_module_function(lines, tree, function_path, new_function)
+    path.write_text('\n'.join(lines))
+    print(f'moved lines {first_line}-{last} of {function_path} to {new_name}; inputs {inputs}; outputs {outputs}')
+
+
 def main() -> int:
     arguments = sys.argv[1:]
     not_retained: Set[str] = set()
@@ -247,15 +316,21 @@ def main() -> int:
         at = arguments.index('--not-retained')
         not_retained = set(arguments[at + 1 :])
         arguments = arguments[:at]
-    if len(arguments) != 5 or arguments[0] not in ('closure', 'branch'):
+    if (
+        not arguments
+        or arguments[0] not in ('closure', 'branch', 'span')
+        or len(arguments) != (6 if arguments[0] == 'span' else 5)
+    ):
         raise SystemExit(__doc__)
-    command, file_name, function_path, target, new_name = arguments
+    command, file_name, function_path, target, *more, new_name = arguments
     before = Path(file_name).read_text()
     try:
         if command == 'closure':
             lift_closure(Path(file_name), function_path, target, new_name)
-        else:
+        elif command == 'branch':
             extract_branch(Path(file_name), function_path, int(target), new_name, not_retained)
+        else:
+            extract_span(Path(file_name), function_path, int(target), int(more[0]), new_name, not_retained)
         ast.parse(Path(file_name).read_text())
     except SyntaxError:
         Path(file_name).write_text(before)

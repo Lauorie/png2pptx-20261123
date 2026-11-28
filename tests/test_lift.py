@@ -204,3 +204,61 @@ def test_an_input_that_may_not_be_bound_yet_is_refused(tmp_path: Path) -> None:
     assert done.returncode != 0
     assert 'note' in done.stderr and 'may not be bound' in done.stderr
     assert path.read_text() == before
+
+
+SPAN = '''
+def f(values, flag):
+    total = 0
+    label = 'none'
+
+    def describe():
+        return f'{label}:{total}'
+
+    for value in values:
+        total += value
+    if flag:
+        label = 'flagged'
+    count = len(values)
+    extra = [v * 2 for v in values]
+    summary = describe()
+    return total, label, count, summary, len(extra)
+'''
+
+
+def span_module(tmp_path: Path) -> Path:
+    path = tmp_path / 'span.py'
+    path.write_text(SPAN)
+    return path
+
+
+def line_of(path: Path, start: str) -> str:
+    return str(next(i for i, text in enumerate(path.read_text().split('\n'), 1) if text.strip().startswith(start)))
+
+
+def test_a_span_becomes_a_function_that_returns_what_later_code_reads(tmp_path: Path) -> None:
+    path = span_module(tmp_path)
+    cases = [([1, 2], True), ([], False), ([5], False)]
+    expected = [load(path).f(*case) for case in cases]
+    done = run('span', str(path), 'f', line_of(path, 'for value'), line_of(path, 'count ='), 'f_tally')
+    assert done.returncode == 0, done.stderr
+    assert [load(path).f(*case) for case in cases] == expected
+    text = path.read_text()
+    assert 'count, label, total = f_tally(flag=flag, label=label, total=total, values=values)' in text
+    assert load(path).f_tally(flag=False, label='x', total=1, values=[2]) == (1, 'x', 3)
+
+
+def test_a_span_that_returns_from_the_function_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / 'early.py'
+    path.write_text('def f(a):\n    b = a + 1\n    if b > 3:\n        return 0\n    c = b * 2\n    return c\n')
+    before = path.read_text()
+    done = run('span', str(path), 'f', '2', '3', 'f_part')
+    assert done.returncode != 0
+    assert 'the span uses return' in done.stderr
+    assert path.read_text() == before
+
+
+def test_a_span_must_start_and_end_on_statements_of_the_function_body(tmp_path: Path) -> None:
+    path = span_module(tmp_path)
+    done = run('span', str(path), 'f', line_of(path, 'total += value'), line_of(path, 'count ='), 'f_tally')
+    assert done.returncode != 0
+    assert 'directly in the body' in done.stderr
