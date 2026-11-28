@@ -12,7 +12,8 @@
 | `test_fitting_light::test_critic_receives_the_same_registered_peer_ownership_as_observer` | 同上 | 测试落后于实现 |
 | `test_fitting_local::test_original_4_8_16_point_clauses_are_unchanged` | 比对提示词原文，提示词已改 | 测试钉住了已变更的文字 |
 | `test_full_composition::test_invalid_fitted_image_bbox_falls_back_to_valid_source_bbox` | 坐标相差一倍（`[0,20,41,61]` 对 `[0,40,82,122]`） | 坐标单位换过，测试未跟 |
-| `test_generalized_composition`（4 条） | 预算、层级顺序、内部线归属的断言不成立 | 需要逐条对照合成规则，未查 |
+| `test_generalized_composition::test_source_locked_internal_lines_are_owned_even_without_any_shape_competitor` | 期望图片内部的一条箭头线被丢弃，实际没有丢 | **需要负责人判断。** `image_line_scope.resolve` 认定这条线属于图片内部，凭据里写着 `removed: true`；但 `choice_apply.apply_choices` 有一条明文规则：候选全是箭头分支的对象时一律保留（注释：合成阶段对已交付的箭头分支没有第二次删除权）。结果是凭据说删了、实际没删。要么测试落后于这条规则，要么规则漏了"图片已经画出这条线"的情形；两种都说得通，我没有改 |
+| `test_generalized_composition::test_source_visible_face_boundary_prevents_pattern_occlusion` | 期望层级顺序 back < front < ticks，实际是 front、ticks、back | 未查 |
 | `test_integration::test_frozen_13_unique_inputs` | 期望 13 张冻结输入，找到 0 张 | 依赖交接时没有带过来的数据 |
 | `test_normalized_coordinates::test_recrop_then_refine_uses_normalized_wire_and_pixel_critic_images` | 期望 `accepted_by_model`，得到 `unresolved` | 测试落后于实现 |
 | `test_representation_receipts::test_wholly_delegated_observation_survives_history_and_empty_scene` | 断言不成立 | 未查 |
@@ -20,6 +21,13 @@
 | `test_second10_repairs::test_editor_json_api_data_uri_and_cache_do_not_repeat_generation` | 比对图像编辑提示词原文，提示词已改 | 测试钉住了已变更的文字 |
 
 "未查"的几条最值得先看：它们断言的是行为而不是文字，有可能是真缺陷。
+
+## 查明是测试落后、已改成断言现行规则的
+
+| 测试 | 原因 |
+| --- | --- |
+| `test_generalized_composition::test_bounded_critic_budget_and_failed_rows_only_correction` | 小预算（8192）现在只用于"少量互不重叠的不透明基本图形"（`styling/model.simple_paint_review`），测试给的目标没有类型和包围盒。改为给出符合条件的目标，并补了"部件重叠时保留完整预算"的反面情形 |
+| `test_generalized_composition::test_registered_source_without_competitor_skips_both_revotes_and_generation` | 没有竞争者的已登记图片现在原样移交（`registry_preserved_without_rejudgment`），不再生成自己的裁剪图和编辑凭据。测试要验证的"不询问模型、不调用编辑"仍然成立，改为断言这一点 |
 
 ## 已经查明并修好的
 

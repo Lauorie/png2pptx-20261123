@@ -680,12 +680,25 @@ def test_bounded_critic_budget_and_failed_rows_only_correction(tmp_path):
 
     rt = Runtime()
     opt = options({'styling': {'max_tokens': 100000}})
-    prompt = model.prompt('critic', [{'id': 'P0'}, {'id': 'P1'}], {})
+    # The small budget is for a few isolated opaque primitives (model.simple_paint_review).
+    targets = [
+        {'id': 'P0', 'kind': 'rectangle', 'source_bbox': [0, 0, 10, 10]},
+        {'id': 'P1', 'kind': 'ellipse', 'source_bbox': [20, 0, 30, 10]},
+    ]
+    prompt = {**model.prompt('critic', targets, {}), 'overlap_context': []}
     result = model.ask(rt, tmp_path, 'critic', prompt, [], ['P0', 'P1'], {'P0': {}, 'P1': {}}, opt)
     assert set(result['valid']) == {'P0', 'P1'}
     assert [ids for ids, budget in rt.calls] == [['P0', 'P1'], ['P1']]
     assert all(budget == 8192 for ids, budget in rt.calls)
     assert rt.overrides['reasoning_effort'] == 'low'
+
+    # Parts that overlap need occlusion reasoning and keep the full budget.
+    full = Runtime()
+    touching = [{**targets[0]}, {**targets[1], 'source_bbox': [5, 0, 15, 10]}]
+    prompt = {**model.prompt('critic', touching, {}), 'overlap_context': []}
+    model.ask(full, tmp_path / 'full', 'critic', prompt, [], ['P0', 'P1'], {'P0': {}, 'P1': {}}, opt)
+    assert all(budget == 100000 for ids, budget in full.calls)
+    assert 'reasoning_effort' not in full.overrides
 
 
 def test_registered_source_without_competitor_skips_both_revotes_and_generation(tmp_path):
@@ -730,6 +743,10 @@ def test_registered_source_without_competitor_skips_both_revotes_and_generation(
         preserve_icon_pixels=True,
     )
     realize(texture, scene, {}, source, {}, Forbidden())
-    assert texture['model_calls'] == 0 and texture['assets'][0]['edit']['requests'] == 0
-    with Image.open(texture['assets'][0]['path']) as actual:
-        assert np.array_equal(np.asarray(actual), np.asarray(image.convert('RGBA').crop((15, 15, 85, 85))))
+    # Nothing is asked and nothing is drawn: the registered picture is handed on as the image branch made it,
+    # so there is no crop of its own and no edit receipt to inspect.
+    assert texture['model_calls'] == 0 and texture['realization_failures'] == []
+    (asset,) = texture['assets']
+    assert asset['registry_preserved_without_rejudgment'] is True
+    assert asset['source_box_half_open'] == [15, 15, 85, 85] and asset['replace_parts'] == []
+    assert 'edit' not in asset and 'path' not in asset

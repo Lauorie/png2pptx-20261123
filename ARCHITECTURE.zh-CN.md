@@ -145,7 +145,7 @@ deploy/standalone/run_job.sh
 - **一处潜伏的未定义名字**：`src/shape_integration/pipeline.py` 的 `run_case` 在第二轮补漏时引用 `scene`，
   而它只在一个内层函数里赋值过（`ruff check --select F821` 报出）。已完成的任务日志里都没有触发，
   说明这条路径实际没走到。修它会改变图形分支的行为，要配一次完整任务验证，没有改。
-- **17 条已知失败的测试**：逐条原因见 `tests/KNOWN_FAILURES.zh-CN.md`。
+- **15 条已知失败的测试**：逐条原因见 `tests/KNOWN_FAILURES.zh-CN.md`。
 
 排版由 `scripts/normalize.py` 统一（一行一条语句，行宽 120）。它只在语法树不变时才写回文件；
 `python scripts/normalize.py --same-as <提交>` 可以对任何一次整理重新验证。
@@ -161,7 +161,7 @@ deploy/standalone/run_job.sh
 
 `tests/known_failures.txt` 是交接时就存在的失败，这份清单只许变短。交接时 61 条：
 16 条是测试机没有任务运行时的渲染环境（已由 `tests/conftest.py` 补上），
-25 条是文字分支的测试被放在了错的导入树下（已搬到 `tests_text_backend/`），之后又修掉 3 条，现在剩 17 条，
+25 条是文字分支的测试被放在了错的导入树下（已搬到 `tests_text_backend/`），之后又修掉或查明 5 条，现在剩 15 条，
 逐条原因见 `tests/KNOWN_FAILURES.zh-CN.md`。
 
 **读重放结果时要知道的两件事**（2026-11-28 查明）：
