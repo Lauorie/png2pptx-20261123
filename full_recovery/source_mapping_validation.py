@@ -124,6 +124,105 @@ def validate_mapping_item(
     accounted.update(candidates)
 
 
+def validate_unassigned_item(
+    *,
+    accepted_unassigned: Any,
+    accounted: Any,
+    aliases: Any,
+    allow_omissions: Any,
+    asset_ids: Any,
+    item: Dict[str, Any],
+    prior: Any,
+    raw: Any,
+    unassigned: Any,
+) -> None:
+    """One pass of validate_mapping: account for one item the reviewer left unassigned."""
+    if not isinstance(item, dict):
+        raise ValueError('Invalid unmatched candidate receipt')
+    ident = item.get('candidate_id')
+    role = item.get('classification')
+    if allow_omissions and ident in aliases and (ident in accounted or ident in unassigned):
+        raw.setdefault('mapping_normalizations', []).append(
+            {
+                'candidate_id': ident,
+                'reason': 'Redundant unmatched receipt for an already accounted native candidate',
+                'receipt': item,
+            }
+        )
+        if ident in accounted and role == 'uncertain':
+            for obj in raw['objects']:
+                if ident in obj['candidate_ids']:
+                    obj['keep_ids'] = list(dict.fromkeys([*obj['keep_ids'], ident]))
+                    obj['status'] = 'incomplete'
+        elif ident in unassigned:
+            previous = next(u for u in accepted_unassigned if u['candidate_id'] == ident)
+            if previous['classification'] != role:
+                previous.update(
+                    classification='uncertain',
+                    reason='Unmatched native classifications conflict; content preserved',
+                )
+        return
+    if ident not in aliases or ident in accounted or ident in unassigned:
+        raise ValueError('Account for an unmatched native candidate exactly once')
+    if (
+        role not in ('context', 'unsupported', 'uncertain', 'image_owned')
+        or not isinstance(item.get('reason'), str)
+        or not item['reason'].strip()
+    ):
+        raise ValueError('Explain the source relation of unmatched native content')
+    if role == 'image_owned' and item.get('asset_id') not in asset_ids:
+        if not allow_omissions:
+            raise ValueError('Image ownership requires a registered asset')
+        raw.setdefault('mapping_normalizations', []).append(
+            {
+                'candidate_id': ident,
+                'proposed_classification': role,
+                'proposed_asset_id': item.get('asset_id'),
+                'reason': 'Unregistered image ownership cannot authorize deletion; content preserved',
+            }
+        )
+        item.update(
+            classification='uncertain',
+            asset_id='',
+            review_status='unregistered_image_owner_preserved',
+            reason='No registered image owner; native content preserved. ' + item['reason'],
+        )
+    witness = item.get('duplicate_of')
+    if isinstance(witness, dict):
+        target = next((obj for obj in raw['objects'] if obj['id'] == witness.get('source_id')), None)
+        refs = witness.get('candidate_ids')
+        surviving = (
+            (set(target['keep_ids']) | (set(prior.get(target['id'], [])) - set(target.get('drop_prior_ids', []))))
+            if target
+            else set()
+        )
+        if (
+            target
+            and target['status'] != 'uncertain'
+            and isinstance(refs, list)
+            and refs
+            and all(isinstance(ref, str) for ref in refs)
+            and ident not in refs
+            and set(refs) <= surviving
+        ):
+            target['candidate_ids'].append(ident)
+            target.setdefault('duplicate_witnesses', []).append({'candidate_id': ident, **witness})
+            accounted.add(ident)
+            raw.setdefault('mapping_normalizations', []).append(
+                {
+                    'candidate_id': ident,
+                    'source_id': target['id'],
+                    'reason': 'Explicit surviving native witness binds the duplicate to its source',
+                    'duplicate_of': witness,
+                }
+            )
+            return
+    if role == 'unsupported':
+        item['review_status'] = 'no_physical_replacement_witness_preserved'
+    unassigned.add(ident)
+    accepted_unassigned.append(item)
+
+
 def validate_mapping(raw, objects, aliases, asset_ids, prior=None, allow_omissions=False):
     if (
         not isinstance(raw, dict)
@@ -195,90 +294,17 @@ def validate_mapping(raw, objects, aliases, asset_ids, prior=None, allow_omissio
     unassigned = set()
     accepted_unassigned = []
     for item in raw['unassigned']:
-        if not isinstance(item, dict):
-            raise ValueError('Invalid unmatched candidate receipt')
-        ident = item.get('candidate_id')
-        role = item.get('classification')
-        if allow_omissions and ident in aliases and (ident in accounted or ident in unassigned):
-            raw.setdefault('mapping_normalizations', []).append(
-                {
-                    'candidate_id': ident,
-                    'reason': 'Redundant unmatched receipt for an already accounted native candidate',
-                    'receipt': item,
-                }
-            )
-            if ident in accounted and role == 'uncertain':
-                for obj in raw['objects']:
-                    if ident in obj['candidate_ids']:
-                        obj['keep_ids'] = list(dict.fromkeys([*obj['keep_ids'], ident]))
-                        obj['status'] = 'incomplete'
-            elif ident in unassigned:
-                previous = next(u for u in accepted_unassigned if u['candidate_id'] == ident)
-                if previous['classification'] != role:
-                    previous.update(
-                        classification='uncertain',
-                        reason='Unmatched native classifications conflict; content preserved',
-                    )
-            continue
-        if ident not in aliases or ident in accounted or ident in unassigned:
-            raise ValueError('Account for an unmatched native candidate exactly once')
-        if (
-            role not in ('context', 'unsupported', 'uncertain', 'image_owned')
-            or not isinstance(item.get('reason'), str)
-            or not item['reason'].strip()
-        ):
-            raise ValueError('Explain the source relation of unmatched native content')
-        if role == 'image_owned' and item.get('asset_id') not in asset_ids:
-            if not allow_omissions:
-                raise ValueError('Image ownership requires a registered asset')
-            raw.setdefault('mapping_normalizations', []).append(
-                {
-                    'candidate_id': ident,
-                    'proposed_classification': role,
-                    'proposed_asset_id': item.get('asset_id'),
-                    'reason': 'Unregistered image ownership cannot authorize deletion; content preserved',
-                }
-            )
-            item.update(
-                classification='uncertain',
-                asset_id='',
-                review_status='unregistered_image_owner_preserved',
-                reason='No registered image owner; native content preserved. ' + item['reason'],
-            )
-        witness = item.get('duplicate_of')
-        if isinstance(witness, dict):
-            target = next((obj for obj in raw['objects'] if obj['id'] == witness.get('source_id')), None)
-            refs = witness.get('candidate_ids')
-            surviving = (
-                (set(target['keep_ids']) | (set(prior.get(target['id'], [])) - set(target.get('drop_prior_ids', []))))
-                if target
-                else set()
-            )
-            if (
-                target
-                and target['status'] != 'uncertain'
-                and isinstance(refs, list)
-                and refs
-                and all(isinstance(ref, str) for ref in refs)
-                and ident not in refs
-                and set(refs) <= surviving
-            ):
-                target['candidate_ids'].append(ident)
-                target.setdefault('duplicate_witnesses', []).append({'candidate_id': ident, **witness})
-                accounted.add(ident)
-                raw.setdefault('mapping_normalizations', []).append(
-                    {
-                        'candidate_id': ident,
-                        'source_id': target['id'],
-                        'reason': 'Explicit surviving native witness binds the duplicate to its source',
-                        'duplicate_of': witness,
-                    }
-                )
-                continue
-        if role == 'unsupported':
-            item['review_status'] = 'no_physical_replacement_witness_preserved'
-        unassigned.add(ident)
-        accepted_unassigned.append(item)
+        validate_unassigned_item(
+            accepted_unassigned=accepted_unassigned,
+            accounted=accounted,
+            aliases=aliases,
+            allow_omissions=allow_omissions,
+            asset_ids=asset_ids,
+            item=item,
+            prior=prior,
+            raw=raw,
+            unassigned=unassigned,
+        )
     raw['unassigned'] = accepted_unassigned
     missing_native = set(aliases) - accounted - unassigned
     if missing_native:

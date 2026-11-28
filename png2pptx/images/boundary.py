@@ -1,5 +1,6 @@
 """Independent target-centered bbox review; search and classification stay upstream."""
 
+from typing import Any, Dict
 import copy
 from collections import Counter
 import json
@@ -63,6 +64,114 @@ def _overlay(clean, box, path, color):
     marked.save(path)
 
 
+def review_boundary_asset(
+    *,
+    asset: Any,
+    checkpoint: Any,
+    client: Any,
+    folder: Path,
+    max_calls: Any,
+    previous_crops: Any,
+    purposes: Any,
+    records: Dict[str, Dict[str, Any]],
+    round_index: Any,
+    size: Any,
+    source: Path,
+    state: Any,
+    views: Any,
+) -> None:
+    """One pass of review_boundaries: review the boundary of one asset and record the decision."""
+    ident = asset['id']
+    record = records[ident]
+    if record['status'] != 'pending':
+        return
+    if state['calls'] >= max_calls:
+        record.update(status='unresolved', reason='total boundary call budget exhausted')
+        checkpoint()
+        return
+    view = union_boxes([views[ident], asset['bbox']])
+    frame, native, metadata = native_crop(source, view, size)
+    crop_key = tuple(metadata['source_crop_half_open'])
+    if purposes[ident] == 'expanded_context' and crop_key == previous_crops.get(ident):
+        record.update(status='unresolved', reason='no larger distinct source view available')
+        checkpoint()
+        return
+    local = folder / ident / f'round_{round_index:02d}'
+    local.mkdir(parents=True, exist_ok=True)
+    native.save(local / 'source_native.png')
+    clean = native.resize(frame.input_size, Image.Resampling.LANCZOS)
+    clean.save(local / 'clean.png')
+    hint = frame.to_local(asset['bbox'][:2]) + frame.to_local(asset['bbox'][2:])
+    hint = [max(0.0, min(v, frame.input_size[i % 2] - 1.0)) for i, v in enumerate(hint)]
+    metadata.update(
+        view_bbox_global=view,
+        bbox_before_global=list(asset['bbox']),
+        bbox_local_hint=hint,
+        purpose=purposes[ident],
+    )
+    save(local / 'frame.json', metadata)
+    _overlay(clean, hint, local / 'bbox_overlay.png', '#eb00d2')
+    source.crop(source_box(asset['bbox'], size, source.size)).save(local / 'crop_before.png')
+    state['calls'] += 1
+    previous_crops[ident] = crop_key
+    before = list(asset['bbox'])
+    try:
+        raw, evidence = cached_json_call(
+            client,
+            f'boundary_{ident}_{round_index:02d}',
+            BOUNDARY_REVIEW_SYSTEM,
+            boundary_review_prompt(asset, frame.input_size, hint, purposes[ident]),
+            [
+                (IMAGE_LABELS['boundary_source'], local / 'clean.png'),
+                (IMAGE_LABELS['boundary_overlay'], local / 'bbox_overlay.png'),
+            ],
+            lambda r: validate_review(r, frame.input_size, hint),
+        )
+        save(local / 'review.json', raw)
+        entry = {
+            'decision': raw['decision'],
+            'reason': raw['reason'],
+            'edges': raw['edges'],
+            'call': evidence,
+            'frame': str((local / 'frame.json').resolve()),
+            'bbox_before_global': before,
+            'bbox_local_proposal': raw['bbox'],
+        }
+        record['calls'].append(entry)
+        decision = raw['decision']
+        if decision == 'accept':
+            record.update(status='model_review_complete', reason=raw['reason'])
+        elif decision == 'revise':
+            box = frame.to_global(raw['bbox'][:2]) + frame.to_global(raw['bbox'][2:])
+            box = [max(0.0, min(v, size[i % 2] - 1.0)) for i, v in enumerate(box)]
+            Crop.from_model(box, size)
+            asset['bbox'] = box
+            # Imported source boxes must not override this new localization downstream.
+            asset['source_box_half_open'] = source_box(box, size, source.size)
+            record.update(bbox=list(box), reason='revised bbox awaits visual verification')
+            purposes[ident] = 'verify_revised_bbox'
+            _overlay(clean, raw['bbox'], local / 'proposal_overlay.png', '#05a966')
+        elif decision == 'needs_context':
+            actual = [frame.box[0], frame.box[1], frame.box[2] - 1, frame.box[3] - 1]
+            views[ident] = review_view(union_boxes([actual, view, asset['bbox']]), size, source.size)
+            purposes[ident] = 'expanded_context'
+            record['reason'] = raw['reason']
+        else:
+            record.update(status='unresolved', reason=raw['reason'])
+        entry['bbox_after_global'] = list(asset['bbox'])
+        asset.setdefault('history', []).append({'stage': 'independent_boundary_review', **entry})
+        source.crop(source_box(asset['bbox'], size, source.size)).save(local / 'crop_after.png')
+        save(local / 'result.json', entry)
+    except Exception as exc:
+        record.update(status='unresolved', reason=str(exc))
+        save(local / 'error.json', {'error': str(exc)})
+        if not record['calls'] or record['calls'][-1].get('frame') != str((local / 'frame.json').resolve()):
+            record['calls'].append(
+                {'decision': 'failed', 'reason': str(exc), 'frame': str((local / 'frame.json').resolve())}
+            )
+    checkpoint()
+
+
 def review_boundaries(client, source_path, inventory, size, folder, max_calls=64, calls_per_asset=2):
     """Review each asset once before spending remaining calls on repairs/context.
 
@@ -124,95 +233,21 @@ def review_boundaries(client, source_path, inventory, size, folder, max_calls=64
     checkpoint()
     for round_index in range(calls_per_asset):
         for asset in result['assets']:
-            ident = asset['id']
-            record = records[ident]
-            if record['status'] != 'pending':
-                continue
-            if state['calls'] >= max_calls:
-                record.update(status='unresolved', reason='total boundary call budget exhausted')
-                checkpoint()
-                continue
-            view = union_boxes([views[ident], asset['bbox']])
-            frame, native, metadata = native_crop(source, view, size)
-            crop_key = tuple(metadata['source_crop_half_open'])
-            if purposes[ident] == 'expanded_context' and crop_key == previous_crops.get(ident):
-                record.update(status='unresolved', reason='no larger distinct source view available')
-                checkpoint()
-                continue
-            local = folder / ident / f'round_{round_index:02d}'
-            local.mkdir(parents=True, exist_ok=True)
-            native.save(local / 'source_native.png')
-            clean = native.resize(frame.input_size, Image.Resampling.LANCZOS)
-            clean.save(local / 'clean.png')
-            hint = frame.to_local(asset['bbox'][:2]) + frame.to_local(asset['bbox'][2:])
-            hint = [max(0.0, min(v, frame.input_size[i % 2] - 1.0)) for i, v in enumerate(hint)]
-            metadata.update(
-                view_bbox_global=view,
-                bbox_before_global=list(asset['bbox']),
-                bbox_local_hint=hint,
-                purpose=purposes[ident],
+            review_boundary_asset(
+                asset=asset,
+                checkpoint=checkpoint,
+                client=client,
+                folder=folder,
+                max_calls=max_calls,
+                previous_crops=previous_crops,
+                purposes=purposes,
+                records=records,
+                round_index=round_index,
+                size=size,
+                source=source,
+                state=state,
+                views=views,
             )
-            save(local / 'frame.json', metadata)
-            _overlay(clean, hint, local / 'bbox_overlay.png', '#eb00d2')
-            source.crop(source_box(asset['bbox'], size, source.size)).save(local / 'crop_before.png')
-            state['calls'] += 1
-            previous_crops[ident] = crop_key
-            before = list(asset['bbox'])
-            try:
-                raw, evidence = cached_json_call(
-                    client,
-                    f'boundary_{ident}_{round_index:02d}',
-                    BOUNDARY_REVIEW_SYSTEM,
-                    boundary_review_prompt(asset, frame.input_size, hint, purposes[ident]),
-                    [
-                        (IMAGE_LABELS['boundary_source'], local / 'clean.png'),
-                        (IMAGE_LABELS['boundary_overlay'], local / 'bbox_overlay.png'),
-                    ],
-                    lambda r: validate_review(r, frame.input_size, hint),
-                )
-                save(local / 'review.json', raw)
-                entry = {
-                    'decision': raw['decision'],
-                    'reason': raw['reason'],
-                    'edges': raw['edges'],
-                    'call': evidence,
-                    'frame': str((local / 'frame.json').resolve()),
-                    'bbox_before_global': before,
-                    'bbox_local_proposal': raw['bbox'],
-                }
-                record['calls'].append(entry)
-                decision = raw['decision']
-                if decision == 'accept':
-                    record.update(status='model_review_complete', reason=raw['reason'])
-                elif decision == 'revise':
-                    box = frame.to_global(raw['bbox'][:2]) + frame.to_global(raw['bbox'][2:])
-                    box = [max(0.0, min(v, size[i % 2] - 1.0)) for i, v in enumerate(box)]
-                    Crop.from_model(box, size)
-                    asset['bbox'] = box
-                    # Imported source boxes must not override this new localization downstream.
-                    asset['source_box_half_open'] = source_box(box, size, source.size)
-                    record.update(bbox=list(box), reason='revised bbox awaits visual verification')
-                    purposes[ident] = 'verify_revised_bbox'
-                    _overlay(clean, raw['bbox'], local / 'proposal_overlay.png', '#05a966')
-                elif decision == 'needs_context':
-                    actual = [frame.box[0], frame.box[1], frame.box[2] - 1, frame.box[3] - 1]
-                    views[ident] = review_view(union_boxes([actual, view, asset['bbox']]), size, source.size)
-                    purposes[ident] = 'expanded_context'
-                    record['reason'] = raw['reason']
-                else:
-                    record.update(status='unresolved', reason=raw['reason'])
-                entry['bbox_after_global'] = list(asset['bbox'])
-                asset.setdefault('history', []).append({'stage': 'independent_boundary_review', **entry})
-                source.crop(source_box(asset['bbox'], size, source.size)).save(local / 'crop_after.png')
-                save(local / 'result.json', entry)
-            except Exception as exc:
-                record.update(status='unresolved', reason=str(exc))
-                save(local / 'error.json', {'error': str(exc)})
-                if not record['calls'] or record['calls'][-1].get('frame') != str((local / 'frame.json').resolve()):
-                    record['calls'].append(
-                        {'decision': 'failed', 'reason': str(exc), 'frame': str((local / 'frame.json').resolve())}
-                    )
-            checkpoint()
     for asset in result['assets']:
         record = records[asset['id']]
         if record['status'] == 'pending':

@@ -1,5 +1,6 @@
 """One local pass of coverage detection over a region, and the bookkeeping after it."""
 
+from pathlib import Path
 from typing import Any, Dict, Sequence
 
 import copy
@@ -79,6 +80,200 @@ def expanded_region(region, size, fraction):
     return result
 
 
+def local_coverage_step(
+    *,
+    add_context_child: Any,
+    add_node: Any,
+    call: Any,
+    checkpoint: Any,
+    folder: Path,
+    index: Any,
+    last_views: Any,
+    max_local_calls: Any,
+    node: Any,
+    nodes: Any,
+    refresh: Any,
+    repair_rounds: Any,
+    size: Any,
+    source: Path,
+    stage: Any,
+    state: Any,
+    view_history: Any,
+) -> None:
+    """One pass of coverage_local_pass: ask about one node and file what the reply adds or repairs."""
+    refresh()
+    if node['status'] != 'pending':
+        return
+    if node['depth'] > repair_rounds or state['local_calls'] >= max_local_calls:
+        node['budget_exhausted'] = True
+        checkpoint()
+        return
+    assigned = [i for i in node['target_ids'] if i in state['assets']]
+    view = node.get('prepared_view') or expanded_region(node, size, 0.15)['bbox']
+    if assigned:
+        view = union_boxes([view] + [state['assets'][i]['bbox'] for i in assigned])
+    if node['kind'] == 'context':
+        latest = [last_views[i] for i in assigned if i in last_views]
+        if any(not contains(view, b) for b in latest):
+            view = expanded_region({'bbox': union_boxes([view] + latest)}, size, 0.5)['bbox']
+    repairing_elsewhere = {
+        i
+        for n in nodes.values()
+        if n['id'] != node['id'] and n.get('kind') == 'context' and n['status'] == 'pending'
+        for i in n['target_ids']
+    }
+    assigned += [
+        i
+        for i, a in state['assets'].items()
+        if i not in assigned
+        and i not in repairing_elsewhere
+        and contains(view, a['bbox'])
+        and (i in state['unrefined_ids'] or contains(node['bbox'], a['bbox']))
+    ]
+    crop, native, metadata = native_crop(source, view, size)
+    # A context retry must show new source pixels, including at image boundaries.
+    previous = [last_views[i] for i in assigned if i in last_views]
+    source_key = tuple(metadata['source_crop_half_open'])
+    if previous and any(source_key in view_history.get(i, set()) for i in assigned):
+        view = expanded_region({'bbox': union_boxes([view] + previous)}, size, 0.5)['bbox']
+        crop, native, metadata = native_crop(source, view, size)
+        source_key = tuple(metadata['source_crop_half_open'])
+        if any(source_key in view_history.get(i, set()) for i in assigned):
+            node.update(status='unresolved', failure='no_larger_distinct_source_view')
+            checkpoint()
+            return
+    parent = nodes[node['parent_id']]
+    if node['kind'] == 'zoom' and list(source_key) == parent.get('source_crop_half_open'):
+        node.update(status='unresolved', failure='zoom_did_not_change_source_view')
+        checkpoint()
+        return
+    # Partial peers remain context only; active context repairs keep their owner.
+    node.update(
+        target_ids=assigned,
+        view_bbox=view,
+        source_crop_half_open=list(source_key),
+        input_size=list(crop.input_size),
+        frame_scale=metadata['effective_crop_scale_xy'],
+    )
+    for ident in assigned:
+        if ident not in state['unrefined_ids']:
+            state['unrefined_ids'].append(ident)
+        last_views[ident] = view
+        view_history.setdefault(ident, set()).add(source_key)
+    local_folder = folder / stage / f'{index:03d}'
+    local_folder.mkdir(parents=True, exist_ok=True)
+    native.save(local_folder / 'source_native.png')
+    native.resize(crop.input_size, Image.Resampling.LANCZOS).save(local_folder / 'input_2048.png')
+    save(local_folder / 'frame.json', metadata)
+    save(
+        local_folder / 'region.json',
+        {
+            'requested': {k: node[k] for k in ('id', 'bbox', 'target_ids', 'reason')},
+            'with_context': {'bbox': view, 'target_ids': assigned},
+            'search_node': node['id'],
+        },
+    )
+    peers = []
+    for ident, asset in state['assets'].items():
+        b = asset['bbox']
+        if ident in assigned or (b[0] <= view[2] and b[2] >= view[0] and b[1] <= view[3] and b[3] >= view[1]):
+            peers.append(
+                {
+                    'id': ident,
+                    'target': asset['target'],
+                    'assigned': ident in assigned,
+                    'bbox_local_hint': crop.to_local(b[:2]) + crop.to_local(b[2:]),
+                }
+            )
+    prompt = local_detection_prompt(
+        stage,
+        crop.input_size,
+        node['reason'],
+        peers,
+        assigned,
+        {
+            'id': node['id'],
+            'depth': node['depth'],
+            'bbox_local': crop.to_local(node['bbox'][:2]) + crop.to_local(node['bbox'][2:]),
+            'remaining_local_calls': max_local_calls - state['local_calls'],
+        },
+    )
+    state['local_calls'] += 1
+    try:
+        raw, evidence = call(
+            stage + f'_{index:03d}',
+            prompt,
+            [(IMAGE_LABELS['local'], local_folder / 'input_2048.png')],
+            lambda r: validate_local(r, crop.input_size, set(state['assets']), set(assigned)),
+        )
+        node.update(examined=True, call=evidence, search_complete_reported=raw['search_complete'])
+        for item in raw['assets']:
+            ident = item['owner_id']
+            if ident is None:
+                ident = f'I{1+max([int(x[1:]) for x in set(state["assets"]) | set(state["excluded"])] or [0]):04d}'
+            b = crop.to_global(item['bbox'][:2]) + crop.to_global(item['bbox'][2:])
+            b = [max(0.0, min(v, size[i % 2] - 1.0)) for i, v in enumerate(b)]
+            previous_asset = state['assets'].get(ident, {})
+            state['assets'][ident] = {
+                **item,
+                'id': ident,
+                'bbox': b,
+                'history': previous_asset.get('history', [])
+                + [
+                    {
+                        'stage': stage,
+                        'call': evidence,
+                        'bbox_local': item['bbox'],
+                        'frame': str((local_folder / 'frame.json').resolve()),
+                        'search_region': node['id'],
+                    }
+                ],
+            }
+            state['assets'][ident].pop('owner_id', None)
+            if ident in state['unrefined_ids']:
+                state['unrefined_ids'].remove(ident)
+        for item in raw['excluded']:
+            if item['id'] is None:
+                state['non_asset_observations'].append({**item, 'stage': stage, 'region': index, 'call': evidence})
+            else:
+                state['excluded'][item['id']] = {
+                    **state['assets'].pop(item['id']),
+                    'reason': item['reason'],
+                    'call': evidence,
+                }
+                if item['id'] in state['unrefined_ids']:
+                    state['unrefined_ids'].remove(item['id'])
+        for item in raw['needs_context']:
+            add_context_child(node, item['id'])
+        for region in raw['zoom_regions']:
+            b = crop.to_global(region['bbox'][:2]) + crop.to_global(region['bbox'][2:])
+            b = [max(0.0, min(v, size[i % 2] - 1.0)) for i, v in enumerate(b)]
+            # Persist model proposals; never turn coordinate validity into visual acceptance.
+            add_node({'bbox': b, 'target_ids': [], 'reason': region['reason']}, node['id'], node['depth'] + 1, 'zoom')
+        pending_work = not raw['search_complete'] or raw['more_pending'] or raw['uncertain'] or raw['needs_context']
+        if pending_work and not node['children']:
+            for box in split_box(node['bbox']):
+                add_node(
+                    {'bbox': box, 'target_ids': [], 'reason': SEARCH_REASONS['fallback']},
+                    node['id'],
+                    node['depth'] + 1,
+                    'zoom',
+                )
+        node['status'] = 'waiting_children' if node['children'] else 'unresolved' if pending_work else 'complete'
+        node['unresolved'] = {
+            'needs_context': raw['needs_context'],
+            'uncertain': raw['uncertain'],
+            'more_pending': raw['more_pending'],
+            'zoom_regions': raw['zoom_regions'],
+        }
+        if pending_work:
+            state['issues'].append({'stage': stage, 'region': node['id'], **node['unresolved']})
+    except Exception as exc:
+        node.update(status='unresolved', failure=str(exc))
+        state['issues'].append({'stage': stage, 'region': node['id'], 'error': str(exc)})
+    checkpoint()
+
+
 def coverage_local_pass(
     pending,
     stage,
@@ -100,179 +295,25 @@ def coverage_local_pass(
 ):
     """Search one region for picture elements the global pass missed."""
     for index, node in enumerate(pending):
-        refresh()
-        if node['status'] != 'pending':
-            continue
-        if node['depth'] > repair_rounds or state['local_calls'] >= max_local_calls:
-            node['budget_exhausted'] = True
-            checkpoint()
-            continue
-        assigned = [i for i in node['target_ids'] if i in state['assets']]
-        view = node.get('prepared_view') or expanded_region(node, size, 0.15)['bbox']
-        if assigned:
-            view = union_boxes([view] + [state['assets'][i]['bbox'] for i in assigned])
-        if node['kind'] == 'context':
-            latest = [last_views[i] for i in assigned if i in last_views]
-            if any(not contains(view, b) for b in latest):
-                view = expanded_region({'bbox': union_boxes([view] + latest)}, size, 0.5)['bbox']
-        repairing_elsewhere = {
-            i
-            for n in nodes.values()
-            if n['id'] != node['id'] and n.get('kind') == 'context' and n['status'] == 'pending'
-            for i in n['target_ids']
-        }
-        assigned += [
-            i
-            for i, a in state['assets'].items()
-            if i not in assigned
-            and i not in repairing_elsewhere
-            and contains(view, a['bbox'])
-            and (i in state['unrefined_ids'] or contains(node['bbox'], a['bbox']))
-        ]
-        crop, native, metadata = native_crop(source, view, size)
-        # A context retry must show new source pixels, including at image boundaries.
-        previous = [last_views[i] for i in assigned if i in last_views]
-        source_key = tuple(metadata['source_crop_half_open'])
-        if previous and any(source_key in view_history.get(i, set()) for i in assigned):
-            view = expanded_region({'bbox': union_boxes([view] + previous)}, size, 0.5)['bbox']
-            crop, native, metadata = native_crop(source, view, size)
-            source_key = tuple(metadata['source_crop_half_open'])
-            if any(source_key in view_history.get(i, set()) for i in assigned):
-                node.update(status='unresolved', failure='no_larger_distinct_source_view')
-                checkpoint()
-                continue
-        parent = nodes[node['parent_id']]
-        if node['kind'] == 'zoom' and list(source_key) == parent.get('source_crop_half_open'):
-            node.update(status='unresolved', failure='zoom_did_not_change_source_view')
-            checkpoint()
-            continue
-        # Partial peers remain context only; active context repairs keep their owner.
-        node.update(
-            target_ids=assigned,
-            view_bbox=view,
-            source_crop_half_open=list(source_key),
-            input_size=list(crop.input_size),
-            frame_scale=metadata['effective_crop_scale_xy'],
+        local_coverage_step(
+            add_context_child=add_context_child,
+            add_node=add_node,
+            call=call,
+            checkpoint=checkpoint,
+            folder=folder,
+            index=index,
+            last_views=last_views,
+            max_local_calls=max_local_calls,
+            node=node,
+            nodes=nodes,
+            refresh=refresh,
+            repair_rounds=repair_rounds,
+            size=size,
+            source=source,
+            stage=stage,
+            state=state,
+            view_history=view_history,
         )
-        for ident in assigned:
-            if ident not in state['unrefined_ids']:
-                state['unrefined_ids'].append(ident)
-            last_views[ident] = view
-            view_history.setdefault(ident, set()).add(source_key)
-        local_folder = folder / stage / f'{index:03d}'
-        local_folder.mkdir(parents=True, exist_ok=True)
-        native.save(local_folder / 'source_native.png')
-        native.resize(crop.input_size, Image.Resampling.LANCZOS).save(local_folder / 'input_2048.png')
-        save(local_folder / 'frame.json', metadata)
-        save(
-            local_folder / 'region.json',
-            {
-                'requested': {k: node[k] for k in ('id', 'bbox', 'target_ids', 'reason')},
-                'with_context': {'bbox': view, 'target_ids': assigned},
-                'search_node': node['id'],
-            },
-        )
-        peers = []
-        for ident, asset in state['assets'].items():
-            b = asset['bbox']
-            if ident in assigned or (b[0] <= view[2] and b[2] >= view[0] and b[1] <= view[3] and b[3] >= view[1]):
-                peers.append(
-                    {
-                        'id': ident,
-                        'target': asset['target'],
-                        'assigned': ident in assigned,
-                        'bbox_local_hint': crop.to_local(b[:2]) + crop.to_local(b[2:]),
-                    }
-                )
-        prompt = local_detection_prompt(
-            stage,
-            crop.input_size,
-            node['reason'],
-            peers,
-            assigned,
-            {
-                'id': node['id'],
-                'depth': node['depth'],
-                'bbox_local': crop.to_local(node['bbox'][:2]) + crop.to_local(node['bbox'][2:]),
-                'remaining_local_calls': max_local_calls - state['local_calls'],
-            },
-        )
-        state['local_calls'] += 1
-        try:
-            raw, evidence = call(
-                stage + f'_{index:03d}',
-                prompt,
-                [(IMAGE_LABELS['local'], local_folder / 'input_2048.png')],
-                lambda r: validate_local(r, crop.input_size, set(state['assets']), set(assigned)),
-            )
-            node.update(examined=True, call=evidence, search_complete_reported=raw['search_complete'])
-            for item in raw['assets']:
-                ident = item['owner_id']
-                if ident is None:
-                    ident = f'I{1+max([int(x[1:]) for x in set(state["assets"]) | set(state["excluded"])] or [0]):04d}'
-                b = crop.to_global(item['bbox'][:2]) + crop.to_global(item['bbox'][2:])
-                b = [max(0.0, min(v, size[i % 2] - 1.0)) for i, v in enumerate(b)]
-                previous_asset = state['assets'].get(ident, {})
-                state['assets'][ident] = {
-                    **item,
-                    'id': ident,
-                    'bbox': b,
-                    'history': previous_asset.get('history', [])
-                    + [
-                        {
-                            'stage': stage,
-                            'call': evidence,
-                            'bbox_local': item['bbox'],
-                            'frame': str((local_folder / 'frame.json').resolve()),
-                            'search_region': node['id'],
-                        }
-                    ],
-                }
-                state['assets'][ident].pop('owner_id', None)
-                if ident in state['unrefined_ids']:
-                    state['unrefined_ids'].remove(ident)
-            for item in raw['excluded']:
-                if item['id'] is None:
-                    state['non_asset_observations'].append({**item, 'stage': stage, 'region': index, 'call': evidence})
-                else:
-                    state['excluded'][item['id']] = {
-                        **state['assets'].pop(item['id']),
-                        'reason': item['reason'],
-                        'call': evidence,
-                    }
-                    if item['id'] in state['unrefined_ids']:
-                        state['unrefined_ids'].remove(item['id'])
-            for item in raw['needs_context']:
-                add_context_child(node, item['id'])
-            for region in raw['zoom_regions']:
-                b = crop.to_global(region['bbox'][:2]) + crop.to_global(region['bbox'][2:])
-                b = [max(0.0, min(v, size[i % 2] - 1.0)) for i, v in enumerate(b)]
-                # Persist model proposals; never turn coordinate validity into visual acceptance.
-                add_node(
-                    {'bbox': b, 'target_ids': [], 'reason': region['reason']}, node['id'], node['depth'] + 1, 'zoom'
-                )
-            pending_work = not raw['search_complete'] or raw['more_pending'] or raw['uncertain'] or raw['needs_context']
-            if pending_work and not node['children']:
-                for box in split_box(node['bbox']):
-                    add_node(
-                        {'bbox': box, 'target_ids': [], 'reason': SEARCH_REASONS['fallback']},
-                        node['id'],
-                        node['depth'] + 1,
-                        'zoom',
-                    )
-            node['status'] = 'waiting_children' if node['children'] else 'unresolved' if pending_work else 'complete'
-            node['unresolved'] = {
-                'needs_context': raw['needs_context'],
-                'uncertain': raw['uncertain'],
-                'more_pending': raw['more_pending'],
-                'zoom_regions': raw['zoom_regions'],
-            }
-            if pending_work:
-                state['issues'].append({'stage': stage, 'region': node['id'], **node['unresolved']})
-        except Exception as exc:
-            node.update(status='unresolved', failure=str(exc))
-            state['issues'].append({'stage': stage, 'region': node['id'], 'error': str(exc)})
-        checkpoint()
 
 
 def coverage_refresh(*, nodes: Dict[str, Any], size: Sequence[int], state: Dict[str, Any]) -> None:

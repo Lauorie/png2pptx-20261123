@@ -4,6 +4,7 @@ Completed deliveries and completed object observations are preserved. The old
 writer must have released both locks before activation changes any work file.
 """
 
+from typing import Any, Dict
 import argparse
 from contextlib import ExitStack
 import fcntl
@@ -120,6 +121,110 @@ def prepare(project, base, capsule, concurrency, case_workers=24, repair_selecti
     print('PREPARED_SAME_DIRECTORY_SHAPE_CONTINUATION', capsule, 'API', concurrency, flush=True)
 
 
+def activate_item(
+    *,
+    archive: Any,
+    base: Any,
+    item: Dict[str, Any],
+    move: Any,
+    objects_kept: Any,
+    preserved: Any,
+    repairs: Any,
+    work: Any,
+) -> int:
+    """One pass of activate: move one figure to the advanced shape products and count what was kept."""
+    case = work / 'geometry/cases' / item['id']
+    receipt = case / 'complete.json'
+    if item['id'] in repairs:
+        fit = case / 'fitting'
+        scene = read(fit / 'scene.json')
+        spec = repairs[item['id']]
+        candidates = [o['candidate'] for o in scene['objects'].values()]
+        seeded = {r['object_id'] for r in spec.get('repair_existing', [])}
+        for oid in spec['objects']:
+            path = fit / 'objects' / oid
+            if oid in seeded:
+                dest = archive / path.relative_to(base)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(path, dest, ignore=shutil.ignore_patterns('profile', '__pycache__'))
+            else:
+                move(path)
+        for path in list(fit.iterdir()):
+            if path.name != 'objects':
+                move(path)
+        for path in (
+            receipt,
+            case / 'failure.json',
+            case / 'styling',
+            work / 'delivery' / item['id'],
+            work / 'sam_styles' / item['id'] / 'line_evidence.json',
+        ):
+            move(path)
+        save(
+            fit / 'resume_candidates.json',
+            {
+                'source_sha256': item['source_sha256'],
+                'localization_sha256': sha(case / 'geometry.json'),
+                'objects': candidates,
+                'repair_object_ids': spec['objects'],
+                'repair_existing': spec.get('repair_existing', []),
+                'previous_scene': str(archive / (fit / 'scene.json').relative_to(base)),
+            },
+        )
+        objects_kept += len(scene['objects']) - len(spec['objects']) + len(seeded)
+        return objects_kept
+    if receipt.exists():
+        record = read(receipt)
+        if sha(record['pptx']) != record['pptx_sha256']:
+            raise ValueError('Completed shape changed: ' + item['id'])
+        preserved[item['id']] = {
+            'pptx_sha256': record['pptx_sha256'],
+            'geometry_sha256': sha(case / 'fitting/scene.json'),
+        }
+        return objects_kept
+    move(case / 'failure.json')
+    local = work / 'localization/cases' / item['id']
+    if not (local / 'summary.json').exists():
+        move(local)
+    fit = case / 'fitting'
+    scene = read(fit / 'scene.json') if (fit / 'scene.json').exists() else None
+    finished = (
+        scene is not None
+        and (fit / 'summary.json').exists()
+        and read(fit / 'summary.json').get('state') in ('completed', 'completed_with_unresolved')
+        and not any(
+            o.get('stop_reason') in ('observation_transport_failed', 'check_transport_failed')
+            for o in scene['objects'].values()
+        )
+    )
+    if finished:
+        # An unfinished style stage belongs to the previous snapshot's
+        # code and settings. Reuse geometry and SAM evidence, then
+        # restart styling with the current snapshot's identity.
+        move(case / 'styling')
+        return objects_kept
+    initial = read(case / 'geometry.json')['objects'] if (case / 'geometry.json').exists() else []
+    known = {o['id']: o for o in initial}
+    for obj in (fit / 'objects').glob('*'):
+        done = read(obj / 'done.json').get('record', {}) if (obj / 'done.json').exists() else None
+        if (
+            done is not None
+            and obj.name in known
+            and done.get('candidate') == known[obj.name]
+            and done.get('stop_reason') not in ('observation_transport_failed', 'check_transport_failed')
+        ):
+            objects_kept += 1
+            continue
+        move(obj)
+    for folder in fit.glob('coverage_*'):
+        move(folder)
+    move(case / 'styling')
+    # Keep source-bound tile/mask caches. Only the aggregate scene-bound
+    # index must be rebuilt when an unfinished scene changes.
+    move(work / 'sam_styles' / item['id'] / 'line_evidence.json')
+    return objects_kept
+
+
 def activate(capsule):
     settings = read(capsule / 'settings.json')
     base = Path(settings['shape_base_run'])
@@ -166,95 +271,16 @@ def activate(capsule):
             if not {r['object_id'] for r in spec.get('repair_existing', [])} <= set(ids):
                 raise ValueError('Repair requests must reference the selected objects: ' + cid)
         for item in read(base / 'source_manifest.json')['images']:
-            case = work / 'geometry/cases' / item['id']
-            receipt = case / 'complete.json'
-            if item['id'] in repairs:
-                fit = case / 'fitting'
-                scene = read(fit / 'scene.json')
-                spec = repairs[item['id']]
-                candidates = [o['candidate'] for o in scene['objects'].values()]
-                seeded = {r['object_id'] for r in spec.get('repair_existing', [])}
-                for oid in spec['objects']:
-                    path = fit / 'objects' / oid
-                    if oid in seeded:
-                        dest = archive / path.relative_to(base)
-                        dest.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copytree(path, dest, ignore=shutil.ignore_patterns('profile', '__pycache__'))
-                    else:
-                        move(path)
-                for path in list(fit.iterdir()):
-                    if path.name != 'objects':
-                        move(path)
-                for path in (
-                    receipt,
-                    case / 'failure.json',
-                    case / 'styling',
-                    work / 'delivery' / item['id'],
-                    work / 'sam_styles' / item['id'] / 'line_evidence.json',
-                ):
-                    move(path)
-                save(
-                    fit / 'resume_candidates.json',
-                    {
-                        'source_sha256': item['source_sha256'],
-                        'localization_sha256': sha(case / 'geometry.json'),
-                        'objects': candidates,
-                        'repair_object_ids': spec['objects'],
-                        'repair_existing': spec.get('repair_existing', []),
-                        'previous_scene': str(archive / (fit / 'scene.json').relative_to(base)),
-                    },
-                )
-                objects_kept += len(scene['objects']) - len(spec['objects']) + len(seeded)
-                continue
-            if receipt.exists():
-                record = read(receipt)
-                if sha(record['pptx']) != record['pptx_sha256']:
-                    raise ValueError('Completed shape changed: ' + item['id'])
-                preserved[item['id']] = {
-                    'pptx_sha256': record['pptx_sha256'],
-                    'geometry_sha256': sha(case / 'fitting/scene.json'),
-                }
-                continue
-            move(case / 'failure.json')
-            local = work / 'localization/cases' / item['id']
-            if not (local / 'summary.json').exists():
-                move(local)
-            fit = case / 'fitting'
-            scene = read(fit / 'scene.json') if (fit / 'scene.json').exists() else None
-            finished = (
-                scene is not None
-                and (fit / 'summary.json').exists()
-                and read(fit / 'summary.json').get('state') in ('completed', 'completed_with_unresolved')
-                and not any(
-                    o.get('stop_reason') in ('observation_transport_failed', 'check_transport_failed')
-                    for o in scene['objects'].values()
-                )
+            objects_kept = activate_item(
+                archive=archive,
+                base=base,
+                item=item,
+                move=move,
+                objects_kept=objects_kept,
+                preserved=preserved,
+                repairs=repairs,
+                work=work,
             )
-            if finished:
-                # An unfinished style stage belongs to the previous snapshot's
-                # code and settings. Reuse geometry and SAM evidence, then
-                # restart styling with the current snapshot's identity.
-                move(case / 'styling')
-                continue
-            initial = read(case / 'geometry.json')['objects'] if (case / 'geometry.json').exists() else []
-            known = {o['id']: o for o in initial}
-            for obj in (fit / 'objects').glob('*'):
-                done = read(obj / 'done.json').get('record', {}) if (obj / 'done.json').exists() else None
-                if (
-                    done is not None
-                    and obj.name in known
-                    and done.get('candidate') == known[obj.name]
-                    and done.get('stop_reason') not in ('observation_transport_failed', 'check_transport_failed')
-                ):
-                    objects_kept += 1
-                    continue
-                move(obj)
-            for folder in fit.glob('coverage_*'):
-                move(folder)
-            move(case / 'styling')
-            # Keep source-bound tile/mask caches. Only the aggregate scene-bound
-            # index must be rebuilt when an unfinished scene changes.
-            move(work / 'sam_styles' / item['id'] / 'line_evidence.json')
         for source, dest in [
             (capsule / 'shape/settings.json', work / 'settings.json'),
             (capsule / 'shape/pipeline_config.json', work / 'pipeline_config.json'),
