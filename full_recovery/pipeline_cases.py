@@ -1,5 +1,6 @@
 """Per-figure steps of the staged pipeline: run the text stage, then compose."""
 
+from typing import Any, Dict
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,80 @@ def save(path, data):
     temp = path.with_name(path.name + '.tmp')
     temp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
     temp.replace(path)
+
+
+def paint_text_and_compare(
+    *,
+    Image: Any,
+    arrow: Any,
+    code: Any,
+    command: Any,
+    folder: Path,
+    ident: Any,
+    item: Dict[str, Any],
+    run: Any,
+    shape_case: Any,
+    text_scene: Any,
+) -> Any:
+    """Paint the selected text, merge it into the combined deck and save the comparison panel; return the merge result."""
+    selected_text = folder / 'selected_text'
+    command(
+        'text_paint_' + ident,
+        [
+            code / 'full_recovery/text_stage.py',
+            '--backend',
+            run / 'backends/text',
+            '--paint-on-base',
+            folder / 'images.pptx',
+            '--text-scene',
+            text_scene,
+            '--source-image',
+            item['original'],
+            '--shape-scene',
+            shape_case / 'fitting/scene.json',
+            '--shape-styles',
+            shape_case / 'styling/styles.json',
+            '--arrow-scene',
+            arrow / 'scene.json',
+            '--ownership-plan',
+            folder / 'ownership.json',
+            '--output',
+            selected_text,
+        ],
+    )
+    second = merge(folder / 'images.pptx', [('text', selected_text / 'text.pptx')], folder / 'combined.pptx')
+    command(
+        'render_' + ident,
+        [
+            code / 'full_recovery/text_stage.py',
+            '--backend',
+            run / 'backends/text',
+            '--render-pptx',
+            folder / 'combined.pptx',
+            '--output',
+            folder / 'native',
+            '--size',
+            *item['source_size'],
+        ],
+    )
+    # The text backend's preview uses its own OMML compatibility copy.
+    # The delivered combined.pptx always retains editable Office Math.
+    from PIL import ImageDraw
+
+    with Image.open(item['original']) as opened:
+        original = opened.convert('RGB')
+    with Image.open(folder / 'native/native.png') as opened:
+        restored = opened.convert('RGB')
+    width = min(1400, original.width)
+    height = round(original.height * width / original.width)
+    panel = Image.new('RGB', (2 * width, height + 30), 'white')
+    draw = ImageDraw.Draw(panel)
+    panel.paste(original.resize((width, height)), (0, 30))
+    panel.paste(restored.resize((width, height)), (width, 30))
+    draw.text((8, 8), ident + ' Original', fill='black')
+    draw.text((width + 8, 8), 'Recovered PPT', fill='black')
+    panel.save(folder / 'comparison.png')
+    return second
 
 
 def pipeline_compose_case(item, arrow, *, Image, code, command, editor, notify, run, settings):
@@ -131,63 +206,18 @@ def pipeline_compose_case(item, arrow, *, Image, code, command, editor, notify, 
     )
     shutil.copy2(folder / 'vectors.pptx', folder / 'images.pptx')
     save(folder / 'images/validation.json', {'assets': texture['assets'], 'placement': placed})
-    selected_text = folder / 'selected_text'
-    command(
-        'text_paint_' + ident,
-        [
-            code / 'full_recovery/text_stage.py',
-            '--backend',
-            run / 'backends/text',
-            '--paint-on-base',
-            folder / 'images.pptx',
-            '--text-scene',
-            text_scene,
-            '--source-image',
-            item['original'],
-            '--shape-scene',
-            shape_case / 'fitting/scene.json',
-            '--shape-styles',
-            shape_case / 'styling/styles.json',
-            '--arrow-scene',
-            arrow / 'scene.json',
-            '--ownership-plan',
-            folder / 'ownership.json',
-            '--output',
-            selected_text,
-        ],
+    second = paint_text_and_compare(
+        Image=Image,
+        arrow=arrow,
+        code=code,
+        command=command,
+        folder=folder,
+        ident=ident,
+        item=item,
+        run=run,
+        shape_case=shape_case,
+        text_scene=text_scene,
     )
-    second = merge(folder / 'images.pptx', [('text', selected_text / 'text.pptx')], folder / 'combined.pptx')
-    command(
-        'render_' + ident,
-        [
-            code / 'full_recovery/text_stage.py',
-            '--backend',
-            run / 'backends/text',
-            '--render-pptx',
-            folder / 'combined.pptx',
-            '--output',
-            folder / 'native',
-            '--size',
-            *item['source_size'],
-        ],
-    )
-    # The text backend's preview uses its own OMML compatibility copy.
-    # The delivered combined.pptx always retains editable Office Math.
-    from PIL import ImageDraw
-
-    with Image.open(item['original']) as opened:
-        original = opened.convert('RGB')
-    with Image.open(folder / 'native/native.png') as opened:
-        restored = opened.convert('RGB')
-    width = min(1400, original.width)
-    height = round(original.height * width / original.width)
-    panel = Image.new('RGB', (2 * width, height + 30), 'white')
-    draw = ImageDraw.Draw(panel)
-    panel.paste(original.resize((width, height)), (0, 30))
-    panel.paste(restored.resize((width, height)), (width, 30))
-    draw.text((8, 8), ident + ' Original', fill='black')
-    draw.text((width + 8, 8), 'Recovered PPT', fill='black')
-    panel.save(folder / 'comparison.png')
     dest = run / 'delivery' / ident
     dest.mkdir(exist_ok=True)
     for src, name in (

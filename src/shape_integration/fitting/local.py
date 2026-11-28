@@ -1,6 +1,6 @@
 """Prepare one existing candidate and observe all its parts with one API call."""
 
-from typing import Any, Tuple
+from typing import Any, Dict, Tuple
 import math
 import re
 from pathlib import Path
@@ -159,95 +159,21 @@ def prepare_candidate(
     return job
 
 
-def observe_and_fit(job, folder, runtime, *, namespace, max_tokens):
-    """One whole-object observation per revision, with independent protocol retries."""
-    folder = Path(folder)
-    for name, digest in job['input_sha256'].items():
-        if sha(folder / name) != digest:
-            raise ValueError('Prepared input changed: ' + name)
-    frame = FitFrame.from_metadata(job['frame'])
-    mode = get_coordinate_mode(job)
-    request = read(folder / 'prompt.json')
-    if request != {'system': system_for(job), 'prompt': make_prompt(job, job.get('identity_descriptions', ()))}:
-        raise ValueError('Prepared prompt differs from current job/code')
-    record = {'object_id': job['object_id'], 'started_utc': now(), 'status': 'running'}
-    save(folder / 'status.json', record)
-    received = {}
-
-    def normalize(value, *, canonical=False):
-        audit = {}
-        if (
-            isinstance(value, dict)
-            and not job.get('image_asset_ids')
-            and any(p.get('role') == 'image_content' for p in (value.get('ownership') or {}).get('parts', []))
-        ):
-            raise ValueError('image_content requires a registered IMAGE footprint in this crop')
-        from .observation import source_clipping
-
-        clipping = source_clipping(job)
-        if (
-            isinstance(value, dict)
-            and value.get('status') == 'needs_context'
-            and clipping
-            and len(clipping['image_edges']) == 4
-        ):
-            raise ValueError(
-                'CLEAN contains the complete original image. Observe its visible target and original clipping; use partial or unsupported when the visible geometry cannot be recovered.'
-            )
-        context = job.get('revision_context')
-        removal_only = (
-            context is not None
-            and not context['editable_ids']
-            and not context['allow_new_parts']
-            and isinstance(value, dict)
-            and value.get('status') == 'ok'
-            and value.get('points') == []
-            and value.get('parts') == []
-        )
-        wire = {**value, 'status': 'partial', 'reason': 'Removal-only edit'} if removal_only else value
-        result = normalize_observation(
-            wire,
-            job['object_id'],
-            model_size(frame.input_size, mode),
-            audit=audit,
-            recover_parts=True,
-            ownership_required=True,
-            allow_compound_connections=job.get('proposed_type') == 'compound_symbol',
-        )
-        delegated_only = False
-        if context and (audit.get('declared_ownership') or {}).get('delegated_parts'):
-            delegated = {p['id'] for p in audit['declared_ownership']['delegated_parts']}
-            editable = set(context.get('editable_ids', []))
-            if delegated - editable:
-                raise ValueError('Ownership declarations cannot retire unrequested protected parts')
-            context = {
-                **context,
-                'remove_ids': sorted(set(context.get('remove_ids', [])) | delegated),
-                'editable_ids': sorted(editable - delegated),
-            }
-            delegated_only = (
-                value.get('status') == 'ok' and not result['parts'] and delegated == {p['id'] for p in value['parts']}
-            )
-        if context:
-            from .revision import merge_revision
-
-            # Merging uses pixel coordinates. Runtime caches the resulting
-            # observation in its original model units as before.
-            pixels = observation_to_pixels(result, frame.input_size, mode)
-            if removal_only or delegated_only:
-                pixels['status'] = 'ok'
-            merged = {}
-            pixels = merge_revision(pixels, context, job['object_id'], frame.input_size, audit=merged)
-            result = pixels
-            if mode == 'norm1000':
-                for point in result['points']:
-                    point['xy'] = [v * 1000 / (frame.input_size[i] - 1) for i, v in enumerate(point['xy'])]
-            audit['revision_merge'] = merged
-        received.update(raw=value, audit=audit)
-        # Preserve the declared wire response in Runtime caches. Compiled
-        # shape geometry is materialized only at this branch boundary.
-        return result if canonical else value
-
+def call_and_record(
+    *,
+    folder: Path,
+    frame: Any,
+    job: Dict[str, Any],
+    max_tokens: Any,
+    mode: Any,
+    namespace: str,
+    normalize: Any,
+    received: Any,
+    record: Dict[str, Any],
+    request: Any,
+    runtime: Any,
+) -> None:
+    """Make the observation call of one candidate and record its outcome or failure."""
     try:
         prompt = request['prompt']
         images = [
@@ -352,6 +278,110 @@ def observe_and_fit(job, folder, runtime, *, namespace, max_tokens):
             record.update(failure_kind='model_transport', output_discarded=True)
         elif type(exc).__name__ == 'ModelRefusedError':
             record.update(failure_kind='model_refused', output_discarded=True)
+
+
+def observe_and_fit(job, folder, runtime, *, namespace, max_tokens):
+    """One whole-object observation per revision, with independent protocol retries."""
+    folder = Path(folder)
+    for name, digest in job['input_sha256'].items():
+        if sha(folder / name) != digest:
+            raise ValueError('Prepared input changed: ' + name)
+    frame = FitFrame.from_metadata(job['frame'])
+    mode = get_coordinate_mode(job)
+    request = read(folder / 'prompt.json')
+    if request != {'system': system_for(job), 'prompt': make_prompt(job, job.get('identity_descriptions', ()))}:
+        raise ValueError('Prepared prompt differs from current job/code')
+    record = {'object_id': job['object_id'], 'started_utc': now(), 'status': 'running'}
+    save(folder / 'status.json', record)
+    received = {}
+
+    def normalize(value, *, canonical=False):
+        audit = {}
+        if (
+            isinstance(value, dict)
+            and not job.get('image_asset_ids')
+            and any(p.get('role') == 'image_content' for p in (value.get('ownership') or {}).get('parts', []))
+        ):
+            raise ValueError('image_content requires a registered IMAGE footprint in this crop')
+        from .observation import source_clipping
+
+        clipping = source_clipping(job)
+        if (
+            isinstance(value, dict)
+            and value.get('status') == 'needs_context'
+            and clipping
+            and len(clipping['image_edges']) == 4
+        ):
+            raise ValueError(
+                'CLEAN contains the complete original image. Observe its visible target and original clipping; use partial or unsupported when the visible geometry cannot be recovered.'
+            )
+        context = job.get('revision_context')
+        removal_only = (
+            context is not None
+            and not context['editable_ids']
+            and not context['allow_new_parts']
+            and isinstance(value, dict)
+            and value.get('status') == 'ok'
+            and value.get('points') == []
+            and value.get('parts') == []
+        )
+        wire = {**value, 'status': 'partial', 'reason': 'Removal-only edit'} if removal_only else value
+        result = normalize_observation(
+            wire,
+            job['object_id'],
+            model_size(frame.input_size, mode),
+            audit=audit,
+            recover_parts=True,
+            ownership_required=True,
+            allow_compound_connections=job.get('proposed_type') == 'compound_symbol',
+        )
+        delegated_only = False
+        if context and (audit.get('declared_ownership') or {}).get('delegated_parts'):
+            delegated = {p['id'] for p in audit['declared_ownership']['delegated_parts']}
+            editable = set(context.get('editable_ids', []))
+            if delegated - editable:
+                raise ValueError('Ownership declarations cannot retire unrequested protected parts')
+            context = {
+                **context,
+                'remove_ids': sorted(set(context.get('remove_ids', [])) | delegated),
+                'editable_ids': sorted(editable - delegated),
+            }
+            delegated_only = (
+                value.get('status') == 'ok' and not result['parts'] and delegated == {p['id'] for p in value['parts']}
+            )
+        if context:
+            from .revision import merge_revision
+
+            # Merging uses pixel coordinates. Runtime caches the resulting
+            # observation in its original model units as before.
+            pixels = observation_to_pixels(result, frame.input_size, mode)
+            if removal_only or delegated_only:
+                pixels['status'] = 'ok'
+            merged = {}
+            pixels = merge_revision(pixels, context, job['object_id'], frame.input_size, audit=merged)
+            result = pixels
+            if mode == 'norm1000':
+                for point in result['points']:
+                    point['xy'] = [v * 1000 / (frame.input_size[i] - 1) for i, v in enumerate(point['xy'])]
+            audit['revision_merge'] = merged
+        received.update(raw=value, audit=audit)
+        # Preserve the declared wire response in Runtime caches. Compiled
+        # shape geometry is materialized only at this branch boundary.
+        return result if canonical else value
+
+    call_and_record(
+        folder=folder,
+        frame=frame,
+        job=job,
+        max_tokens=max_tokens,
+        mode=mode,
+        namespace=namespace,
+        normalize=normalize,
+        received=received,
+        record=record,
+        request=request,
+        runtime=runtime,
+    )
     record['finished_utc'] = now()
     save(folder / 'status.json', record)
     return record

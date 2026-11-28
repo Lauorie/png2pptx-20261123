@@ -1,5 +1,6 @@
 """Freeze three independent implementations and register the original PNGs."""
 
+from typing import Any, Dict, Tuple
 import argparse
 import hashlib
 import json
@@ -13,96 +14,22 @@ from .json_files import read, save, sha  # noqa: F401  older modules import them
 from .prepare_text import freeze_text  # noqa: F401  older modules import them from here
 
 
-def prepare(project, args):
-    if getattr(args, 'arrow_code_run', None) and getattr(args, 'arrow_products_run', None):
-        raise ValueError('Fresh arrow code and existing arrow products are mutually exclusive')
-    shape_only = getattr(args, 'shape_only', False)
-    if shape_only and any(
-        getattr(args, name, None) for name in ('arrow_code_run', 'arrow_products_run', 'arrow_implementation')
-    ):
-        raise ValueError('Shape-only preparation does not accept arrow inputs; compose them later.')
-    implementation = getattr(args, 'arrow_implementation', None)
-    bundled = project / 'third_party/arrow_geometry'
-    if (
-        not shape_only
-        and not implementation
-        and not getattr(args, 'arrow_code_run', None)
-        and (bundled / 'source.json').is_file()
-    ):
-        implementation = bundled
-    fresh_arrow_code = getattr(args, 'arrow_code_run', None)
-    if not shape_only and implementation and not getattr(args, 'arrow_products_run', None) and not fresh_arrow_code:
-        fresh_arrow_code = Path(implementation)
-    run = args.run_dir.resolve()
-    if run.exists():
-        raise ValueError('Use a fresh integration run')
-    import run_shapes
-
-    run_shapes.prepare(
-        SimpleNamespace(run_dir=run / 'shape', input_root=args.input_root, ids=args.ids, max_stroke_pt=None)
-    )
-    # The full compositor commits image representations after native recovery.
-    # A registered crop is still a proposal during shape fitting and styling.
-    shape_config = read(run / 'shape/pipeline_config.json')
-    shape_config['image_ownership_stage'] = 'composition'
-    save(run / 'shape/pipeline_config.json', shape_config)
-    manifest = read(run / 'shape/source_manifest.json')
-    items = manifest['images']
-    text_source = args.text_source.resolve()
-    arrow_reference = args.arrow_reference.resolve()
-    code = run / 'code'
-    code.mkdir()
-    shutil.copy2(project / 'run_ppt.py', code / 'run_ppt.py')
-    shutil.copytree(
-        project / 'full_recovery', code / 'full_recovery', ignore=shutil.ignore_patterns('__pycache__', '*.pyc')
-    )
-    shutil.copy2(project / 'scripts/ppt_worker.py', code / 'ppt_worker.py')
-    shutil.copy2(project / 'scripts/lo_guard.py', code / 'lo_guard.py')
-    for name in (
-        'test_full_composition.py',
-        'test_full_api.py',
-        'test_full_arrow_methods.py',
-        'test_full_text_occlusion.py',
-        'test_full_line_dedup.py',
-        'test_full_text_product.py',
-    ):
-        shutil.copy2(project / 'tests' / name, code / name)
-    shutil.copy2(project / 'tests/test_fresh_pipeline.py', code / 'test_full_fresh_pipeline.py')
-    from .fonts import freeze
-
-    freeze(project / '.runtime/text_font_bundle_20261021', run / 'backends/reference_fonts')
-    text = run / 'backends/text'
-    freeze_text(text_source, text)
-    text_config = read(text / 'config.json')
-    arrow = run / 'backends/arrow'
-    arrow.mkdir(parents=True)
-    from .arrow_backend import freeze as freeze_arrow
-
-    arrow_config, frozen = freeze_arrow(project, arrow_reference, args.arrow_delivery.resolve(), arrow)
-    sam_source = text_source.parent / 'arrow_sam_ckpt_20261015'
-    sam_backend = run / 'backends/arrow_sam'
-    sam_backend.mkdir()
-    for name in ('server.py', 'engine.py', 'verify_assets.py'):
-        shutil.copy2(sam_source / 'sam_service' / name, sam_backend / name)
-    sam_config = read(sam_source / 'runs/full40_best_20261016_111338/config.json')
-    sam_repo = project / 'deploy/sam/vendor/sam3'
-    sam_config.update(
-        training_run=str(project / 'deploy/sam'),
-        sam_repository=str(sam_repo),
-        dataset_manifest=str(project / 'deploy/sam/categories.json'),
-        checkpoint_path=str(project / 'weights/sam3_best_epoch7/best.pt'),
-    )
-    for name, asset in sam_config['runtime_assets'].items():
-        asset['path'] = str(sam_repo / name)
-    for name in ('baseline_run', 'comparison_runs'):
-        sam_config.pop(name, None)
-    sam_config.update(host='127.0.0.1', port=18107)
-    # The frozen model/runtime are input assets; no prior predictions or GLM
-    # outputs are copied or consulted by any stage in this run.
-    sam_manifest = sam_backend / 'dataset_manifest.json'
-    shutil.copy2(sam_config['dataset_manifest'], sam_manifest)
-    sam_config['dataset_manifest'] = str(sam_manifest)
-    save(sam_backend / 'config.json', sam_config)
+def configure_branch_runs(
+    *,
+    args: Any,
+    arrow_config: Any,
+    arrow_reference: Any,
+    fresh_arrow_code: Any,
+    items: Any,
+    manifest: Any,
+    project: Any,
+    run: Any,
+    sam_backend: Any,
+    shape_only: Any,
+    text_config: Any,
+    text_source: Any,
+) -> Tuple[Any, Dict[str, Any]]:
+    """Set up the arrow, text and shape runs of a prepared job; return the external arrow run, if any, and the settings."""
     arrow_run = run / 'arrows'
     arrow_run.mkdir()
     arrow_config.update(
@@ -241,6 +168,113 @@ def prepare(project, args):
             expected=len(bound['records']),
         )
         save(run / 'settings.json', settings)
+    return external_arrows, settings
+
+
+def prepare(project, args):
+    if getattr(args, 'arrow_code_run', None) and getattr(args, 'arrow_products_run', None):
+        raise ValueError('Fresh arrow code and existing arrow products are mutually exclusive')
+    shape_only = getattr(args, 'shape_only', False)
+    if shape_only and any(
+        getattr(args, name, None) for name in ('arrow_code_run', 'arrow_products_run', 'arrow_implementation')
+    ):
+        raise ValueError('Shape-only preparation does not accept arrow inputs; compose them later.')
+    implementation = getattr(args, 'arrow_implementation', None)
+    bundled = project / 'third_party/arrow_geometry'
+    if (
+        not shape_only
+        and not implementation
+        and not getattr(args, 'arrow_code_run', None)
+        and (bundled / 'source.json').is_file()
+    ):
+        implementation = bundled
+    fresh_arrow_code = getattr(args, 'arrow_code_run', None)
+    if not shape_only and implementation and not getattr(args, 'arrow_products_run', None) and not fresh_arrow_code:
+        fresh_arrow_code = Path(implementation)
+    run = args.run_dir.resolve()
+    if run.exists():
+        raise ValueError('Use a fresh integration run')
+    import run_shapes
+
+    run_shapes.prepare(
+        SimpleNamespace(run_dir=run / 'shape', input_root=args.input_root, ids=args.ids, max_stroke_pt=None)
+    )
+    # The full compositor commits image representations after native recovery.
+    # A registered crop is still a proposal during shape fitting and styling.
+    shape_config = read(run / 'shape/pipeline_config.json')
+    shape_config['image_ownership_stage'] = 'composition'
+    save(run / 'shape/pipeline_config.json', shape_config)
+    manifest = read(run / 'shape/source_manifest.json')
+    items = manifest['images']
+    text_source = args.text_source.resolve()
+    arrow_reference = args.arrow_reference.resolve()
+    code = run / 'code'
+    code.mkdir()
+    shutil.copy2(project / 'run_ppt.py', code / 'run_ppt.py')
+    shutil.copytree(
+        project / 'full_recovery', code / 'full_recovery', ignore=shutil.ignore_patterns('__pycache__', '*.pyc')
+    )
+    shutil.copy2(project / 'scripts/ppt_worker.py', code / 'ppt_worker.py')
+    shutil.copy2(project / 'scripts/lo_guard.py', code / 'lo_guard.py')
+    for name in (
+        'test_full_composition.py',
+        'test_full_api.py',
+        'test_full_arrow_methods.py',
+        'test_full_text_occlusion.py',
+        'test_full_line_dedup.py',
+        'test_full_text_product.py',
+    ):
+        shutil.copy2(project / 'tests' / name, code / name)
+    shutil.copy2(project / 'tests/test_fresh_pipeline.py', code / 'test_full_fresh_pipeline.py')
+    from .fonts import freeze
+
+    freeze(project / '.runtime/text_font_bundle_20261021', run / 'backends/reference_fonts')
+    text = run / 'backends/text'
+    freeze_text(text_source, text)
+    text_config = read(text / 'config.json')
+    arrow = run / 'backends/arrow'
+    arrow.mkdir(parents=True)
+    from .arrow_backend import freeze as freeze_arrow
+
+    arrow_config, frozen = freeze_arrow(project, arrow_reference, args.arrow_delivery.resolve(), arrow)
+    sam_source = text_source.parent / 'arrow_sam_ckpt_20261015'
+    sam_backend = run / 'backends/arrow_sam'
+    sam_backend.mkdir()
+    for name in ('server.py', 'engine.py', 'verify_assets.py'):
+        shutil.copy2(sam_source / 'sam_service' / name, sam_backend / name)
+    sam_config = read(sam_source / 'runs/full40_best_20261016_111338/config.json')
+    sam_repo = project / 'deploy/sam/vendor/sam3'
+    sam_config.update(
+        training_run=str(project / 'deploy/sam'),
+        sam_repository=str(sam_repo),
+        dataset_manifest=str(project / 'deploy/sam/categories.json'),
+        checkpoint_path=str(project / 'weights/sam3_best_epoch7/best.pt'),
+    )
+    for name, asset in sam_config['runtime_assets'].items():
+        asset['path'] = str(sam_repo / name)
+    for name in ('baseline_run', 'comparison_runs'):
+        sam_config.pop(name, None)
+    sam_config.update(host='127.0.0.1', port=18107)
+    # The frozen model/runtime are input assets; no prior predictions or GLM
+    # outputs are copied or consulted by any stage in this run.
+    sam_manifest = sam_backend / 'dataset_manifest.json'
+    shutil.copy2(sam_config['dataset_manifest'], sam_manifest)
+    sam_config['dataset_manifest'] = str(sam_manifest)
+    save(sam_backend / 'config.json', sam_config)
+    external_arrows, settings = configure_branch_runs(
+        args=args,
+        arrow_config=arrow_config,
+        arrow_reference=arrow_reference,
+        fresh_arrow_code=fresh_arrow_code,
+        items=items,
+        manifest=manifest,
+        project=project,
+        run=run,
+        sam_backend=sam_backend,
+        shape_only=shape_only,
+        text_config=text_config,
+        text_source=text_source,
+    )
     if not shape_only and implementation:
         from .arrow_implementation import freeze as freeze_implementation
 

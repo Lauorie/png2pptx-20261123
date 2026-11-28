@@ -102,114 +102,22 @@ def apply_review(originals, result, frame, source_size, partial_ids=()):
     return active, history, rejected, issues
 
 
-def run_shape(source_path, input_path, root, runtime):
-    root.mkdir(parents=True, exist_ok=True)
-    source = Image.open(source_path).convert('RGB')
-    input_image = Image.open(input_path)
-    gs = list(input_image.size)
-    ss = list(source.size)
-    config = runtime.config
-    raw, plan, issues = discover(source_path, input_path, root, runtime)
-    objects = [
-        {**o, 'id': f'G{i:03d}', 'global_model_id': o['id'], 'bbox_2d': mapped_box(o['bbox_2d'], gs, ss)}
-        for i, o in enumerate(raw['objects'], 1)
-    ]
-    save(root / 'global_raw.json', raw)
-    save(root / 'global_geometry.json', geometry(objects, ss, raw['uncertain']))
-    save(root / 'plan.json', plan)
-    overlay(source, objects, root / 'global_overlay.png')
-    overlay(
-        source,
-        [{'id': r['id'], 'bbox_2d': mapped_box(r['bbox_2d'], gs, ss)} for r in plan['regions']],
-        root / 'plan_overlay.png',
-    )
-    issues.extend({'stage': 'global', 'reason': s} for s in raw['uncertain'])
-    if raw['more_pending']:
-        issues.append({'stage': 'global', 'reason': 'Model reports more_pending'})
-    owners, unassigned = assign(objects, plan['regions'], gs, ss)
-    jobs = []
-    routing = []
-    for r in plan['regions']:
-        folder = root / 'regions' / r['id']
-        folder.mkdir(parents=True, exist_ok=True)
-        b = r['bbox_2d']
-        dx = (b[2] - b[0]) * config['crop_padding']
-        dy = (b[3] - b[1]) * config['crop_padding']
-        expanded = [max(0, b[0] - dx), max(0, b[1] - dy), min(gs[0] - 1, b[2] + dx), min(gs[1] - 1, b[3] + dy)]
-        frame, native, meta = native_crop(source, expanded, gs)
-        native.save(folder / 'native.png')
-        clean = native.resize(frame.input_size, Image.Resampling.LANCZOS)
-        clean.save(folder / 'clean.png')
-        save(folder / 'frame.json', meta)
-        candidates = [
-            {**o, 'role': 'assigned' if owners.get(o['id']) == r['id'] else 'context'}
-            for o in objects
-            if owners.get(o['id']) == r['id'] or intersect(o['bbox_2d'], meta['source_crop_half_open']) > 0
-        ]
-        assignment = {
-            'region': r,
-            'candidates': candidates,
-            'assigned_ids': [o['id'] for o in candidates if o['role'] == 'assigned'],
-        }
-        save(folder / 'assignment.json', assignment)
-        partial = []
-        roundtrip = []
-        for o in candidates:
-            q = source_to_local(o['bbox_2d'], frame, ss)
-            if o['role'] == 'assigned' and (
-                q[0] < 0 or q[1] < 0 or q[2] > frame.input_size[0] - 1 or q[3] > frame.input_size[1] - 1
-            ):
-                partial.append(o['id'])
-            back = scale_box(frame.to_global(q[:2]) + frame.to_global(q[2:]), gs, ss)
-            roundtrip.extend(abs(a - b) for a, b in zip(o['bbox_2d'], back))
-        assert max(roundtrip, default=0) < 1e-8
-        candidate_overlay(clean, candidates, frame, mapped_box(b, gs, ss), folder / 'overlay.png', ss)
-        prompt = prompt_for(assignment, meta)
-        save(folder / 'prompt.json', {'system': SYSTEM, 'prompt': prompt})
-        routing.append(
-            {
-                'region_id': r['id'],
-                'assigned_ids': assignment['assigned_ids'],
-                'partial_ids': partial,
-                'local_size': list(frame.input_size),
-                'roundtrip_error': max(roundtrip, default=0),
-            }
-        )
-        jobs.append((r['id'], folder, frame, assignment, prompt, partial))
-    save(
-        root / 'routing.json',
-        {'owners': owners, 'unassigned': unassigned, 'regions': routing, 'method': 'max_intersection_for_routing_only'},
-    )
-    results = {}
-    failures = {}
-    save(root / 'status.json', {'state': 'local_review', 'regions': len(jobs), 'updated_utc': now()})
-
-    def review(job):
-        rid, folder, frame, assignment, prompt, partial = job
-        images = [
-            ('Image 1: clean crop, authoritative pixels', folder / 'clean.png'),
-            ('Image 2: aligned candidate ID/box visualization', folder / 'overlay.png'),
-        ]
-        evidence = getattr(runtime, 'spatial_evidence', None)
-        if evidence is not None:
-            prompt, images = evidence.region(prompt, images, read(folder / 'frame.json'), assignment, folder)
-        checker = validator(assignment['assigned_ids'], frame.input_size)
-        checker = local_review_checker(evidence, checker, folder, assignment['candidates'])
-        result = runtime.call(
-            root / 'calls', 'review_' + rid, SYSTEM, prompt, images, checker, config['local_max_tokens']
-        )
-        save(folder / 'result.json', result)
-        return result
-
-    with ThreadPoolExecutor(max_workers=config['local_workers']) as pool:
-        futures = {pool.submit(review, j): j for j in jobs}
-        for f in as_completed(futures):
-            job = futures[f]
-            try:
-                results[job[0]] = f.result()
-            except Exception as exc:
-                failures[job[0]] = str(exc)
-                save(job[1] / 'failure.json', {'error': str(exc)})
+def fit_jobs(
+    *,
+    failures: Any,
+    gs: Any,
+    issues: Any,
+    jobs: Any,
+    objects: Any,
+    owners: Any,
+    plan: Any,
+    results: Any,
+    root: Path,
+    source: Path,
+    ss: Any,
+    unassigned: Any,
+) -> Any:
+    """Fit every prepared job, keep the accepted ones and return the final geometry."""
     active = []
     history = []
     rejected = []
@@ -336,5 +244,130 @@ def run_shape(source_path, input_path, root, runtime):
             'summary': summary,
             'updated_utc': now(),
         },
+    )
+    return final
+
+
+def run_shape(source_path, input_path, root, runtime):
+    root.mkdir(parents=True, exist_ok=True)
+    source = Image.open(source_path).convert('RGB')
+    input_image = Image.open(input_path)
+    gs = list(input_image.size)
+    ss = list(source.size)
+    config = runtime.config
+    raw, plan, issues = discover(source_path, input_path, root, runtime)
+    objects = [
+        {**o, 'id': f'G{i:03d}', 'global_model_id': o['id'], 'bbox_2d': mapped_box(o['bbox_2d'], gs, ss)}
+        for i, o in enumerate(raw['objects'], 1)
+    ]
+    save(root / 'global_raw.json', raw)
+    save(root / 'global_geometry.json', geometry(objects, ss, raw['uncertain']))
+    save(root / 'plan.json', plan)
+    overlay(source, objects, root / 'global_overlay.png')
+    overlay(
+        source,
+        [{'id': r['id'], 'bbox_2d': mapped_box(r['bbox_2d'], gs, ss)} for r in plan['regions']],
+        root / 'plan_overlay.png',
+    )
+    issues.extend({'stage': 'global', 'reason': s} for s in raw['uncertain'])
+    if raw['more_pending']:
+        issues.append({'stage': 'global', 'reason': 'Model reports more_pending'})
+    owners, unassigned = assign(objects, plan['regions'], gs, ss)
+    jobs = []
+    routing = []
+    for r in plan['regions']:
+        folder = root / 'regions' / r['id']
+        folder.mkdir(parents=True, exist_ok=True)
+        b = r['bbox_2d']
+        dx = (b[2] - b[0]) * config['crop_padding']
+        dy = (b[3] - b[1]) * config['crop_padding']
+        expanded = [max(0, b[0] - dx), max(0, b[1] - dy), min(gs[0] - 1, b[2] + dx), min(gs[1] - 1, b[3] + dy)]
+        frame, native, meta = native_crop(source, expanded, gs)
+        native.save(folder / 'native.png')
+        clean = native.resize(frame.input_size, Image.Resampling.LANCZOS)
+        clean.save(folder / 'clean.png')
+        save(folder / 'frame.json', meta)
+        candidates = [
+            {**o, 'role': 'assigned' if owners.get(o['id']) == r['id'] else 'context'}
+            for o in objects
+            if owners.get(o['id']) == r['id'] or intersect(o['bbox_2d'], meta['source_crop_half_open']) > 0
+        ]
+        assignment = {
+            'region': r,
+            'candidates': candidates,
+            'assigned_ids': [o['id'] for o in candidates if o['role'] == 'assigned'],
+        }
+        save(folder / 'assignment.json', assignment)
+        partial = []
+        roundtrip = []
+        for o in candidates:
+            q = source_to_local(o['bbox_2d'], frame, ss)
+            if o['role'] == 'assigned' and (
+                q[0] < 0 or q[1] < 0 or q[2] > frame.input_size[0] - 1 or q[3] > frame.input_size[1] - 1
+            ):
+                partial.append(o['id'])
+            back = scale_box(frame.to_global(q[:2]) + frame.to_global(q[2:]), gs, ss)
+            roundtrip.extend(abs(a - b) for a, b in zip(o['bbox_2d'], back))
+        assert max(roundtrip, default=0) < 1e-8
+        candidate_overlay(clean, candidates, frame, mapped_box(b, gs, ss), folder / 'overlay.png', ss)
+        prompt = prompt_for(assignment, meta)
+        save(folder / 'prompt.json', {'system': SYSTEM, 'prompt': prompt})
+        routing.append(
+            {
+                'region_id': r['id'],
+                'assigned_ids': assignment['assigned_ids'],
+                'partial_ids': partial,
+                'local_size': list(frame.input_size),
+                'roundtrip_error': max(roundtrip, default=0),
+            }
+        )
+        jobs.append((r['id'], folder, frame, assignment, prompt, partial))
+    save(
+        root / 'routing.json',
+        {'owners': owners, 'unassigned': unassigned, 'regions': routing, 'method': 'max_intersection_for_routing_only'},
+    )
+    results = {}
+    failures = {}
+    save(root / 'status.json', {'state': 'local_review', 'regions': len(jobs), 'updated_utc': now()})
+
+    def review(job):
+        rid, folder, frame, assignment, prompt, partial = job
+        images = [
+            ('Image 1: clean crop, authoritative pixels', folder / 'clean.png'),
+            ('Image 2: aligned candidate ID/box visualization', folder / 'overlay.png'),
+        ]
+        evidence = getattr(runtime, 'spatial_evidence', None)
+        if evidence is not None:
+            prompt, images = evidence.region(prompt, images, read(folder / 'frame.json'), assignment, folder)
+        checker = validator(assignment['assigned_ids'], frame.input_size)
+        checker = local_review_checker(evidence, checker, folder, assignment['candidates'])
+        result = runtime.call(
+            root / 'calls', 'review_' + rid, SYSTEM, prompt, images, checker, config['local_max_tokens']
+        )
+        save(folder / 'result.json', result)
+        return result
+
+    with ThreadPoolExecutor(max_workers=config['local_workers']) as pool:
+        futures = {pool.submit(review, j): j for j in jobs}
+        for f in as_completed(futures):
+            job = futures[f]
+            try:
+                results[job[0]] = f.result()
+            except Exception as exc:
+                failures[job[0]] = str(exc)
+                save(job[1] / 'failure.json', {'error': str(exc)})
+    final = fit_jobs(
+        failures=failures,
+        gs=gs,
+        issues=issues,
+        jobs=jobs,
+        objects=objects,
+        owners=owners,
+        plan=plan,
+        results=results,
+        root=root,
+        source=source,
+        ss=ss,
+        unassigned=unassigned,
     )
     return final

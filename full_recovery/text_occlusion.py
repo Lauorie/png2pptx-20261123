@@ -5,7 +5,8 @@ frame or shaft are reviewed; all other text remains transparent. No raster mask,
 shape trimming, broad image-error optimisation or extra pipeline is involved.
 """
 
-from typing import Any, Dict
+from pathlib import Path
+from typing import Any, Dict, List
 import copy
 import math
 from concurrent.futures import ThreadPoolExecutor
@@ -156,52 +157,21 @@ def occlusion_prompt(
     return prompt
 
 
-def select(
-    rows,
-    scene,
-    style_data,
-    arrow_scene,
-    plan,
-    source,
-    folder,
-    runtime,
-    save,
-    images=(),
+def review_rows(
     *,
-    review_ids=None,
-    glyph_native=None,
-):
-    folder.mkdir(parents=True, exist_ok=True)
-    scene = surviving_scene(scene, plan)
-    suppressed = plan.get('shape_segment_suppression', {})
-    scene = {
-        **scene,
-        'parts': {
-            k: {
-                **p,
-                '_composition_suppressed_segments': suppressed.get(
-                    p['object_id'] + '/' + p.get('id', json_part_id(k)), []
-                ),
-            }
-            for k, p in scene['parts'].items()
-        },
-    }
-    styles = {k: v['style'] for k, v in style_data['parts'].items()}
-    arrows = [r for r in arrow_scene['arrows'] if r['id'] not in set(plan.get('drop_arrow_names', []))]
-    result = copy.deepcopy(rows)
-    audit = []
-    with Image.open(source) as opened:
-        original = opened.convert('RGB')
-    source_pixels = np.asarray(original)
-    glyph_pixels = np.asarray(glyph_native.convert('RGB')) if glyph_native is not None else None
-    for row in result:
-        # Nominate and paint the observed label, not the typography frame's
-        # ascent/descent padding. Backings are exported below ALL glyphs.
-        row.pop('background_box_px', None)
-        if row.get('bbox_2d') and not row.get('rotation_deg', 0):
-            row['background_box_px'] = list(box(*row['bbox_2d']).buffer(1.0).bounds)
-        row['background_fill'] = None
-        row['background_evidence'] = 'Composition default: transparent; no approved source-grounded knockout.'
+    arrows: Any,
+    folder: Path,
+    glyph_pixels: Any,
+    images: Any,
+    original: Any,
+    result: Any,
+    review_ids: Any,
+    runtime: Any,
+    scene: Dict[str, Any],
+    source_pixels: Any,
+    styles: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    """Review the paint under each text row, eight at a time; return one audit row per text."""
 
     def review(row):
         if review_ids is not None and row['id'] not in review_ids:
@@ -340,6 +310,69 @@ def select(
 
     with ThreadPoolExecutor(max_workers=min(8, max(1, len(result)))) as pool:
         audit = list(pool.map(review, result))
+    return audit
+
+
+def select(
+    rows,
+    scene,
+    style_data,
+    arrow_scene,
+    plan,
+    source,
+    folder,
+    runtime,
+    save,
+    images=(),
+    *,
+    review_ids=None,
+    glyph_native=None,
+):
+    folder.mkdir(parents=True, exist_ok=True)
+    scene = surviving_scene(scene, plan)
+    suppressed = plan.get('shape_segment_suppression', {})
+    scene = {
+        **scene,
+        'parts': {
+            k: {
+                **p,
+                '_composition_suppressed_segments': suppressed.get(
+                    p['object_id'] + '/' + p.get('id', json_part_id(k)), []
+                ),
+            }
+            for k, p in scene['parts'].items()
+        },
+    }
+    styles = {k: v['style'] for k, v in style_data['parts'].items()}
+    arrows = [r for r in arrow_scene['arrows'] if r['id'] not in set(plan.get('drop_arrow_names', []))]
+    result = copy.deepcopy(rows)
+    audit = []
+    with Image.open(source) as opened:
+        original = opened.convert('RGB')
+    source_pixels = np.asarray(original)
+    glyph_pixels = np.asarray(glyph_native.convert('RGB')) if glyph_native is not None else None
+    for row in result:
+        # Nominate and paint the observed label, not the typography frame's
+        # ascent/descent padding. Backings are exported below ALL glyphs.
+        row.pop('background_box_px', None)
+        if row.get('bbox_2d') and not row.get('rotation_deg', 0):
+            row['background_box_px'] = list(box(*row['bbox_2d']).buffer(1.0).bounds)
+        row['background_fill'] = None
+        row['background_evidence'] = 'Composition default: transparent; no approved source-grounded knockout.'
+
+    audit = review_rows(
+        arrows=arrows,
+        folder=folder,
+        glyph_pixels=glyph_pixels,
+        images=images,
+        original=original,
+        result=result,
+        review_ids=review_ids,
+        runtime=runtime,
+        scene=scene,
+        source_pixels=source_pixels,
+        styles=styles,
+    )
     report = {
         'protocol': PROTOCOL,
         'background_policy': 'transparent_unless_source_confirmed_and_geometry_safe',

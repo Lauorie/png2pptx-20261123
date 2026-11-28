@@ -1,5 +1,6 @@
 """Check a reviewer selection against the candidates and the source observation."""
 
+from typing import Any, Dict, Set, Tuple
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -128,43 +129,21 @@ def observe_source(clean, box, folder, runtime):
     return converted
 
 
-def validate_source_selection(
-    raw,
-    candidates,
+def assign_source_units(
     *,
-    branch_by_id,
-    source_box,
-    required=(),
-    dependencies=(),
-    source_definitions=None,
-    required_source_ids=(),
-    context_by_id=None,
-):
-    """The comparison window may contain several independent source routes.
-
-    Keep binary ownership per observed source path, not per transitive proximity
-    component. Anchors describe SOURCE pixels and never alter native geometry.
-    """
-    # Some clients echo the input envelope and put their actual response in
-    # its explicit output field. Unwrap only when no top-level decision is
-    # present, then apply exactly the same conservation/source checks below.
-    wrapped = (
-        isinstance(raw, dict)
-        and 'keep_ids' not in raw
-        and isinstance(raw.get('output'), dict)
-        and 'keep_ids' in raw['output']
-    )
-    if wrapped:
-        raw = raw['output']
-    result = validate_selection(raw, candidates, required=required)
-    if wrapped:
-        result['response_envelope'] = 'output'
-    objects = raw.get('source_objects')
-    if not isinstance(objects, list) or not objects:
-        raise ValueError('Enumerate physical source_objects before matching native candidates')
-    box = np.asarray(source_box, float)
-    seen = set()
-    source_ids = set()
+    box: Any,
+    branch_by_id: Any,
+    candidates: Any,
+    context_by_id: Any,
+    objects: Any,
+    required: Any,
+    required_source_ids: Any,
+    result: Any,
+    seen: Any,
+    source_definitions: Any,
+    source_ids: Any,
+) -> Tuple[Dict[str, Any], Set[Any]]:
+    """Walk the selected source units, record each as a source object, and return the assignments and what is unrepresented."""
     paths = []
     assignments = {}
     seen_context = set()
@@ -289,6 +268,59 @@ def validate_source_selection(
         if source_definitions is not None:
             obj['source_definitions'] = [definitions[n] for n in unit_sources]
         result.setdefault('source_objects', []).append(obj)
+    return assignments, unrepresented
+
+
+def validate_source_selection(
+    raw,
+    candidates,
+    *,
+    branch_by_id,
+    source_box,
+    required=(),
+    dependencies=(),
+    source_definitions=None,
+    required_source_ids=(),
+    context_by_id=None,
+):
+    """The comparison window may contain several independent source routes.
+
+    Keep binary ownership per observed source path, not per transitive proximity
+    component. Anchors describe SOURCE pixels and never alter native geometry.
+    """
+    # Some clients echo the input envelope and put their actual response in
+    # its explicit output field. Unwrap only when no top-level decision is
+    # present, then apply exactly the same conservation/source checks below.
+    wrapped = (
+        isinstance(raw, dict)
+        and 'keep_ids' not in raw
+        and isinstance(raw.get('output'), dict)
+        and 'keep_ids' in raw['output']
+    )
+    if wrapped:
+        raw = raw['output']
+    result = validate_selection(raw, candidates, required=required)
+    if wrapped:
+        result['response_envelope'] = 'output'
+    objects = raw.get('source_objects')
+    if not isinstance(objects, list) or not objects:
+        raise ValueError('Enumerate physical source_objects before matching native candidates')
+    box = np.asarray(source_box, float)
+    seen = set()
+    source_ids = set()
+    assignments, unrepresented = assign_source_units(
+        box=box,
+        branch_by_id=branch_by_id,
+        candidates=candidates,
+        context_by_id=context_by_id,
+        objects=objects,
+        required=required,
+        required_source_ids=required_source_ids,
+        result=result,
+        seen=seen,
+        source_definitions=source_definitions,
+        source_ids=source_ids,
+    )
     # The top-level keep_ids already decides every C in this comparison.
     # A globally rejected recovery owns no surviving SOURCE geometry. Do not
     # invent an owner just to complete its metadata; every survivor is still

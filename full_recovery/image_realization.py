@@ -1,5 +1,6 @@
 """Generate image pixels after original-source line ownership is available."""
 
+from typing import Any, Dict
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
@@ -15,9 +16,20 @@ def keep_native_owner(asset: dict, error: Exception) -> None:
     }
 
 
-def realize(texture, scene, styles, source, plan, editor):
-    from .image_edit import source_locked_icon
-    from .image_assets import clip_asset_scope, clip_source_edge, remove_frame_copies
+def realize_assets(
+    *,
+    clip_asset_scope: Any,
+    clip_source_edge: Any,
+    editor: Any,
+    plan: Any,
+    remove_frame_copies: Any,
+    scene: Dict[str, Any],
+    source: Path,
+    source_locked_icon: Any,
+    styles: Dict[str, Any],
+    texture: Any,
+) -> None:
+    """Realize every image asset of the texture review, two at a time."""
     from .compose import sha
     from .source_enclosures import clip_interior
     from .source_ellipsis import clear_image_copies
@@ -159,6 +171,24 @@ def realize(texture, scene, styles, source, plan, editor):
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(one, texture['assets']))
+
+
+def realize(texture, scene, styles, source, plan, editor):
+    from .image_edit import source_locked_icon
+    from .image_assets import clip_asset_scope, clip_source_edge, remove_frame_copies
+
+    realize_assets(
+        clip_asset_scope=clip_asset_scope,
+        clip_source_edge=clip_source_edge,
+        editor=editor,
+        plan=plan,
+        remove_frame_copies=remove_frame_copies,
+        scene=scene,
+        source=source,
+        source_locked_icon=source_locked_icon,
+        styles=styles,
+        texture=texture,
+    )
     failed = [a for a in texture['assets'] if a.get('realization_failure')]
     texture['realization_failures'] = [
         {'id': a['id'], 'owner': a.get('owner'), **a['realization_failure']} for a in failed

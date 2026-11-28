@@ -1,5 +1,6 @@
 """The earlier pairwise review protocol, kept only so old runs can be replayed read-only."""
 
+from typing import Any, Dict, List
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
@@ -16,113 +17,20 @@ from .choice_selection import observe_source, validate_selection, validate_sourc
 from .choice_apply import apply_choices  # noqa: F401  older modules import them from here
 
 
-def review_legacy(scene, styles, rows, source, shape_pptx, arrow_pptx, folder, runtime):
-    """Historical pairwise protocol retained only for read-only replays."""
-    from shape_integration.common import save
-    from shape_integration.styling.export import render_native
-
-    folder = Path(folder)
-    with Image.open(source) as im:
-        clean = im.convert('RGB')
-    internal = {}
-    internal_audit = []
-    pairs, parallel = protect_parallel_pairs(rows, nominate(rows), np.asarray(clean))
-    table = {r['id']: r for r in rows}
-    groups = comparison_groups(pairs, rows)
-    # The union is the starting product. Only directly competing routes enter
-    # the removal set; context and graph connectivity never enlarge it.
-    members = [sorted({p[k] for p in group for k in ('a', 'b')}) for group in groups]
-    # Geometry critic owns source completeness. Composition only resolves
-    # actual competitors; a second existence vote could contradict that critic
-    # and delete an otherwise useful unmatched route from the union.
-    unique = []
-    save(folder / 'source_only_candidates.json', unique)
-    allowed_by_group = {}
-    for batch, nodes in zip(groups, members):
-        allowed_by_group[batch[0]['id']] = {
-            'allow_empty': all(connection_route(table[n]) for n in nodes),
-            'required': [n for n in nodes if table[n].get('immutable_border')],
-        }
-    involved = {n for group in members for n in group}
-    # Source-protected parallel pairs are final too; legacy ownership must not
-    # reinterpret them after this review.
-    accounted = involved | {p[k] for p in parallel for k in ('a', 'b')}
-    reviewed_arrows = sorted(table[n]['key'] for n in accounted if table[n]['layer'] == 'arrows')
-    save(folder / 'pairs.json', pairs)
-    save(folder / 'distinct_parallel_sources.json', parallel)
-    if not groups:
-        return {
-            **{
-                'drop_shape_keys': [],
-                'drop_shape_names': [],
-                'drop_arrow_names': [],
-                'reviewed_arrow_names': reviewed_arrows,
-                'model_calls': 0,
-                'removed': [],
-            },
-            **internal,
-            'internal_duplicates': internal_audit,
-            'line_ownership_complete': True,
-        }
-    contexts = {}
-    for batch, nodes in zip(groups, members):
-        # Show the SAME native nodes above either candidate network. Otherwise
-        # visible gaps between opaque nodes look like a dashed/missing shaft.
-        node_ids = {
-            key for n in nodes for key in (*table[n].get('network_nodes', ()), *table[n].get('endpoint_nodes', ()))
-        }
-        selected_keys = {key for n in nodes for key in (*table[n]['keys'], table[n].get('parent_key'))}
-        context_ids = sorted(node_ids - selected_keys)
-        context = None
-        back_context = None
-        if context_ids:
-            back = []
-            for key in context_ids:
-                b = scene['parts'][key]['bbox_2d']
-                # Intrinsic glyphs inside a node must be visible ABOVE its
-                # fill. Between-node routes still end underneath node faces.
-                if any(
-                    np.all(table[n]['points'] >= np.asarray(b[:2]) - 1)
-                    and np.all(table[n]['points'] <= np.asarray(b[2:]) + 1)
-                    for n in nodes
-                ):
-                    back.append(key)
-            front = [k for k in context_ids if k not in back]
-            context = folder / ('context_' + batch[0]['id'] + '.pptx')
-            subset(shape_pptx, context, [scene['parts'][key]['object_id'] + '/' + json_part_id(key) for key in front])
-            if back:
-                back_context = folder / ('back_context_' + batch[0]['id'] + '.pptx')
-                subset(
-                    shape_pptx,
-                    back_context,
-                    [scene['parts'][key]['object_id'] + '/' + json_part_id(key) for key in back],
-                )
-        contexts[batch[0]['id']] = (context, back_context, [scene['parts'][key]['bbox_2d'] for key in sorted(node_ids)])
-
-    def render(job):
-        # Native subsets retain each candidate's transforms, heads and paint.
-        batch, nodes, candidate = job
-        ident = (batch[0]['id'], candidate)
-        branch = table[candidate]['layer']
-        local = folder / ('candidate_render_' + ident[0] + '_' + str(nodes.index(candidate)))
-        local.mkdir(exist_ok=True)
-        selected_rows = [table[candidate]]
-        source = shape_pptx if branch == 'shape' else arrow_pptx
-        ppt = local / 'isolated.pptx'
-        selection_subset(source, ppt, selected_rows)
-        context, back_context, _ = contexts[batch[0]['id']]
-        if back_context is not None:
-            shown = local / 'with_back_context.pptx'
-            merge(back_context, [(branch, ppt)], shown)
-            ppt = shown
-        if context is not None:
-            shown = local / 'with_context.pptx'
-            merge(ppt, [('context', context)], shown)
-            ppt = shown
-        preview = render_native(ppt, local / 'render', scene['source_size'], 180)
-        with Image.open(preview) as im:
-            return ident, im.convert('RGB')
-
+def ask_legacy_groups(
+    *,
+    allowed_by_group: Any,
+    clean: Any,
+    contexts: Any,
+    folder: Path,
+    groups: Any,
+    members: Any,
+    render: Any,
+    runtime: Any,
+    save: Any,
+    table: Dict[str, Any],
+) -> List[Any]:
+    """Render the native views of each group and put the groups to the reviewer; return the answers in order."""
     jobs = [(batch, nodes, n) for batch, nodes in zip(groups, members) for n in nodes]
     with ThreadPoolExecutor(max_workers=4) as pool:
         native = dict(pool.map(render, jobs))
@@ -235,6 +143,128 @@ def review_legacy(scene, styles, rows, source, shape_pptx, arrow_pptx, folder, r
     workers = max(1, min(32, int(getattr(runtime, 'config', {}).get('api_concurrency', 8))))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         answers = list(pool.map(check, zip(groups, members)))
+    return answers
+
+
+def review_legacy(scene, styles, rows, source, shape_pptx, arrow_pptx, folder, runtime):
+    """Historical pairwise protocol retained only for read-only replays."""
+    from shape_integration.common import save
+    from shape_integration.styling.export import render_native
+
+    folder = Path(folder)
+    with Image.open(source) as im:
+        clean = im.convert('RGB')
+    internal = {}
+    internal_audit = []
+    pairs, parallel = protect_parallel_pairs(rows, nominate(rows), np.asarray(clean))
+    table = {r['id']: r for r in rows}
+    groups = comparison_groups(pairs, rows)
+    # The union is the starting product. Only directly competing routes enter
+    # the removal set; context and graph connectivity never enlarge it.
+    members = [sorted({p[k] for p in group for k in ('a', 'b')}) for group in groups]
+    # Geometry critic owns source completeness. Composition only resolves
+    # actual competitors; a second existence vote could contradict that critic
+    # and delete an otherwise useful unmatched route from the union.
+    unique = []
+    save(folder / 'source_only_candidates.json', unique)
+    allowed_by_group = {}
+    for batch, nodes in zip(groups, members):
+        allowed_by_group[batch[0]['id']] = {
+            'allow_empty': all(connection_route(table[n]) for n in nodes),
+            'required': [n for n in nodes if table[n].get('immutable_border')],
+        }
+    involved = {n for group in members for n in group}
+    # Source-protected parallel pairs are final too; legacy ownership must not
+    # reinterpret them after this review.
+    accounted = involved | {p[k] for p in parallel for k in ('a', 'b')}
+    reviewed_arrows = sorted(table[n]['key'] for n in accounted if table[n]['layer'] == 'arrows')
+    save(folder / 'pairs.json', pairs)
+    save(folder / 'distinct_parallel_sources.json', parallel)
+    if not groups:
+        return {
+            **{
+                'drop_shape_keys': [],
+                'drop_shape_names': [],
+                'drop_arrow_names': [],
+                'reviewed_arrow_names': reviewed_arrows,
+                'model_calls': 0,
+                'removed': [],
+            },
+            **internal,
+            'internal_duplicates': internal_audit,
+            'line_ownership_complete': True,
+        }
+    contexts = {}
+    for batch, nodes in zip(groups, members):
+        # Show the SAME native nodes above either candidate network. Otherwise
+        # visible gaps between opaque nodes look like a dashed/missing shaft.
+        node_ids = {
+            key for n in nodes for key in (*table[n].get('network_nodes', ()), *table[n].get('endpoint_nodes', ()))
+        }
+        selected_keys = {key for n in nodes for key in (*table[n]['keys'], table[n].get('parent_key'))}
+        context_ids = sorted(node_ids - selected_keys)
+        context = None
+        back_context = None
+        if context_ids:
+            back = []
+            for key in context_ids:
+                b = scene['parts'][key]['bbox_2d']
+                # Intrinsic glyphs inside a node must be visible ABOVE its
+                # fill. Between-node routes still end underneath node faces.
+                if any(
+                    np.all(table[n]['points'] >= np.asarray(b[:2]) - 1)
+                    and np.all(table[n]['points'] <= np.asarray(b[2:]) + 1)
+                    for n in nodes
+                ):
+                    back.append(key)
+            front = [k for k in context_ids if k not in back]
+            context = folder / ('context_' + batch[0]['id'] + '.pptx')
+            subset(shape_pptx, context, [scene['parts'][key]['object_id'] + '/' + json_part_id(key) for key in front])
+            if back:
+                back_context = folder / ('back_context_' + batch[0]['id'] + '.pptx')
+                subset(
+                    shape_pptx,
+                    back_context,
+                    [scene['parts'][key]['object_id'] + '/' + json_part_id(key) for key in back],
+                )
+        contexts[batch[0]['id']] = (context, back_context, [scene['parts'][key]['bbox_2d'] for key in sorted(node_ids)])
+
+    def render(job):
+        # Native subsets retain each candidate's transforms, heads and paint.
+        batch, nodes, candidate = job
+        ident = (batch[0]['id'], candidate)
+        branch = table[candidate]['layer']
+        local = folder / ('candidate_render_' + ident[0] + '_' + str(nodes.index(candidate)))
+        local.mkdir(exist_ok=True)
+        selected_rows = [table[candidate]]
+        source = shape_pptx if branch == 'shape' else arrow_pptx
+        ppt = local / 'isolated.pptx'
+        selection_subset(source, ppt, selected_rows)
+        context, back_context, _ = contexts[batch[0]['id']]
+        if back_context is not None:
+            shown = local / 'with_back_context.pptx'
+            merge(back_context, [(branch, ppt)], shown)
+            ppt = shown
+        if context is not None:
+            shown = local / 'with_context.pptx'
+            merge(ppt, [('context', context)], shown)
+            ppt = shown
+        preview = render_native(ppt, local / 'render', scene['source_size'], 180)
+        with Image.open(preview) as im:
+            return ident, im.convert('RGB')
+
+    answers = ask_legacy_groups(
+        allowed_by_group=allowed_by_group,
+        clean=clean,
+        contexts=contexts,
+        folder=folder,
+        groups=groups,
+        members=members,
+        render=render,
+        runtime=runtime,
+        save=save,
+        table=table,
+    )
     choices = [choice for choice, error in answers if choice is not None]
     failures = [error for choice, error in answers if error]
     if failures:

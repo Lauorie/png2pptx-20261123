@@ -1,5 +1,6 @@
 """Full-image planning, model-selected local discovery, and bounded coverage repair."""
 
+from typing import Any
 import copy
 from pathlib import Path
 
@@ -99,6 +100,136 @@ def validate_audit(raw, size, known, historical=()):
             raise ValueError('Unknown excluded ID')
     duplicate_owners(raw, known)
     return raw
+
+
+def run_coverage_rounds(
+    *,
+    add_node: Any,
+    call: Any,
+    checkpoint: Any,
+    folder: Path,
+    image_path: Any,
+    last_views: Any,
+    local_pass: Any,
+    nodes: Any,
+    overview: Any,
+    repair_rounds: Any,
+    size: Any,
+    state: Any,
+) -> None:
+    """Run the global detection and the rounds of local repair over the pending regions."""
+    initial, evidence = call(
+        'global',
+        global_detection_prompt(size),
+        [(IMAGE_LABELS['global'], image_path)],
+        lambda r: validate_global(r, size),
+    )
+    state['assets'] = {a['id']: {**a, 'history': [{'stage': 'global', 'call': evidence}]} for a in initial['assets']}
+    state['unrefined_ids'] = list(state['assets'])
+    state['initial_count'] = len(initial['assets'])
+    state['initial_regions'] = initial['regions']
+    for region in initial['regions']:
+        add_node(region)
+    for box in gap_regions([r['bbox'] for r in initial['regions']], size):
+        add_node({'bbox': box, 'target_ids': [], 'reason': SEARCH_REASONS['gap']}, kind='gap')
+    checkpoint()
+    local_pass([n for n in nodes.values() if n['status'] == 'pending'], 'local_00')
+    for round_index in range(repair_rounds + 1):
+        overlay = overview.copy()
+        draw = ImageDraw.Draw(overlay)
+        for asset in state['assets'].values():
+            draw.rectangle(asset['bbox'], outline='#ff00cc', width=3)
+            draw.text(tuple(asset['bbox'][:2]), asset['id'], fill='#ff00cc')
+        overlay_path = folder / f'coverage_{round_index:02d}.png'
+        overlay.save(overlay_path)
+        inventory = [{k: a[k] for k in ('id', 'category', 'target', 'bbox')} for a in state['assets'].values()]
+        prompt = coverage_audit_prompt(
+            size, inventory, state['issues'][-12:], state['unrefined_ids'], state['search_coverage']
+        )
+        try:
+            audit, evidence = call(
+                f'audit_{round_index:02d}',
+                prompt,
+                [(IMAGE_LABELS['audit_source'], image_path), (IMAGE_LABELS['audit_overlay'], overlay_path)],
+                lambda r: validate_audit(r, size, set(state['assets']), state['excluded']),
+            )
+        except Exception as exc:
+            state['issues'].append({'stage': 'audit', 'error': str(exc)})
+            break
+        state['audits'].append({'response': audit, 'call': evidence})
+        duplicates = duplicate_owners(audit, set(state['assets']))
+        for record in audit['exclude']:
+            state['excluded'][record['id']] = {
+                **state['assets'].pop(record['id']),
+                'reason': record['reason'],
+                'call': evidence,
+            }
+            if record['id'] in state['unrefined_ids']:
+                state['unrefined_ids'].remove(record['id'])
+        for drop, owner in duplicates.items():
+            state['excluded'][drop] = {**state['assets'].pop(drop), 'duplicate_of': owner, 'call': evidence}
+            if drop in state['unrefined_ids']:
+                state['unrefined_ids'].remove(drop)
+        for node in nodes.values():
+            if node.get('target_ids'):
+                node['target_ids'] = list(
+                    dict.fromkeys(
+                        duplicates.get(i, i) for i in node['target_ids'] if duplicates.get(i, i) in state['assets']
+                    )
+                )
+        for asset in audit['new_assets']:
+            state['assets'][asset['id']] = {**asset, 'history': [{'stage': 'audit_discovery', 'call': evidence}]}
+            state['unrefined_ids'].append(asset['id'])
+        for region in audit['regions']:
+            region = copy.deepcopy(region)
+            region['target_ids'] = list(
+                dict.fromkeys(
+                    duplicates.get(i, i) for i in region['target_ids'] if duplicates.get(i, i) in state['assets']
+                )
+            )
+            # Existing context/zoom tasks already own these repairs; enlarge that task if needed.
+            queued = next(
+                (
+                    n
+                    for n in nodes.values()
+                    if n['status'] == 'pending'
+                    and region['target_ids']
+                    and set(region['target_ids']).issubset(n.get('target_ids', []))
+                ),
+                None,
+            )
+            if queued:
+                queued['bbox'] = union_boxes([queued['bbox'], region['bbox']])
+                if queued.get('prepared_view'):
+                    queued['prepared_view'] = union_boxes([queued['prepared_view'], region['bbox']])
+            else:
+                add_node(region, kind='audit')
+        queued_ids = {i for n in nodes.values() if n['status'] == 'pending' for i in n.get('target_ids', [])}
+        for ident in state['unrefined_ids']:
+            if ident not in queued_ids:
+                base = union_boxes(
+                    [state['assets'][ident]['bbox'], last_views.get(ident, state['assets'][ident]['bbox'])]
+                )
+                add_node(
+                    {'bbox': base, 'target_ids': [ident], 'reason': PENDING_REGION_REASON},
+                    kind='context',
+                    prepared_view=expanded_region({'bbox': base}, size, 0.5)['bbox'],
+                )
+        checkpoint()
+        if (
+            audit['verdict'] == 'complete'
+            and not audit['more_pending']
+            and not audit['regions']
+            and not audit['new_assets']
+            and not audit['uncertain']
+            and not state['unrefined_ids']
+            and state['search_coverage']['status'] == 'complete'
+        ):
+            state['coverage_status'] = 'model_review_complete'
+            checkpoint()
+            break
+        if round_index < repair_rounds:
+            local_pass([n for n in nodes.values() if n['status'] == 'pending'], f'local_{round_index+1:02d}')
 
 
 def detect_with_coverage(client, image_path, size, folder, repair_rounds=2, source_path=None, max_local_calls=16):
@@ -212,118 +343,20 @@ def detect_with_coverage(client, image_path, size, folder, repair_rounds=2, sour
         view_history=view_history,
     )
 
-    initial, evidence = call(
-        'global',
-        global_detection_prompt(size),
-        [(IMAGE_LABELS['global'], image_path)],
-        lambda r: validate_global(r, size),
+    run_coverage_rounds(
+        add_node=add_node,
+        call=call,
+        checkpoint=checkpoint,
+        folder=folder,
+        image_path=image_path,
+        last_views=last_views,
+        local_pass=local_pass,
+        nodes=nodes,
+        overview=overview,
+        repair_rounds=repair_rounds,
+        size=size,
+        state=state,
     )
-    state['assets'] = {a['id']: {**a, 'history': [{'stage': 'global', 'call': evidence}]} for a in initial['assets']}
-    state['unrefined_ids'] = list(state['assets'])
-    state['initial_count'] = len(initial['assets'])
-    state['initial_regions'] = initial['regions']
-    for region in initial['regions']:
-        add_node(region)
-    for box in gap_regions([r['bbox'] for r in initial['regions']], size):
-        add_node({'bbox': box, 'target_ids': [], 'reason': SEARCH_REASONS['gap']}, kind='gap')
-    checkpoint()
-    local_pass([n for n in nodes.values() if n['status'] == 'pending'], 'local_00')
-    for round_index in range(repair_rounds + 1):
-        overlay = overview.copy()
-        draw = ImageDraw.Draw(overlay)
-        for asset in state['assets'].values():
-            draw.rectangle(asset['bbox'], outline='#ff00cc', width=3)
-            draw.text(tuple(asset['bbox'][:2]), asset['id'], fill='#ff00cc')
-        overlay_path = folder / f'coverage_{round_index:02d}.png'
-        overlay.save(overlay_path)
-        inventory = [{k: a[k] for k in ('id', 'category', 'target', 'bbox')} for a in state['assets'].values()]
-        prompt = coverage_audit_prompt(
-            size, inventory, state['issues'][-12:], state['unrefined_ids'], state['search_coverage']
-        )
-        try:
-            audit, evidence = call(
-                f'audit_{round_index:02d}',
-                prompt,
-                [(IMAGE_LABELS['audit_source'], image_path), (IMAGE_LABELS['audit_overlay'], overlay_path)],
-                lambda r: validate_audit(r, size, set(state['assets']), state['excluded']),
-            )
-        except Exception as exc:
-            state['issues'].append({'stage': 'audit', 'error': str(exc)})
-            break
-        state['audits'].append({'response': audit, 'call': evidence})
-        duplicates = duplicate_owners(audit, set(state['assets']))
-        for record in audit['exclude']:
-            state['excluded'][record['id']] = {
-                **state['assets'].pop(record['id']),
-                'reason': record['reason'],
-                'call': evidence,
-            }
-            if record['id'] in state['unrefined_ids']:
-                state['unrefined_ids'].remove(record['id'])
-        for drop, owner in duplicates.items():
-            state['excluded'][drop] = {**state['assets'].pop(drop), 'duplicate_of': owner, 'call': evidence}
-            if drop in state['unrefined_ids']:
-                state['unrefined_ids'].remove(drop)
-        for node in nodes.values():
-            if node.get('target_ids'):
-                node['target_ids'] = list(
-                    dict.fromkeys(
-                        duplicates.get(i, i) for i in node['target_ids'] if duplicates.get(i, i) in state['assets']
-                    )
-                )
-        for asset in audit['new_assets']:
-            state['assets'][asset['id']] = {**asset, 'history': [{'stage': 'audit_discovery', 'call': evidence}]}
-            state['unrefined_ids'].append(asset['id'])
-        for region in audit['regions']:
-            region = copy.deepcopy(region)
-            region['target_ids'] = list(
-                dict.fromkeys(
-                    duplicates.get(i, i) for i in region['target_ids'] if duplicates.get(i, i) in state['assets']
-                )
-            )
-            # Existing context/zoom tasks already own these repairs; enlarge that task if needed.
-            queued = next(
-                (
-                    n
-                    for n in nodes.values()
-                    if n['status'] == 'pending'
-                    and region['target_ids']
-                    and set(region['target_ids']).issubset(n.get('target_ids', []))
-                ),
-                None,
-            )
-            if queued:
-                queued['bbox'] = union_boxes([queued['bbox'], region['bbox']])
-                if queued.get('prepared_view'):
-                    queued['prepared_view'] = union_boxes([queued['prepared_view'], region['bbox']])
-            else:
-                add_node(region, kind='audit')
-        queued_ids = {i for n in nodes.values() if n['status'] == 'pending' for i in n.get('target_ids', [])}
-        for ident in state['unrefined_ids']:
-            if ident not in queued_ids:
-                base = union_boxes(
-                    [state['assets'][ident]['bbox'], last_views.get(ident, state['assets'][ident]['bbox'])]
-                )
-                add_node(
-                    {'bbox': base, 'target_ids': [ident], 'reason': PENDING_REGION_REASON},
-                    kind='context',
-                    prepared_view=expanded_region({'bbox': base}, size, 0.5)['bbox'],
-                )
-        checkpoint()
-        if (
-            audit['verdict'] == 'complete'
-            and not audit['more_pending']
-            and not audit['regions']
-            and not audit['new_assets']
-            and not audit['uncertain']
-            and not state['unrefined_ids']
-            and state['search_coverage']['status'] == 'complete'
-        ):
-            state['coverage_status'] = 'model_review_complete'
-            checkpoint()
-            break
-        if round_index < repair_rounds:
-            local_pass([n for n in nodes.values() if n['status'] == 'pending'], f'local_{round_index+1:02d}')
     if state['coverage_status'] == 'running':
         state['coverage_status'] = 'unresolved'
     checkpoint()

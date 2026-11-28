@@ -1,5 +1,6 @@
 """Reuse reviewed semantic styles and recover only numerical strokes and dot roles."""
 
+from typing import Any, Dict, Optional, Tuple
 import copy
 from pathlib import Path
 import time
@@ -15,62 +16,22 @@ from .export import export
 from .width_limit import limit as limit_width
 
 
-def run_case(
-    scene,
-    source,
-    folder,
-    runtime,
-    options,
-    pool,
-    render_slots,
+def restyle_case(
     *,
-    assets=(),
-    selected_objects=None,
-    rules_only=False,
-    pixel_slots=None,
-    progress=lambda *a: None,
-    line_evidence=None,
-):
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    source = Path(source)
-    table = parts(scene)
-    if selected_objects is not None:
-        raise ValueError('Semantic repair uses whole cases; select cases with --ids')
-    if sha(source) != scene['source_sha256']:
-        raise ValueError('Source does not match the geometry')
-    root = Path(options['semantic_seed_root'])
-    root = root / 'cases' if (root / 'cases').is_dir() else root
-    seed = root / scene.get('case_id', 'unknown') / 'styling'
-    if read(seed / 'scene_source.json') != scene:
-        raise ValueError('Seed style geometry differs from the current scene')
-    seed_document = read(seed / 'styles.json')
-    if seed_document.get('state') != 'finished':
-        raise ValueError('Seed styles must be terminal')
-    saved = seed_document['parts']
-    if set(saved) != set(table):
-        raise ValueError('Seed style membership differs from the current scene')
-    fitter = NativeFitter(
-        source, table, line_evidence or options.get('sam_evidence_root'), scene.get('case_id', 'unknown'), folder
-    )
-    identity = {
-        'scene': digest(scene),
-        'source': sha(source),
-        'seed': sha(seed / 'styles.json'),
-        'relations': sha(seed / 'occlusion.json'),
-        'fitter': fitter.identity,
-        'code': sha(Path(__file__)),
-        'options': options,
-        'mode': 'semantic_preserving_native.1',
-    }
-    if (folder / 'identity.json').exists() and read(folder / 'identity.json') != identity:
-        raise ValueError('Repair identity changed; use a new run')
-    save(folder / 'identity.json', identity)
-    save(folder / 'scene_source.json', scene)
-    if (folder / 'summary.json').exists():
-        result = read(folder / 'summary.json')
-        if result.get('styles_sha256') == sha(folder / 'styles.json'):
-            return result
+    assets: Any,
+    fitter: Any,
+    folder: Path,
+    options: Dict[str, Any],
+    pixel_slots: Any,
+    progress: Any,
+    render_slots: Any,
+    saved: Any,
+    scene: Dict[str, Any],
+    seed: Optional[Dict[str, Any]],
+    source: Path,
+    table: Dict[str, Any],
+) -> Tuple[Dict[str, Any], float]:
+    """Restore the saved styles, repair them and export the case; return the records and the start time."""
     original = {k: copy.deepcopy(v['style']) for k, v in saved.items()}
     styles = copy.deepcopy(original)
     relations = copy.deepcopy(read(seed / 'occlusion.json'))
@@ -156,6 +117,79 @@ def run_case(
     )
     save(folder / 'occlusion.json', relations)
     export(scene, styles, relations, folder, source, options, render_slots)
+    return records, started
+
+
+def run_case(
+    scene,
+    source,
+    folder,
+    runtime,
+    options,
+    pool,
+    render_slots,
+    *,
+    assets=(),
+    selected_objects=None,
+    rules_only=False,
+    pixel_slots=None,
+    progress=lambda *a: None,
+    line_evidence=None,
+):
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    source = Path(source)
+    table = parts(scene)
+    if selected_objects is not None:
+        raise ValueError('Semantic repair uses whole cases; select cases with --ids')
+    if sha(source) != scene['source_sha256']:
+        raise ValueError('Source does not match the geometry')
+    root = Path(options['semantic_seed_root'])
+    root = root / 'cases' if (root / 'cases').is_dir() else root
+    seed = root / scene.get('case_id', 'unknown') / 'styling'
+    if read(seed / 'scene_source.json') != scene:
+        raise ValueError('Seed style geometry differs from the current scene')
+    seed_document = read(seed / 'styles.json')
+    if seed_document.get('state') != 'finished':
+        raise ValueError('Seed styles must be terminal')
+    saved = seed_document['parts']
+    if set(saved) != set(table):
+        raise ValueError('Seed style membership differs from the current scene')
+    fitter = NativeFitter(
+        source, table, line_evidence or options.get('sam_evidence_root'), scene.get('case_id', 'unknown'), folder
+    )
+    identity = {
+        'scene': digest(scene),
+        'source': sha(source),
+        'seed': sha(seed / 'styles.json'),
+        'relations': sha(seed / 'occlusion.json'),
+        'fitter': fitter.identity,
+        'code': sha(Path(__file__)),
+        'options': options,
+        'mode': 'semantic_preserving_native.1',
+    }
+    if (folder / 'identity.json').exists() and read(folder / 'identity.json') != identity:
+        raise ValueError('Repair identity changed; use a new run')
+    save(folder / 'identity.json', identity)
+    save(folder / 'scene_source.json', scene)
+    if (folder / 'summary.json').exists():
+        result = read(folder / 'summary.json')
+        if result.get('styles_sha256') == sha(folder / 'styles.json'):
+            return result
+    records, started = restyle_case(
+        assets=assets,
+        fitter=fitter,
+        folder=folder,
+        options=options,
+        pixel_slots=pixel_slots,
+        progress=progress,
+        render_slots=render_slots,
+        saved=saved,
+        scene=scene,
+        seed=seed,
+        source=source,
+        table=table,
+    )
     save(
         folder / 'styles.json',
         {

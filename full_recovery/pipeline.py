@@ -1,5 +1,6 @@
 """Run preserved per-stage schedulers and compose completed cases as they arrive."""
 
+from typing import Any, Dict, Tuple
 import fcntl
 import json
 import os
@@ -20,87 +21,21 @@ import functools
 from .pipeline_cases import pipeline_compose_case, pipeline_text_case, read, save  # noqa: F401  older modules import them from here
 
 
-def execute(run):
-    if os.environ.get('STYLE_CLUSTER_WORKER') != '1':
-        raise RuntimeError('Use scripts/submit_ppt.sh')
-    from PIL import Image
-    import fitz
-
-    code = run / 'code'
-    settings = read(run / 'settings.json')
-    items = read(run / 'source_manifest.json')['images']
-    editor = None
-    if settings.get('image_edit', {}).get('enabled'):
-        from .image_edit import Editor
-
-        editor = Editor(settings['image_edit'])
-    owner = (run / 'pipeline.lock').open('a')
-    fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    children = []
-    children_lock = threading.Lock()
-    cancel = threading.Event()
-    statuses = {}
-    state_lock = threading.RLock()
-    main_env = {**os.environ, 'PPT_LOCAL_GLM': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
-    stage_env = {**main_env, 'PYTHONPATH': str(Path(settings['source_project']) / '.runtime/shape_layers_py311')}
-
-    def command(name, argv, env=stage_env, affinity=None):
-        logpath = run / 'logs' / (name + '.log')
-        logpath.parent.mkdir(exist_ok=True)
-        with logpath.open('a', buffering=1) as log:
-            cpu_set = set(affinity) if affinity else None
-            child = subprocess.Popen(
-                [sys.executable, '-B', '-u', *map(str, argv)],
-                env=env,
-                cwd=run,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-                preexec_fn=(lambda: os.sched_setaffinity(0, cpu_set)) if cpu_set else None,
-            )
-            with children_lock:
-                children.append(child)
-            while child.poll() is None:
-                if cancel.wait(2):
-                    try:
-                        os.killpg(child.pid, signal.SIGTERM)
-                    except ProcessLookupError:
-                        pass
-                    child.wait(timeout=30)
-                    raise RuntimeError('Workflow cancelled')
-            if child.returncode:
-                raise RuntimeError(name + ' exited ' + str(child.returncode) + '; see ' + str(logpath))
-
-    def stop(*signals):
-        cancel.set()
-        with children_lock:
-            for child in children:
-                if child.poll() is None:
-                    try:
-                        os.killpg(child.pid, signal.SIGTERM)
-                    except ProcessLookupError:
-                        pass
-        if signals:
-            raise SystemExit(143)
-
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGINT, stop)
-
-    def notify(ident, **row):
-        with state_lock:
-            statuses.setdefault(ident, {}).update(row)
-            save(
-                run / 'progress.json',
-                {
-                    'expected': len(items),
-                    'completed': sum(v.get('state') == 'completed' for v in statuses.values()),
-                    'failed': sum(v.get('state') == 'failed' for v in statuses.values()),
-                    'cases': statuses,
-                    'at': time.time(),
-                },
-            )
-
-    shape_env = {**stage_env, 'SHAPE_REFERENCE_ROOT': str(run / 'shape/code')}
+def run_branches_and_compose(
+    *,
+    Image: Any,
+    cancel: Any,
+    code: Any,
+    command: Any,
+    editor: Any,
+    items: Any,
+    notify: Any,
+    run: Any,
+    settings: Any,
+    shape_env: Any,
+    stop: Any,
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Run the shape, arrow and text branches and compose each case; return what was composed and the errors."""
 
     def shape_batch() -> None:
         command('shape_batch', [run / 'shape/code/run_shapes.py', '--run-dir', run / 'shape'], shape_env)
@@ -243,6 +178,104 @@ def execute(run):
             raise
         finally:
             pool.shutdown(wait=True)
+    return composed, errors
+
+
+def execute(run):
+    if os.environ.get('STYLE_CLUSTER_WORKER') != '1':
+        raise RuntimeError('Use scripts/submit_ppt.sh')
+    from PIL import Image
+    import fitz
+
+    code = run / 'code'
+    settings = read(run / 'settings.json')
+    items = read(run / 'source_manifest.json')['images']
+    editor = None
+    if settings.get('image_edit', {}).get('enabled'):
+        from .image_edit import Editor
+
+        editor = Editor(settings['image_edit'])
+    owner = (run / 'pipeline.lock').open('a')
+    fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    children = []
+    children_lock = threading.Lock()
+    cancel = threading.Event()
+    statuses = {}
+    state_lock = threading.RLock()
+    main_env = {**os.environ, 'PPT_LOCAL_GLM': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
+    stage_env = {**main_env, 'PYTHONPATH': str(Path(settings['source_project']) / '.runtime/shape_layers_py311')}
+
+    def command(name, argv, env=stage_env, affinity=None):
+        logpath = run / 'logs' / (name + '.log')
+        logpath.parent.mkdir(exist_ok=True)
+        with logpath.open('a', buffering=1) as log:
+            cpu_set = set(affinity) if affinity else None
+            child = subprocess.Popen(
+                [sys.executable, '-B', '-u', *map(str, argv)],
+                env=env,
+                cwd=run,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+                preexec_fn=(lambda: os.sched_setaffinity(0, cpu_set)) if cpu_set else None,
+            )
+            with children_lock:
+                children.append(child)
+            while child.poll() is None:
+                if cancel.wait(2):
+                    try:
+                        os.killpg(child.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                    child.wait(timeout=30)
+                    raise RuntimeError('Workflow cancelled')
+            if child.returncode:
+                raise RuntimeError(name + ' exited ' + str(child.returncode) + '; see ' + str(logpath))
+
+    def stop(*signals):
+        cancel.set()
+        with children_lock:
+            for child in children:
+                if child.poll() is None:
+                    try:
+                        os.killpg(child.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+        if signals:
+            raise SystemExit(143)
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+    def notify(ident, **row):
+        with state_lock:
+            statuses.setdefault(ident, {}).update(row)
+            save(
+                run / 'progress.json',
+                {
+                    'expected': len(items),
+                    'completed': sum(v.get('state') == 'completed' for v in statuses.values()),
+                    'failed': sum(v.get('state') == 'failed' for v in statuses.values()),
+                    'cases': statuses,
+                    'at': time.time(),
+                },
+            )
+
+    shape_env = {**stage_env, 'SHAPE_REFERENCE_ROOT': str(run / 'shape/code')}
+
+    composed, errors = run_branches_and_compose(
+        Image=Image,
+        cancel=cancel,
+        code=code,
+        command=command,
+        editor=editor,
+        items=items,
+        notify=notify,
+        run=run,
+        settings=settings,
+        shape_env=shape_env,
+        stop=stop,
+    )
     document = fitz.open()
     with ZipFile(run / 'delivery/editable_pptx.zip', 'w', ZIP_DEFLATED) as archive:
         for item in items:
