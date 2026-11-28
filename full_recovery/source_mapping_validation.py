@@ -1,6 +1,127 @@
 """Check a reply that maps native parts onto observed source objects."""
 
+from pathlib import Path
+from typing import Any, Dict
 import numpy as np
+
+
+def validate_mapping_item(
+    *,
+    accounted: Any,
+    aliases: Any,
+    allow_omissions: Any,
+    asset_ids: Any,
+    decisions: Any,
+    item: Dict[str, Any],
+    item_index: Any,
+    preserve: Any,
+    prior: Any,
+    raw: Any,
+    seen: Any,
+    source: Path,
+) -> None:
+    """One pass of validate_mapping: check one item of a reviewer mapping and account for what it names."""
+    if not isinstance(item, dict):
+        raise ValueError('Invalid source mapping')
+    ident = item.get('id')
+    if ident not in source or ident in seen:
+        raise ValueError('Return each frozen source ID exactly once')
+    seen.add(ident)
+    candidates = item.get('candidate_ids')
+    keep = item.get('keep_ids')
+    dropped_prior = item.get('drop_prior_ids', [])
+    if (
+        not isinstance(dropped_prior, list)
+        or not all(isinstance(k, str) for k in dropped_prior)
+        or len(set(dropped_prior)) != len(dropped_prior)
+        or not set(dropped_prior) <= set(prior.get(ident, []))
+    ):
+        if not allow_omissions:
+            raise ValueError('Only replace existing survivors of the same frozen source ID')
+        preserve(item, 'Invalid prior replacement cannot authorize deletion')
+        candidates = item['candidate_ids']
+        keep = item['keep_ids']
+        dropped_prior = []
+    if (
+        not isinstance(candidates, list)
+        or not isinstance(keep, list)
+        or not all(isinstance(k, str) for k in candidates + keep)
+        or len(set(candidates)) != len(candidates)
+        or len(set(keep)) != len(keep)
+        or not set(candidates) <= set(aliases)
+        or not set(keep) <= set(candidates)
+    ):
+        if not allow_omissions:
+            raise ValueError('Only select listed native candidates assigned to this source object')
+        preserve(item, 'Invalid native ID relation cannot authorize deletion')
+        candidates = item['candidate_ids']
+        keep = item['keep_ids']
+        dropped_prior = []
+    if (
+        item.get('status') not in ('resolved', 'incomplete', 'uncertain')
+        or not isinstance(item.get('reason'), str)
+        or not item['reason'].strip()
+    ):
+        raise ValueError('Record unresolved source evidence explicitly')
+    if source[ident].get('count_status') == 'uncertain' and item['status'] == 'resolved':
+        if not allow_omissions:
+            raise ValueError(
+                'An uncounted source bundle remains incomplete even when a usable native survivor is selected'
+            )
+        item.update(status='incomplete', review_status='source_count_unverified')
+    if item['status'] == 'uncertain' and set(keep) != set(candidates):
+        if not allow_omissions:
+            raise ValueError('Source uncertainty cannot authorize line deletion')
+        preserve(item, 'Source uncertainty cannot authorize line deletion')
+        candidates = item['candidate_ids']
+        keep = item['keep_ids']
+        dropped_prior = []
+    if dropped_prior and item['status'] == 'uncertain':
+        if not allow_omissions:
+            raise ValueError('Uncertainty cannot delete a prior native survivor')
+        preserve(item, 'Uncertainty cannot delete a prior native survivor')
+        candidates = item['candidate_ids']
+        keep = item['keep_ids']
+        dropped_prior = []
+    if source[ident]['kind'] == 'image_content' and isinstance(asset_ids, dict):
+        asset = asset_ids[source[ident]['asset_id']]
+        q = np.asarray(asset['source_box_half_open'], float)
+        for candidate in set(candidates) - set(keep):
+            from .image_line_scope import contained
+
+            if not contained(aliases[candidate], asset):
+                if not allow_omissions:
+                    raise ValueError('An image cannot consume an external native connection')
+                preserve(item, 'An image cannot consume an external native connection')
+                candidates = item['candidate_ids']
+                keep = item['keep_ids']
+                dropped_prior = []
+                break
+    image_replacement = source[ident].get('asset_id') in asset_ids and source[ident]['kind'] == 'image_content'
+    if not image_replacement and not keep and not set(prior.get(ident, [])) - set(dropped_prior):
+        if candidates or dropped_prior:
+            if not allow_omissions:
+                raise ValueError('Native deletion requires a surviving representation of the same source')
+            preserve(item, 'No surviving native representation witnesses this source deletion')
+            candidates = item['candidate_ids']
+            keep = item['keep_ids']
+            dropped_prior = []
+        elif item['status'] == 'resolved':
+            if not allow_omissions:
+                raise ValueError('A visible source connection with no recovery is incomplete')
+            item.update(status='incomplete', review_status='visible_source_has_no_survivor')
+    for candidate in candidates:
+        decision = candidate in keep
+        if candidate in decisions and decisions[candidate] != decision:
+            if not allow_omissions:
+                raise ValueError('One native object cannot receive contradictory ownership')
+            for previous in raw['objects'][: item_index + 1]:
+                if candidate in previous.get('candidate_ids', []):
+                    previous['keep_ids'] = list(dict.fromkeys([*previous['keep_ids'], candidate]))
+                    previous.update(status='incomplete', review_status='shared_native_conflict_preserved')
+            decision = True
+        decisions[candidate] = decision
+    accounted.update(candidates)
 
 
 def validate_mapping(raw, objects, aliases, asset_ids, prior=None, allow_omissions=False):
@@ -42,107 +163,20 @@ def validate_mapping(raw, objects, aliases, asset_ids, prior=None, allow_omissio
         )
 
     for item_index, item in enumerate(raw['objects']):
-        if not isinstance(item, dict):
-            raise ValueError('Invalid source mapping')
-        ident = item.get('id')
-        if ident not in source or ident in seen:
-            raise ValueError('Return each frozen source ID exactly once')
-        seen.add(ident)
-        candidates = item.get('candidate_ids')
-        keep = item.get('keep_ids')
-        dropped_prior = item.get('drop_prior_ids', [])
-        if (
-            not isinstance(dropped_prior, list)
-            or not all(isinstance(k, str) for k in dropped_prior)
-            or len(set(dropped_prior)) != len(dropped_prior)
-            or not set(dropped_prior) <= set(prior.get(ident, []))
-        ):
-            if not allow_omissions:
-                raise ValueError('Only replace existing survivors of the same frozen source ID')
-            preserve(item, 'Invalid prior replacement cannot authorize deletion')
-            candidates = item['candidate_ids']
-            keep = item['keep_ids']
-            dropped_prior = []
-        if (
-            not isinstance(candidates, list)
-            or not isinstance(keep, list)
-            or not all(isinstance(k, str) for k in candidates + keep)
-            or len(set(candidates)) != len(candidates)
-            or len(set(keep)) != len(keep)
-            or not set(candidates) <= set(aliases)
-            or not set(keep) <= set(candidates)
-        ):
-            if not allow_omissions:
-                raise ValueError('Only select listed native candidates assigned to this source object')
-            preserve(item, 'Invalid native ID relation cannot authorize deletion')
-            candidates = item['candidate_ids']
-            keep = item['keep_ids']
-            dropped_prior = []
-        if (
-            item.get('status') not in ('resolved', 'incomplete', 'uncertain')
-            or not isinstance(item.get('reason'), str)
-            or not item['reason'].strip()
-        ):
-            raise ValueError('Record unresolved source evidence explicitly')
-        if source[ident].get('count_status') == 'uncertain' and item['status'] == 'resolved':
-            if not allow_omissions:
-                raise ValueError(
-                    'An uncounted source bundle remains incomplete even when a usable native survivor is selected'
-                )
-            item.update(status='incomplete', review_status='source_count_unverified')
-        if item['status'] == 'uncertain' and set(keep) != set(candidates):
-            if not allow_omissions:
-                raise ValueError('Source uncertainty cannot authorize line deletion')
-            preserve(item, 'Source uncertainty cannot authorize line deletion')
-            candidates = item['candidate_ids']
-            keep = item['keep_ids']
-            dropped_prior = []
-        if dropped_prior and item['status'] == 'uncertain':
-            if not allow_omissions:
-                raise ValueError('Uncertainty cannot delete a prior native survivor')
-            preserve(item, 'Uncertainty cannot delete a prior native survivor')
-            candidates = item['candidate_ids']
-            keep = item['keep_ids']
-            dropped_prior = []
-        if source[ident]['kind'] == 'image_content' and isinstance(asset_ids, dict):
-            asset = asset_ids[source[ident]['asset_id']]
-            q = np.asarray(asset['source_box_half_open'], float)
-            for candidate in set(candidates) - set(keep):
-                from .image_line_scope import contained
-
-                if not contained(aliases[candidate], asset):
-                    if not allow_omissions:
-                        raise ValueError('An image cannot consume an external native connection')
-                    preserve(item, 'An image cannot consume an external native connection')
-                    candidates = item['candidate_ids']
-                    keep = item['keep_ids']
-                    dropped_prior = []
-                    break
-        image_replacement = source[ident].get('asset_id') in asset_ids and source[ident]['kind'] == 'image_content'
-        if not image_replacement and not keep and not set(prior.get(ident, [])) - set(dropped_prior):
-            if candidates or dropped_prior:
-                if not allow_omissions:
-                    raise ValueError('Native deletion requires a surviving representation of the same source')
-                preserve(item, 'No surviving native representation witnesses this source deletion')
-                candidates = item['candidate_ids']
-                keep = item['keep_ids']
-                dropped_prior = []
-            elif item['status'] == 'resolved':
-                if not allow_omissions:
-                    raise ValueError('A visible source connection with no recovery is incomplete')
-                item.update(status='incomplete', review_status='visible_source_has_no_survivor')
-        for candidate in candidates:
-            decision = candidate in keep
-            if candidate in decisions and decisions[candidate] != decision:
-                if not allow_omissions:
-                    raise ValueError('One native object cannot receive contradictory ownership')
-                for previous in raw['objects'][: item_index + 1]:
-                    if candidate in previous.get('candidate_ids', []):
-                        previous['keep_ids'] = list(dict.fromkeys([*previous['keep_ids'], candidate]))
-                        previous.update(status='incomplete', review_status='shared_native_conflict_preserved')
-                decision = True
-            decisions[candidate] = decision
-        accounted.update(candidates)
+        validate_mapping_item(
+            accounted=accounted,
+            aliases=aliases,
+            allow_omissions=allow_omissions,
+            asset_ids=asset_ids,
+            decisions=decisions,
+            item=item,
+            item_index=item_index,
+            preserve=preserve,
+            prior=prior,
+            raw=raw,
+            seen=seen,
+            source=source,
+        )
     missing_source = set(source) - seen
     if missing_source:
         if not allow_omissions:

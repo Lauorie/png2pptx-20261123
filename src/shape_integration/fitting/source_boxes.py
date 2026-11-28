@@ -5,12 +5,135 @@ and four actual source stroke sides are required before any geometry changes.
 No detector or segmentation bbox becomes the exported geometry.
 """
 
+from typing import Any
 import copy
 import math
 
 import cv2
 import numpy as np
 from scipy.optimize import linear_sum_assignment
+
+
+def register_compact_family(
+    *, audits: Any, bounds: Any, box_commands: Any, clean: Any, family: Any, measure: Any, rgb: Any, scale: Any
+) -> None:
+    """One pass of register_compact: register the compact boxes of one family against the source."""
+    typical = np.median([np.asarray(p['bbox_2d'])[2:] - np.asarray(p['bbox_2d'])[:2] for p in family], axis=0)
+    groups = []
+    for part in sorted(family, key=lambda p: p['bbox_2d'][0]):
+        if groups and part['bbox_2d'][0] - groups[-1][-1]['bbox_2d'][0] < 2 * typical[0]:
+            groups[-1].append(part)
+        else:
+            groups.append([part])
+    for group in groups:
+        if len(group) < 3:
+            continue
+        boxes = np.asarray([p['bbox_2d'] for p in group])
+        lo = np.maximum(0, np.floor(boxes[:, :2].min(0) - 2 * typical)).astype(int)
+        hi = np.minimum(clean.size, np.ceil(boxes[:, 2:].max(0) + 2 * typical)).astype(int)
+        if np.any(hi <= lo):
+            continue
+        tile = rgb[lo[1] : hi[1], lo[0] : hi[0]]
+        pixels = tile.reshape(-1, 3)
+        colors, counts = np.unique(pixels // 8, axis=0, return_counts=True)
+        sets = []
+        for index in np.argsort(counts)[-20:][::-1]:
+            pigment = np.median(pixels[(pixels // 8 == colors[index]).all(1)], axis=0)
+            if np.ptp(pigment) < 25:
+                continue
+            _, _, stats, _ = cv2.connectedComponentsWithStats(
+                (np.linalg.norm(tile.astype(float) - pigment, axis=2) < 16).astype('uint8'), 8
+            )
+            comps = [
+                np.array([x, y, x + w, y + h], float) + np.tile(lo, 2) - 0.5
+                for x, y, w, h, area in stats[1:]
+                if 0.5 * typical[0] <= w <= 1.5 * typical[0]
+                and 0.5 * typical[1] <= h <= 1.5 * typical[1]
+                and area >= 0.6 * w * h
+            ]
+            if len(comps) < 3:
+                continue
+            if sets and any(
+                len(old[0]) == len(comps)
+                and np.max(np.abs(np.sort(np.array(comps), axis=0) - np.sort(np.array(old[0]), axis=0))) < 2 * scale
+                for old in sets
+            ):
+                continue
+            sets.append((comps, pigment))
+        if len(sets) != 1:
+            if sets:
+                audits.append(
+                    {
+                        'applied': False,
+                        'reason': 'compact_source_pigment_ambiguous',
+                        'parts': [p['id'] for p in group],
+                    }
+                )
+            continue
+        comps, pigment = sets[0]
+        source = np.array(comps)
+        targets = (source[:, :2] + source[:, 2:]) / 2
+        centers = (boxes[:, :2] + boxes[:, 2:]) / 2
+        cost = np.linalg.norm((centers[:, None] - targets[None]) / typical, axis=2)
+        ii, jj = linear_sum_assignment(cost)
+        if len(ii) != len(group) or len(comps) != len(group):
+            # A count conflict needs the existing geometry observation;
+            # measuring existing identities still may fix their position.
+            audits.append(
+                {
+                    'applied': False,
+                    'reason': 'compact_source_count_conflict',
+                    'parts': [p['id'] for p in group],
+                    'observed_parts': len(group),
+                    'source_components': len(comps),
+                    'source_boxes': [b.tolist() for b in comps],
+                }
+            )
+        if len(ii) != len(group):
+            continue
+        assigned = dict(zip(ii, jj))
+        ordered = np.argsort(centers[:, 1])
+        if np.any(np.diff(targets[[assigned[i] for i in ordered], 1]) <= 0):
+            continue
+        # Source gaps define identity uncertainty; the correction may not
+        # jump over a different source occurrence along the column.
+        gaps = np.diff(np.sort(targets[:, 1]))
+        reach = max(typical[1], float(gaps.min()) / 2) if len(gaps) else typical[1]
+        if any(
+            abs(centers[i, 0] - targets[j, 0]) > 2 * typical[0] or abs(centers[i, 1] - targets[j, 1]) > reach
+            for i, j in assigned.items()
+        ):
+            continue
+        for i, j in assigned.items():
+            part = group[i]
+            b, audit = measure(
+                part['parameters'],
+                clean,
+                source[j],
+                source_scale=scale,
+                source_identity=True,
+                fill_pigment=pigment,
+                identity_displacement_px=2 * max(typical),
+            )
+            audit.update(
+                part_id=part['id'],
+                identity='isolated_compact_source_column',
+                source_component=source[j].tolist(),
+                source_pigment=pigment.tolist(),
+            )
+            audits.append(audit)
+            if b is None:
+                continue
+            p = part['parameters']
+            p.update(
+                center=[(b[0] + b[2]) / 2, (b[1] + b[3]) / 2],
+                width=b[2] - b[0],
+                height=b[3] - b[1],
+                angle_radians=0.0,
+            )
+            part['commands'] = box_commands([*p['center'], p['width'], p['height'], 0.0])
+            part['bbox_2d'] = bounds(part['commands'])
+            part['diagnostics']['source_box_registration'] = copy.deepcopy(audit)
 
 
 def register_compact(local, job, clean):
@@ -58,122 +181,16 @@ def register_compact(local, job, clean):
             families.append([part])
     audits = []
     for family in families:
-        typical = np.median([np.asarray(p['bbox_2d'])[2:] - np.asarray(p['bbox_2d'])[:2] for p in family], axis=0)
-        groups = []
-        for part in sorted(family, key=lambda p: p['bbox_2d'][0]):
-            if groups and part['bbox_2d'][0] - groups[-1][-1]['bbox_2d'][0] < 2 * typical[0]:
-                groups[-1].append(part)
-            else:
-                groups.append([part])
-        for group in groups:
-            if len(group) < 3:
-                continue
-            boxes = np.asarray([p['bbox_2d'] for p in group])
-            lo = np.maximum(0, np.floor(boxes[:, :2].min(0) - 2 * typical)).astype(int)
-            hi = np.minimum(clean.size, np.ceil(boxes[:, 2:].max(0) + 2 * typical)).astype(int)
-            if np.any(hi <= lo):
-                continue
-            tile = rgb[lo[1] : hi[1], lo[0] : hi[0]]
-            pixels = tile.reshape(-1, 3)
-            colors, counts = np.unique(pixels // 8, axis=0, return_counts=True)
-            sets = []
-            for index in np.argsort(counts)[-20:][::-1]:
-                pigment = np.median(pixels[(pixels // 8 == colors[index]).all(1)], axis=0)
-                if np.ptp(pigment) < 25:
-                    continue
-                _, _, stats, _ = cv2.connectedComponentsWithStats(
-                    (np.linalg.norm(tile.astype(float) - pigment, axis=2) < 16).astype('uint8'), 8
-                )
-                comps = [
-                    np.array([x, y, x + w, y + h], float) + np.tile(lo, 2) - 0.5
-                    for x, y, w, h, area in stats[1:]
-                    if 0.5 * typical[0] <= w <= 1.5 * typical[0]
-                    and 0.5 * typical[1] <= h <= 1.5 * typical[1]
-                    and area >= 0.6 * w * h
-                ]
-                if len(comps) < 3:
-                    continue
-                if sets and any(
-                    len(old[0]) == len(comps)
-                    and np.max(np.abs(np.sort(np.array(comps), axis=0) - np.sort(np.array(old[0]), axis=0))) < 2 * scale
-                    for old in sets
-                ):
-                    continue
-                sets.append((comps, pigment))
-            if len(sets) != 1:
-                if sets:
-                    audits.append(
-                        {
-                            'applied': False,
-                            'reason': 'compact_source_pigment_ambiguous',
-                            'parts': [p['id'] for p in group],
-                        }
-                    )
-                continue
-            comps, pigment = sets[0]
-            source = np.array(comps)
-            targets = (source[:, :2] + source[:, 2:]) / 2
-            centers = (boxes[:, :2] + boxes[:, 2:]) / 2
-            cost = np.linalg.norm((centers[:, None] - targets[None]) / typical, axis=2)
-            ii, jj = linear_sum_assignment(cost)
-            if len(ii) != len(group) or len(comps) != len(group):
-                # A count conflict needs the existing geometry observation;
-                # measuring existing identities still may fix their position.
-                audits.append(
-                    {
-                        'applied': False,
-                        'reason': 'compact_source_count_conflict',
-                        'parts': [p['id'] for p in group],
-                        'observed_parts': len(group),
-                        'source_components': len(comps),
-                        'source_boxes': [b.tolist() for b in comps],
-                    }
-                )
-            if len(ii) != len(group):
-                continue
-            assigned = dict(zip(ii, jj))
-            ordered = np.argsort(centers[:, 1])
-            if np.any(np.diff(targets[[assigned[i] for i in ordered], 1]) <= 0):
-                continue
-            # Source gaps define identity uncertainty; the correction may not
-            # jump over a different source occurrence along the column.
-            gaps = np.diff(np.sort(targets[:, 1]))
-            reach = max(typical[1], float(gaps.min()) / 2) if len(gaps) else typical[1]
-            if any(
-                abs(centers[i, 0] - targets[j, 0]) > 2 * typical[0] or abs(centers[i, 1] - targets[j, 1]) > reach
-                for i, j in assigned.items()
-            ):
-                continue
-            for i, j in assigned.items():
-                part = group[i]
-                b, audit = measure(
-                    part['parameters'],
-                    clean,
-                    source[j],
-                    source_scale=scale,
-                    source_identity=True,
-                    fill_pigment=pigment,
-                    identity_displacement_px=2 * max(typical),
-                )
-                audit.update(
-                    part_id=part['id'],
-                    identity='isolated_compact_source_column',
-                    source_component=source[j].tolist(),
-                    source_pigment=pigment.tolist(),
-                )
-                audits.append(audit)
-                if b is None:
-                    continue
-                p = part['parameters']
-                p.update(
-                    center=[(b[0] + b[2]) / 2, (b[1] + b[3]) / 2],
-                    width=b[2] - b[0],
-                    height=b[3] - b[1],
-                    angle_radians=0.0,
-                )
-                part['commands'] = box_commands([*p['center'], p['width'], p['height'], 0.0])
-                part['bbox_2d'] = bounds(part['commands'])
-                part['diagnostics']['source_box_registration'] = copy.deepcopy(audit)
+        register_compact_family(
+            audits=audits,
+            bounds=bounds,
+            box_commands=box_commands,
+            clean=clean,
+            family=family,
+            measure=measure,
+            rgb=rgb,
+            scale=scale,
+        )
     if any(r.get('applied') for r in audits):
         local['bbox_2d'] = union_bounds(local['parts'])
     return audits

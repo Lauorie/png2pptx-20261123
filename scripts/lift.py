@@ -27,6 +27,14 @@
         try or with when cutting them short could leave a name bound
         differently for code that runs on.
 
+    python scripts/lift.py loop FILE FUNCTION LINE NEW_NAME [--not-retained CLOSURE...]
+        The loop that starts at LINE, anywhere in FUNCTION: move its body
+        into a module-level function NEW_NAME that runs one pass. A
+        `continue` becomes an early return; if the body can `break`, the
+        function also returns a flag and the loop breaks on it. Refused
+        when the body returns from FUNCTION, or hands on a name that may
+        not be bound when a pass ends early.
+
 OUTER and FUNCTION may be dotted paths through nested functions or classes
 (`Relay.handle`). Both commands refuse when they cannot show the change keeps
 the meaning: a captured variable assigned again later, `nonlocal`, a name not
@@ -48,33 +56,14 @@ from lift_analysis import (
     enclosing_locals,
     first_use,
     free_names,
-    loads_name,
     own_nodes,
     parameters,
     scope_stores,
     stores_with_lines,
 )
+from lift_edit import check_closures, find, insert_module_function
+from lift_loop import extract_loop
 from lift_nested import Place, locate, nested_plan
-
-
-def find(tree: ast.AST, dotted: str) -> ast.AST:
-    """The function or class reached by following dotted names through direct children."""
-    node = tree
-    for name in dotted.split('.'):
-        matches = [n for n in node.body if isinstance(n, (*FUNCTIONS, ast.ClassDef)) and n.name == name]
-        if len(matches) != 1:
-            raise SystemExit(f'{name!r} is not defined exactly once in {getattr(node, "name", "the module")}')
-        node = matches[0]
-    return node
-
-
-def insert_module_function(lines: List[str], tree: ast.Module, dotted: str, block: str) -> int:
-    """Insert a block just above the top-level definition that contains the dotted path. Returns lines added."""
-    top = [n for n in tree.body if isinstance(n, (*FUNCTIONS, ast.ClassDef)) and n.name == dotted.split('.')[0]][0]
-    first = min([top.lineno] + [d.lineno for d in top.decorator_list])
-    added = block.split('\n') + ['', '']
-    lines[first - 1 : first - 1] = added
-    return len(added)
 
 
 def ensure_import(lines: List[str], tree: ast.Module, statement: str) -> int:
@@ -153,46 +142,6 @@ def always_returns(statements: List[ast.stmt]) -> bool:
     if isinstance(last, ast.If):
         return bool(last.orelse) and always_returns(last.body) and always_returns(last.orelse)
     return False
-
-
-def check_closures(function: ast.AST, block: List[ast.stmt], tail: List[ast.stmt], not_retained: Set[str]) -> None:
-    """Refuse when moving the block would change what an outer closure sees or what the block sees of it.
-
-    In place, a closure defined before the block reads the function's variables at call
-    time, so it sees what the block assigned. Moved out, the block assigns its own locals.
-    """
-    first, last = block[0].lineno, block[-1].end_lineno
-    closures = {n: c for n, c in closures_of(function).items() if not first <= c.lineno <= last}
-    stores = scope_stores(block)
-    reads = free_names(block + tail, set())
-    for name, node in closures.items():
-        written = {n for d in ast.walk(node) if isinstance(d, ast.Nonlocal) for n in d.names}
-        if written & (stores | reads):
-            raise SystemExit(
-                f'{name} writes {sorted(written & (stores | reads))} through nonlocal and the block uses them'
-            )
-        rebound = sorted(captures(name, closures) & stores)
-        if not rebound:
-            continue
-        calls = {id(c.func) for c in ast.walk(function) if isinstance(c, ast.Call)}
-        handed_on = [
-            n.lineno
-            for n in ast.walk(function)
-            if isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, ast.Load) and id(n) not in calls
-        ]
-        if handed_on and name not in not_retained:
-            raise SystemExit(
-                f'{name} reads {rebound}, which the block assigns, and is passed as a value at line(s) {handed_on}; '
-                f'if nothing keeps it for later, repeat the command with --not-retained {name}'
-            )
-        for variable in rebound:
-            assigned_at = next(i for i, s in enumerate(block) if variable in scope_stores([s]))
-            for index, statement in enumerate(block + tail):
-                same_plain_assignment = index == assigned_at and isinstance(statement, ast.Assign)
-                if index >= assigned_at and not same_plain_assignment and loads_name(statement, name):
-                    raise SystemExit(
-                        f'the block assigns {variable} and then uses {name} (line {statement.lineno}), which reads it'
-                    )
 
 
 def extract_branch(path: Path, function_path: str, line: int, new_name: str, not_retained: Set[str]) -> None:
@@ -352,7 +301,7 @@ def main() -> int:
         arguments = arguments[:at]
     if (
         not arguments
-        or arguments[0] not in ('closure', 'branch', 'span')
+        or arguments[0] not in ('closure', 'branch', 'span', 'loop')
         or len(arguments) != (6 if arguments[0] == 'span' else 5)
     ):
         raise SystemExit(__doc__)
@@ -361,6 +310,8 @@ def main() -> int:
     try:
         if command == 'closure':
             lift_closure(Path(file_name), function_path, target, new_name)
+        elif command == 'loop':
+            extract_loop(Path(file_name), function_path, int(target), new_name, not_retained)
         elif command == 'branch':
             extract_branch(Path(file_name), function_path, int(target), new_name, not_retained)
         else:

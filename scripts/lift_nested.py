@@ -169,7 +169,7 @@ def read_later(place: Place, name: str) -> bool:
 
 
 def nested_plan(
-    function: ast.AST, place: Place, outer_names: Set[str], seen_by_closures: Set[str]
+    function: ast.AST, place: Place, outer_names: Set[str], seen_by_closures: Set[str], own_loop: bool = False
 ) -> Tuple[List[str], List[str]]:
     """The inputs and outputs of a span that is not directly in the function body, or a refusal.
 
@@ -178,7 +178,7 @@ def nested_plan(
     """
     span = place.span
     first, last = span[0].lineno, span[-1].end_lineno
-    if leaves_outer_loop(list(span)):
+    if not own_loop and leaves_outer_loop(list(span)):
         raise SystemExit('the span has a break or continue for a loop outside it')
     stores = scope_stores(span)
     outputs = sorted(n for n in stores if n in seen_by_closures or read_later(place, n))
