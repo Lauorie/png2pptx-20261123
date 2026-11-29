@@ -1,17 +1,20 @@
 """Focused source reading at already located text boxes."""
+
+from typing import Any, Dict
+
 from copy import deepcopy
 
 PROTOCOL = 'locked_source_unit_attributes.5'
 
 
-def source_attributes(prompt):
+def source_attributes(prompt: Dict[str, Any]) -> Dict[str, Any]:
     if prompt.get('stage') != '2_attributes_at_locked_boxes':
         return prompt
     result = deepcopy(prompt)
     result['protocol'] += '_source_units_v2'
-    result['targets'] = [{k: v for k, v in target.items()
-                          if k in ('id', 'locked_bbox_2d')}
-                         for target in result['targets']]
+    result['targets'] = [
+        {k: v for k, v in target.items() if k in ('id', 'locked_bbox_2d')} for target in result['targets']
+    ]
     result['rules'] = [
         'CLEAN contains the source glyphs. The fixed boxes identify the target occurrences; '
         'IDs and read-only neighbors provide context. Return each target ID once, with one '
@@ -52,17 +55,20 @@ def source_attributes(prompt):
         'Use resolved when the target attributes are readable. Use ambiguous with units=[] '
         'when the occurrence or its attributes cannot be established from CLEAN, or '
         'excluded_image_text for text belonging to a separate image asset. Give a short '
-        'visible observation in reason.'
+        'visible observation in reason.',
     ]
     return result
 
 
-def install():
+def install() -> None:
     from shape_integration.texts import two_stage_crop
+
     if getattr(two_stage_crop, '_source_attribute_protocol', None) == PROTOCOL:
         return
     original = two_stage_crop.attribute_prompt
+
     def attribute_prompt(*args, **kwargs):
         return source_attributes(original(*args, **kwargs))
+
     two_stage_crop.attribute_prompt = attribute_prompt
     two_stage_crop._source_attribute_protocol = PROTOCOL

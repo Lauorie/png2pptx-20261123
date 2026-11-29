@@ -1,4 +1,5 @@
 """The edit instruction pins a white canvas even when the target asks otherwise."""
+
 from typing import Any, Dict
 
 import pytest

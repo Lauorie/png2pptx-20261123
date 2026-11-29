@@ -4,6 +4,7 @@ All are off unless configured. The output cap stops a request that reasons
 without end from running to the backend's 100,000-token budget; the idle
 timeout replaces the gateway's 5-minute wait for a stream that has gone silent.
 """
+
 from __future__ import annotations
 
 from typing import Any, Dict, Mapping, Optional
@@ -18,9 +19,12 @@ def _positive(value: Any, name: str, kinds: tuple) -> None:
         raise ValueError(f'{name} must be a positive number')
 
 
-def to_settings(settings: Mapping[str, Any], max_tokens: Optional[int],
-                idle_timeout_seconds: Optional[float],
-                hedge_after_seconds: Optional[float] = None) -> Dict[str, Any]:
+def to_settings(
+    settings: Mapping[str, Any],
+    max_tokens: Optional[int],
+    idle_timeout_seconds: Optional[float],
+    hedge_after_seconds: Optional[float] = None,
+) -> Dict[str, Any]:
     """Return run settings with the request limits recorded.
 
     Args:

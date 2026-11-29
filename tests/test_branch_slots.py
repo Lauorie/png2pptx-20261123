@@ -1,4 +1,5 @@
 """Ensure branch controllers share a real capacity limit and lend idle slots."""
+
 from concurrent.futures import ThreadPoolExecutor
 import multiprocessing
 import threading
@@ -31,7 +32,7 @@ def test_capacity_is_shared_and_idle_branch_lends_slots(tmp_path):
                 ready = active == {'shape': 4, 'text': 2}
             if ready:
                 break
-            time.sleep(.01)
+            time.sleep(0.01)
         assert ready
         release.set()
         for future in futures:
@@ -49,7 +50,7 @@ def test_capacity_is_shared_and_idle_branch_lends_slots(tmp_path):
                 ready = active['shape'] == 6
             if ready:
                 break
-            time.sleep(.01)
+            time.sleep(0.01)
         assert ready
         release.set()
         for future in futures:

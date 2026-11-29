@@ -1,9 +1,9 @@
 """A filled part cannot carry an outline as wide as the part itself."""
+
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor')]
 
 from shape_integration.styling.stroke_fit import fit  # noqa: E402
 

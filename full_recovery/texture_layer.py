@@ -5,6 +5,7 @@ named foreground parts being cut out of it. Any icon or image the list missed
 was hidden. Objects lying inside the texture are in front of it by
 construction, so the image is inserted just below the first of them.
 """
+
 from typing import Any, List, Optional, Sequence, Tuple
 
 Box = Tuple[float, float, float, float]
@@ -69,15 +70,19 @@ def above_covering(picture: Box, siblings: Sequence[Sequence[Box]], default: int
     return index
 
 
-def _transform(group: Any, scale: Tuple[float, float], offset: Tuple[float, float]) -> Tuple[Tuple[float, float], Tuple[float, float]]:
+def _transform(
+    group: Any, scale: Tuple[float, float], offset: Tuple[float, float]
+) -> Tuple[Tuple[float, float], Tuple[float, float]]:
     """Return the child-to-slide scale and offset of ``group`` inside its own frame."""
     frame = group.find(P_NS + 'grpSpPr/' + A_NS + 'xfrm')
     if frame is None or any(frame.find(A_NS + name) is None for name in ('off', 'ext', 'chOff', 'chExt')):
         return scale, offset
     off, ext, child_off, child_ext = (frame.find(A_NS + name) for name in ('off', 'ext', 'chOff', 'chExt'))
     ratio = tuple(int(ext.get(key)) / max(1, int(child_ext.get(key))) for key in ('cx', 'cy'))
-    moved = tuple(offset[i] + scale[i] * (int(off.get(axis)) - int(child_off.get(axis)) * ratio[i])
-                  for i, axis in enumerate(('x', 'y')))
+    moved = tuple(
+        offset[i] + scale[i] * (int(off.get(axis)) - int(child_off.get(axis)) * ratio[i])
+        for i, axis in enumerate(('x', 'y'))
+    )
     return (scale[0] * ratio[0], scale[1] * ratio[1]), moved
 
 
@@ -91,7 +96,9 @@ def _opaque(properties: Any) -> bool:
     return alpha is None or int(alpha.get('val')) >= 100000
 
 
-def opaque_boxes(node: Any, scale: Tuple[float, float] = (1., 1.), offset: Tuple[float, float] = (0., 0.)) -> List[Box]:
+def opaque_boxes(
+    node: Any, scale: Tuple[float, float] = (1.0, 1.0), offset: Tuple[float, float] = (0.0, 0.0)
+) -> List[Box]:
     """Return the slide-coordinate boxes that ``node`` paints opaquely.
 
     Only unrotated rectangles and rounded rectangles with a solid, fully

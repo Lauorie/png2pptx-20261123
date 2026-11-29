@@ -1,4 +1,5 @@
 """Source evidence must distinguish a hallucinated divider from visible ink."""
+
 import copy
 from pathlib import Path
 import tempfile
@@ -15,11 +16,15 @@ class GridAdditionEvidenceTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.source = Path(self.temp.name) / 'source.png'
         outline = [['M', 10, 10], ['L', 310, 10], ['L', 310, 250], ['L', 10, 250], ['Z']]
+
         def part(ident, commands):
             return {'id': ident, 'status': 'ok', 'kind': 'path', 'commands': commands}
-        self.before = {'coordinate_frame': 'original_pixel_centers', 'bbox_2d': [10, 10, 310, 250],
-                       'parts': [part('frame', outline)] + [
-                           part(str(x), [['M', x, 10], ['L', x, 250]]) for x in (80, 160)]}
+
+        self.before = {
+            'coordinate_frame': 'original_pixel_centers',
+            'bbox_2d': [10, 10, 310, 250],
+            'parts': [part('frame', outline)] + [part(str(x), [['M', x, 10], ['L', x, 250]]) for x in (80, 160)],
+        }
         self.after = copy.deepcopy(self.before)
         self.after['parts'].append(part('new', [['M', 240, 10], ['L', 240, 250]]))
 
@@ -68,9 +73,15 @@ class GridAdditionEvidenceTests(unittest.TestCase):
                 self.assertIsNone(straight_endpoints(commands))
 
     def test_straight_detection_tolerates_rounded_diagonal_coordinates(self):
-        points = straight_endpoints([
-            ['M', 1296.916, 13.882], ['L', 1186.481, 80.530],
-            ['L', 1076.047, 147.178], ['L', 965.612, 213.825], ['L', 855.178, 280.473]])
+        points = straight_endpoints(
+            [
+                ['M', 1296.916, 13.882],
+                ['L', 1186.481, 80.530],
+                ['L', 1076.047, 147.178],
+                ['L', 965.612, 213.825],
+                ['L', 855.178, 280.473],
+            ]
+        )
         self.assertIsNotNone(points)
         self.assertEqual(points.shape, (2, 2))
 

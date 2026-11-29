@@ -3,6 +3,7 @@
 Measured on one dense figure: the four visual-audit regions took 687 s back to
 back although no request needs another one's answer before it is sent.
 """
+
 import subprocess
 import sys
 import threading
@@ -13,7 +14,7 @@ import pytest
 from full_recovery.text_parallel import audit_in_parallel, crop_executor, with_request_limit
 
 ROOT = Path(__file__).resolve().parents[1]
-BACKEND = ROOT/'backends/reference/shape_text_glm_geometry_20261019'
+BACKEND = ROOT / 'backends/reference/shape_text_glm_geometry_20261019'
 
 
 def sequential_audit(inventory, folders, log=None):
@@ -21,6 +22,7 @@ def sequential_audit(inventory, folders, log=None):
 
     Like the backend, a region whose request fails leaves the inventory as it was.
     """
+
     def run(ask):
         rows = list(inventory)
         failures = []
@@ -35,11 +37,12 @@ def sequential_audit(inventory, folders, log=None):
             except Exception as exc:
                 failures.append(f'failed:{folder.name}:{exc}')
         return rows + failures
+
     return run
 
 
 def folders(tmp_path, count):
-    return [tmp_path/f'R{index:02d}' for index in range(count)]
+    return [tmp_path / f'R{index:02d}' for index in range(count)]
 
 
 def test_all_regions_are_asked_at_the_same_time(tmp_path):
@@ -98,8 +101,7 @@ def test_a_retirement_already_made_by_an_earlier_region_is_not_repeated(tmp_path
         rows = ['T1', 'T2']
         for folder in folders(tmp_path, 2):
             try:
-                reply = ask_region('runtime', folder,
-                                   {'existing_occurrences': [{'id': r} for r in rows]}, [], None, {})
+                reply = ask_region('runtime', folder, {'existing_occurrences': [{'id': r} for r in rows]}, [], None, {})
             except Exception:
                 continue
             applied.append(reply['duplicate_ids'])
@@ -118,14 +120,13 @@ def test_an_audit_without_regions_makes_no_request(tmp_path):
 
 
 def test_the_images_that_were_sent_stay_on_disk_as_evidence(tmp_path):
-    image = tmp_path/'ids.png'
+    image = tmp_path / 'ids.png'
     drawings = iter([b'drawn for the request', b'redrawn while applying'])
 
     def run(ask_region):
         image.write_bytes(next(drawings))  # the audit redraws the hint image on every pass
         try:
-            ask_region('runtime', tmp_path/'R00', {'existing_occurrences': []},
-                       [('ids', image)], None, {})
+            ask_region('runtime', tmp_path / 'R00', {'existing_occurrences': []}, [('ids', image)], None, {})
         except Exception:
             pass
         return []
@@ -178,6 +179,7 @@ print('INSTALLED')
 def test_install_replaces_the_audit_and_widens_the_crop_review_pool():
     # Own interpreter with the text stage's import order: the suite also
     # imports an older shape_integration copy from the repo root.
-    proc = subprocess.run([sys.executable, '-c', INSTALL_CHECK, str(ROOT), str(BACKEND)],
-                          capture_output=True, text=True, timeout=120)
+    proc = subprocess.run(
+        [sys.executable, '-c', INSTALL_CHECK, str(ROOT), str(BACKEND)], capture_output=True, text=True, timeout=120
+    )
     assert proc.stdout.strip().endswith('INSTALLED'), proc.stderr[-2000:]

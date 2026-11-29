@@ -61,9 +61,9 @@ def test_only_progress_reads_can_fall_back_after_truncated_write(tmp_path):
 
 
 def test_progress_permissions_remain_readable_and_existing_privacy_is_preserved(tmp_path):
-    path=tmp_path/'progress.json'
-    save(path,{'completed':1})
+    path = tmp_path / 'progress.json'
+    save(path, {'completed': 1})
     assert path.stat().st_mode & 0o777 == 0o644
     path.chmod(0o600)
-    save(path,{'completed':2})
+    save(path, {'completed': 2})
     assert path.stat().st_mode & 0o777 == 0o600

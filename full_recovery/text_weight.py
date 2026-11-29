@@ -8,6 +8,7 @@ labels bold, and their stroke thickness on the source matched plain text.
 The crop reading keeps its say where it does have a reference, namely when it
 tells bold and plain runs apart inside one label.
 """
+
 import copy
 import logging
 from typing import Any, Dict, List, Mapping, Optional
@@ -63,8 +64,10 @@ def install(two_stage_crop: Any = None) -> None:
         first = {row['id']: row for row in sources}
         result['items'] = [
             settle_weight(first[item['id']], item)
-            if item.get('status') == 'located' and item.get('id') in first else item
-            for item in result['items']]
+            if item.get('status') == 'located' and item.get('id') in first
+            else item
+            for item in result['items']
+        ]
         return result
 
     two_stage_crop.validate_attributes = validate_attributes

@@ -6,25 +6,38 @@ from full_recovery.text_inventory import apply_reply, duplicate_pairs, install
 from shape_integration.texts import options
 
 
-FRAME = {'box': [0, 0, 400, 200], 'scale': 1, 'offset': [0, 0],
-         'source_size': [400, 200], 'size': [400, 200]}
+FRAME = {'box': [0, 0, 400, 200], 'scale': 1, 'offset': [0, 0], 'source_size': [400, 200], 'size': [400, 200]}
 
 
 def row(ident, text, box):
-    return {'id': ident, 'text': text, 'bbox_2d': box, 'kind': 'text',
-            'runs': [{'text': text, 'script': 'normal', 'color': '#000000'}],
-            'font': 'Arial', 'color': '#000000', 'rotation_deg': 0,
-            'bold': False, 'italic': False, 'underline': False,
-            'visual_line_count': 1, 'legibility': 'clear'}
+    return {
+        'id': ident,
+        'text': text,
+        'bbox_2d': box,
+        'kind': 'text',
+        'runs': [{'text': text, 'script': 'normal', 'color': '#000000'}],
+        'font': 'Arial',
+        'color': '#000000',
+        'rotation_deg': 0,
+        'bold': False,
+        'italic': False,
+        'underline': False,
+        'visual_line_count': 1,
+        'legibility': 'clear',
+    }
 
 
 def example():
-    rows = [row('A', '18 units', [10, 10, 100, 30]),
-            row('B', '16 units', [10, 10, 100, 30]),
-            row('C', '18 units', [10, 70, 100, 90])]
+    rows = [
+        row('A', '18 units', [10, 10, 100, 30]),
+        row('B', '16 units', [10, 10, 100, 30]),
+        row('C', '18 units', [10, 70, 100, 90]),
+    ]
     keeper = {**deepcopy(rows[1]), 'replaces': ['B']}
-    reply = {'texts': [keeper], 'duplicate_ids': [
-        {'id': 'A', 'duplicate_of': 'B', 'reason': 'Source has one baseline reading 16 units'}]}
+    reply = {
+        'texts': [keeper],
+        'duplicate_ids': [{'id': 'A', 'duplicate_of': 'B', 'reason': 'Source has one baseline reading 16 units'}],
+    }
     return rows, reply
 
 
@@ -48,8 +61,11 @@ def test_explicit_source_reread_retires_false_spelling_not_real_repeated_label()
 
 def test_missing_uncertain_or_different_occurrence_keeper_cannot_delete():
     rows, reply = example()
-    for changed in ([], [{**reply['texts'][0], 'legibility': 'partial'}],
-                    [{**reply['texts'][0], 'bbox_2d': [10, 70, 100, 90]}]):
+    for changed in (
+        [],
+        [{**reply['texts'][0], 'legibility': 'partial'}],
+        [{**reply['texts'][0], 'bbox_2d': [10, 70, 100, 90]}],
+    ):
         history = []
         proposal = {**deepcopy(reply), 'texts': changed}
         assert apply_reply(rows, proposal, FRAME, history, options({})) == rows
@@ -78,23 +94,27 @@ def test_one_unproved_alias_does_not_rollback_independent_source_proof():
 
 def test_formula_scripts_and_different_orientations_are_not_plain_aliases():
     rows, _ = example()
-    for protected in ({'kind': 'formula'}, {'rotation_deg': 90},
-                      {'runs': [{'text': '2', 'script': 'super'}]}):
+    for protected in ({'kind': 'formula'}, {'rotation_deg': 90}, {'runs': [{'text': '2', 'script': 'super'}]}):
         assert not duplicate_pairs([rows[0], {**rows[1], **protected}])
 
 
 def test_uncertainty_normalization_keeps_uncertainty_and_cycle_guards():
     install()
     from shape_integration.texts.inventory_audit import validate_reply
+
     rows, _ = example()
-    entries = [{**rows[0], 'replaces': ['A'], 'legibility': 'cut'},
-               {**rows[1], 'replaces': ['B'], 'legibility': 'unclear'}]
+    entries = [
+        {**rows[0], 'replaces': ['A'], 'legibility': 'cut'},
+        {**rows[1], 'replaces': ['B'], 'legibility': 'unclear'},
+    ]
     checked = validate_reply({'texts': entries}, FRAME['size'], options({}), ['A', 'B'], [['A', 'B']])
     assert [r['legibility'] for r in checked['texts']] == ['partial', 'unreadable']
     assert not checked['duplicate_ids']
-    for deletions in ([{'id': 'OTHER', 'duplicate_of': 'B', 'reason': 'unknown'}],
-                      [{'id': 'A', 'duplicate_of': 'B', 'reason': 'same'},
-                       {'id': 'B', 'duplicate_of': 'A', 'reason': 'same'}]):
+    for deletions in (
+        [{'id': 'OTHER', 'duplicate_of': 'B', 'reason': 'unknown'}],
+        [{'id': 'A', 'duplicate_of': 'B', 'reason': 'same'}, {'id': 'B', 'duplicate_of': 'A', 'reason': 'same'}],
+    ):
         with pytest.raises(ValueError):
-            validate_reply({'texts': [], 'duplicate_ids': deletions}, FRAME['size'],
-                           options({}), ['A', 'B'], [['A', 'B']])
+            validate_reply(
+                {'texts': [], 'duplicate_ids': deletions}, FRAME['size'], options({}), ['A', 'B'], [['A', 'B']]
+            )

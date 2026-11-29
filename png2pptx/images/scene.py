@@ -1,4 +1,5 @@
 """Image assets coexist with (and never masquerade as) fitted shape objects."""
+
 import copy
 from pathlib import Path
 

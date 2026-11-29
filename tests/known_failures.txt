@@ -1,0 +1,5 @@
+ERROR tests/test_occlusion_paint_dependencies.py
+FAILED tests/test_critic_recovery.py::RecoveryTests::test_identity_context_and_feedback_do_not_leak_coordinate_estimates
+FAILED tests/test_fitting_light.py::LightFittingTests::test_critic_receives_the_same_registered_peer_ownership_as_observer
+FAILED tests/test_fitting_local.py::LocalFittingTests::test_original_4_8_16_point_clauses_are_unchanged
+FAILED tests/test_integration.py::Contracts::test_frozen_13_unique_inputs

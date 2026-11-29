@@ -1,4 +1,5 @@
 """One disputed SAM claim in a region review must cost that claim, not the whole review."""
+
 import sys
 from copy import deepcopy
 from pathlib import Path
@@ -16,16 +17,24 @@ CANDIDATES = [{'id': 'G001', 'bbox_2d': [0, 0, 100, 100]}]
 
 
 def _evidence(folder):
-    save(folder/'sam_evidence.json', {'shown': [{'id': 'S1', 'bbox_original': [40, 40, 50, 50]},
-                                                {'id': 'S2', 'bbox_original': [0, 0, 100, 100]}]})
+    save(
+        folder / 'sam_evidence.json',
+        {'shown': [{'id': 'S1', 'bbox_original': [40, 40, 50, 50]}, {'id': 'S2', 'bbox_original': [0, 0, 100, 100]}]},
+    )
     return object.__new__(FixedSamEvidence)
 
 
 def _reply():
-    return {'reviews': [{'id': 'G001', 'action': 'keep', 'bbox_2d': None, 'reason': 'the whole grid'}],
-            'new_objects': [{'id': 'N001', 'bbox_2d': [60, 20, 90, 70]}], 'uncertain': [], 'more_pending': False,
-            'sam_decisions': [{'sam_id': 'S1', 'action': 'covered', 'target': 'G001', 'reason': 'one cell of the grid'},
-                              {'sam_id': 'S2', 'action': 'covered', 'target': 'G001', 'reason': 'the grid itself'}]}
+    return {
+        'reviews': [{'id': 'G001', 'action': 'keep', 'bbox_2d': None, 'reason': 'the whole grid'}],
+        'new_objects': [{'id': 'N001', 'bbox_2d': [60, 20, 90, 70]}],
+        'uncertain': [],
+        'more_pending': False,
+        'sam_decisions': [
+            {'sam_id': 'S1', 'action': 'covered', 'target': 'G001', 'reason': 'one cell of the grid'},
+            {'sam_id': 'S2', 'action': 'covered', 'target': 'G001', 'reason': 'the grid itself'},
+        ],
+    }
 
 
 def test_a_part_claimed_as_covered_by_its_compound_keeps_the_rest_of_the_review(tmp_path):

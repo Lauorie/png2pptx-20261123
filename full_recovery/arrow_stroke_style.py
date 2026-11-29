@@ -4,6 +4,7 @@ The arrow branch hands over geometry with a placeholder style. Colour, width
 and dash rhythm are measured here from the pixels under each path; a row whose
 pixels cannot be read keeps the style it came with.
 """
+
 from typing import Any, Dict, List
 
 import numpy as np
@@ -11,7 +12,7 @@ import numpy as np
 from .stroke_measure import colour, measure
 
 Row = Dict[str, Any]
-PEER_COLOUR = 48.
+PEER_COLOUR = 48.0
 
 
 def _path(row: Row) -> np.ndarray:
@@ -39,14 +40,19 @@ def restyle(pixels: np.ndarray, row: Row) -> Row:
     if stroke.dash:
         mark, gap = (round(value, 2) for value in stroke.dash)
         dash = {'type': 'dashed', 'preset': 'dash', 'pattern_px': [mark, gap], 'mark_px': mark, 'gap_px': gap}
-    style = {**row.get('style', {}), 'color': stroke.colour, 'width_px': round(stroke.width_px, 2),
-             'dash': dash, 'state': 'pixel_measured'}
+    style = {
+        **row.get('style', {}),
+        'color': stroke.colour,
+        'width_px': round(stroke.width_px, 2),
+        'dash': dash,
+        'state': 'pixel_measured',
+    }
     return {**row, 'style': style}
 
 
 def _rgb(value: str) -> np.ndarray:
     """Return #RRGGBB as three numbers."""
-    return np.asarray([int(value[index:index + 2], 16) for index in (1, 3, 5)], dtype=float)
+    return np.asarray([int(value[index : index + 2], 16) for index in (1, 3, 5)], dtype=float)
 
 
 def restyle_all(pixels: np.ndarray, rows: List[Row]) -> List[Row]:
@@ -73,7 +79,16 @@ def restyle_all(pixels: np.ndarray, rows: List[Row]) -> List[Row]:
         distance = [float(np.abs(_rgb(peer['color']) - _rgb(found)).max()) for peer in peers]
         nearest = int(np.argmin(distance))
         width = peers[nearest]['width_px'] if distance[nearest] <= PEER_COLOUR else round(usual, 2)
-        result.append({**row, 'style': {**row['style'], 'color': found, 'width_px': width,
-                                        'dash': {'type': 'solid', 'preset': 'solid'},
-                                        'state': 'pixel_colour_peer_width'}})
+        result.append(
+            {
+                **row,
+                'style': {
+                    **row['style'],
+                    'color': found,
+                    'width_px': width,
+                    'dash': {'type': 'solid', 'preset': 'solid'},
+                    'state': 'pixel_colour_peer_width',
+                },
+            }
+        )
     return result

@@ -17,6 +17,7 @@ and a retirement that an earlier region has already applied is dropped.
 The crop review after it already runs in a thread pool; its fixed width of four
 and the matching per-image request limit are raised together.
 """
+
 from __future__ import annotations
 
 import logging
@@ -58,11 +59,13 @@ def _without_stale_retirements(reply: Dict[str, Any], prompt: Dict[str, Any]) ->
     if not isinstance(result, dict) or not isinstance(result.get('duplicate_ids'), list):
         return result
     present = {row.get('id') for row in prompt.get('existing_occurrences', [])}
-    kept = [item for item in result['duplicate_ids']
-            if item.get('id') in present and item.get('duplicate_of') in present]
+    kept = [
+        item for item in result['duplicate_ids'] if item.get('id') in present and item.get('duplicate_of') in present
+    ]
     if len(kept) != len(result['duplicate_ids']):
-        logger.warning('Dropped %d retirement(s) an earlier audit region already applied',
-                       len(result['duplicate_ids']) - len(kept))
+        logger.warning(
+            'Dropped %d retirement(s) an earlier audit region already applied', len(result['duplicate_ids']) - len(kept)
+        )
     result['duplicate_ids'] = kept
     return result
 
@@ -86,8 +89,14 @@ def audit_in_parallel(audit: Callable[[Ask], Any], ask: Ask, workers: int) -> An
     planned: List[Tuple[Any, ...]] = []
     sent_images: Dict[Path, bytes] = {}
 
-    def plan(runtime: Any, folder: Path, prompt: Dict[str, Any], images: List[Tuple[str, Path]],
-             validator: Any, opt: Dict[str, Any]) -> Dict[str, Any]:
+    def plan(
+        runtime: Any,
+        folder: Path,
+        prompt: Dict[str, Any],
+        images: List[Tuple[str, Path]],
+        validator: Any,
+        opt: Dict[str, Any],
+    ) -> Dict[str, Any]:
         planned.append((runtime, folder, deepcopy(prompt), list(images), validator, opt))
         raise _Planned(str(folder))
 
@@ -102,8 +111,14 @@ def audit_in_parallel(audit: Callable[[Ask], Any], ask: Ask, workers: int) -> An
         for _, path in call[3]:
             sent_images[Path(path)] = Path(path).read_bytes()
 
-    def replay(runtime: Any, folder: Path, prompt: Dict[str, Any], images: List[Tuple[str, Path]],
-               validator: Any, opt: Dict[str, Any]) -> Dict[str, Any]:
+    def replay(
+        runtime: Any,
+        folder: Path,
+        prompt: Dict[str, Any],
+        images: List[Tuple[str, Path]],
+        validator: Any,
+        opt: Dict[str, Any],
+    ) -> Dict[str, Any]:
         return _without_stale_retirements(replies[str(folder)].result(), prompt)
 
     try:
@@ -166,6 +181,7 @@ def install(audit_workers: int = DEFAULT_AUDIT_WORKERS, crop_workers: int = DEFA
     """
     from full_recovery import text_diagnostic_repair
     from shape_integration.texts import inventory_audit, two_stage_crop
+
     _require_positive(audit_workers, 'audit_workers')
     if getattr(inventory_audit, '_parallel_requests_protocol', None) == PROTOCOL:
         return
@@ -183,6 +199,7 @@ def install(audit_workers: int = DEFAULT_AUDIT_WORKERS, crop_workers: int = DEFA
                 return sequential(*args, **kwargs)
             finally:
                 del current.ask
+
         return audit_in_parallel(run, send, audit_workers)
 
     text_diagnostic_repair.ask_inventory = ask_inventory

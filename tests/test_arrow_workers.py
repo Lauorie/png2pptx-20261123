@@ -1,11 +1,11 @@
 """Arrow task pools follow the request limit instead of a fixed width of 8."""
+
 from full_recovery.arrow_workers import widened
 
 
 def test_task_pools_grow_to_half_the_request_limit():
     config = {'task_workers': 8, 'geometry_critic_workers': 8, 'case_workers': 2}
-    assert widened(config, 48) == {'task_workers': 24, 'geometry_critic_workers': 24,
-                                   'case_workers': 2}
+    assert widened(config, 48) == {'task_workers': 24, 'geometry_critic_workers': 24, 'case_workers': 2}
 
 
 def test_a_small_request_limit_keeps_the_existing_width():

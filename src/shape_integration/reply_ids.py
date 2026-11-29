@@ -5,6 +5,7 @@ same tokens, sometimes get one name each, and the protocol validator rejects
 the whole reply for it, twice in a row on one figure. The elements are
 distinct and correctly placed; only the names clash.
 """
+
 import copy
 from typing import Any, Callable
 
@@ -52,6 +53,8 @@ def distinct_ids(raw: Any, key: str) -> Any:
 
 def with_distinct_ids(validator: Callable[[Any], Any], key: str) -> Callable[[Any], Any]:
     """Wrap a reply validator so that it checks the reply after its ids are made distinct."""
+
     def check(raw: Any) -> Any:
         return validator(distinct_ids(raw, key))
+
     return check

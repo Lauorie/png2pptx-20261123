@@ -1,4 +1,5 @@
 """Replaying only the composition of a finished run, on its frozen branch products."""
+
 import hashlib
 import json
 from pathlib import Path
@@ -25,16 +26,23 @@ def world(tmp_path: Path) -> dict:
     _write(project / 'scripts/lo_guard.py', '# guard\n')
     _write(project / 'src/shape.py', 'CURRENT = 1\n')
     source = tmp_path / 'jobs/done'
-    _write(source / 'settings.json', json.dumps({
-        'source_project': str(project), 'workflow_scope': 'fresh_full',
-        'case_workers': 6, 'reuse_request_roots': []}))
+    _write(
+        source / 'settings.json',
+        json.dumps(
+            {
+                'source_project': str(project),
+                'workflow_scope': 'fresh_full',
+                'case_workers': 6,
+                'reuse_request_roots': [],
+            }
+        ),
+    )
     _write(source / 'sources.json', json.dumps({'ready': [{'item': {'id': 'a'}}], 'missing': []}))
     _write(source / 'source_manifest.json', json.dumps({'images': [{'id': 'a'}]}))
     _write(source / 'shape/pipeline_config.json', '{"model": "m"}')
     old = _write(source / 'shape/code/src/shape.py', 'OLD = 1\n')
     only = _write(source / 'shape/code/config.json', '{}')
-    _write(source / 'shape/code_sha256.json', json.dumps(
-        {'src/shape.py': _sha(old), 'config.json': _sha(only)}))
+    _write(source / 'shape/code_sha256.json', json.dumps({'src/shape.py': _sha(old), 'config.json': _sha(only)}))
     _write(source / 'backends/text/config.json', '{}')
     _write(source / 'renderer_runtime/lo_cpu.py', '#\n')
     (tmp_path / 'jobs/done.input').mkdir()
@@ -103,4 +111,38 @@ def test_text_painting_is_told_where_earlier_decisions_live(tmp_path: Path) -> N
     assert reuse_arguments({}, tmp_path) == []
     assert reuse_arguments({'reuse_request_roots': []}, tmp_path) == []
     assert reuse_arguments({'reuse_request_roots': ['/r1', '/r2']}, tmp_path) == [
-        '--reuse-output-root', str(tmp_path), '--reuse-request-root', '/r1', '--reuse-request-root', '/r2']
+        '--reuse-output-root',
+        str(tmp_path),
+        '--reuse-request-root',
+        '/r1',
+        '--reuse-request-root',
+        '/r2',
+    ]
+
+
+def test_modules_split_off_since_the_finished_run_are_staged_with_their_siblings(world: dict) -> None:
+    _write(world["project"] / "src/shape_parts.py", "SPLIT_OFF = 1\n")
+    _write(world["project"] / "unrelated/tool.py", "NOT_SHAPE_CODE = 1\n")
+    _write(world["project"] / "run.py", "NOT_SHAPE_CODE = 1\n")
+    stage(world["source"], world["target"], {})
+    code = world["target"] / "shape/code"
+    assert (code / "src/shape_parts.py").read_text() == "SPLIT_OFF = 1\n"
+    assert not (code / "unrelated").exists() and not (code / "run.py").exists()
+    manifest = json.loads((world["target"] / "shape/code_sha256.json").read_text())
+    assert manifest["src/shape_parts.py"] == _sha(code / "src/shape_parts.py")
+
+
+def test_a_module_split_off_a_root_entry_script_is_staged_with_it(world: dict) -> None:
+    listing = world["source"] / "shape/code_sha256.json"
+    entry = _write(world["source"] / "shape/code/run_shapes.py", "OLD = 1\n")
+    listing.write_text(json.dumps({**json.loads(listing.read_text()), "run_shapes.py": _sha(entry)}))
+    _write(world["project"] / "run_shapes.py", "CURRENT = 1\n")
+    _write(world["project"] / "run_shapes_case.py", "SPLIT_OFF = 2\n")
+    _write(world["project"] / "run_other.py", "NOT_SHAPE_CODE = 1\n")
+    stage(world["source"], world["target"], {})
+    code = world["target"] / "shape/code"
+    assert (code / "run_shapes.py").read_text() == "CURRENT = 1\n"
+    assert (code / "run_shapes_case.py").read_text() == "SPLIT_OFF = 2\n"
+    assert not (code / "run_other.py").exists()
+    manifest = json.loads((world["target"] / "shape/code_sha256.json").read_text())
+    assert manifest["run_shapes_case.py"] == _sha(code / "run_shapes_case.py")

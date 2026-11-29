@@ -1,4 +1,5 @@
 """The arrow renderer's version probe survives a slow start on a loaded machine."""
+
 import importlib.util
 import shutil
 import subprocess
@@ -11,16 +12,16 @@ import pytest
 
 from full_recovery.arrow_renderer_probe import PROBE_TIMEOUTS, install
 
-GEOMETRY_CODE = Path(__file__).resolve().parents[1]/'third_party/arrow_geometry/geometry_code'
+GEOMETRY_CODE = Path(__file__).resolve().parents[1] / 'third_party/arrow_geometry/geometry_code'
 
 
 def _installed(tmp_path: Path) -> Any:
     """The frozen probe module, copied and patched as a prepared run has it."""
-    code = tmp_path/'geometry_code'
+    code = tmp_path / 'geometry_code'
     code.mkdir()
-    shutil.copy(GEOMETRY_CODE/'native_runtime.py', code/'native_runtime.py')
+    shutil.copy(GEOMETRY_CODE / 'native_runtime.py', code / 'native_runtime.py')
     install(code)
-    spec = importlib.util.spec_from_file_location('native_runtime_' + tmp_path.name, code/'native_runtime.py')
+    spec = importlib.util.spec_from_file_location('native_runtime_' + tmp_path.name, code / 'native_runtime.py')
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -28,12 +29,14 @@ def _installed(tmp_path: Path) -> Any:
 
 
 def _renderer(tmp_path: Path) -> Path:
-    path = tmp_path/'soffice'
+    path = tmp_path / 'soffice'
     path.write_text('#!/bin/sh\n')
     return path
 
 
-def test_a_probe_that_times_out_once_is_tried_again_with_more_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_probe_that_times_out_once_is_tried_again_with_more_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     module = _installed(tmp_path)
     calls: List[float] = []
 
@@ -80,10 +83,10 @@ def test_another_version_is_refused_without_a_second_try(tmp_path: Path, monkeyp
 def test_an_already_patched_or_different_probe_is_refused(tmp_path: Path) -> None:
     _installed(tmp_path)
     with pytest.raises(ValueError):
-        install(tmp_path/'geometry_code')
+        install(tmp_path / 'geometry_code')
 
 
 def test_the_frozen_source_itself_is_left_untouched(tmp_path: Path) -> None:
-    before = (GEOMETRY_CODE/'native_runtime.py').read_text()
+    before = (GEOMETRY_CODE / 'native_runtime.py').read_text()
     _installed(tmp_path)
-    assert (GEOMETRY_CODE/'native_runtime.py').read_text() == before and 'PROBE_TIMEOUTS' not in before
+    assert (GEOMETRY_CODE / 'native_runtime.py').read_text() == before and 'PROBE_TIMEOUTS' not in before

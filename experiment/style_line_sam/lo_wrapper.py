@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run the preserved LibreOffice entirely on local disk, then publish the PDF."""
+
 import os
 from pathlib import Path
 import shutil
@@ -8,8 +9,12 @@ import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-environment = {**os.environ, 'LD_LIBRARY_PATH': str(root / 'lib') + ':' + str(root / 'libreoffice/program'),
-               'FONTCONFIG_FILE': str(root / 'fonts.conf'), 'SAL_USE_VCLPLUGIN': 'svp'}
+environment = {
+    **os.environ,
+    'LD_LIBRARY_PATH': str(root / 'lib') + ':' + str(root / 'libreoffice/program'),
+    'FONTCONFIG_FILE': str(root / 'fonts.conf'),
+    'SAL_USE_VCLPLUGIN': 'svp',
+}
 argv = sys.argv[1:]
 binary = str(root / 'libreoffice/program/soffice')
 if '--convert-to' not in argv:
@@ -23,8 +28,10 @@ with tempfile.TemporaryDirectory(prefix='style-lo-') as tmp:
     shutil.copy2(source, local / source.name)
     argv[-1] = str(local / source.name)
     argv[out_index] = str(local)
-    argv = [('-env:UserInstallation=' + (local / 'profile').as_uri())
-            if a.startswith('-env:UserInstallation=') else a for a in argv]
+    argv = [
+        ('-env:UserInstallation=' + (local / 'profile').as_uri()) if a.startswith('-env:UserInstallation=') else a
+        for a in argv
+    ]
     result = subprocess.run([binary, *argv], env=environment)
     pdf = local / (source.stem + '.pdf')
     if result.returncode == 0 and pdf.exists():

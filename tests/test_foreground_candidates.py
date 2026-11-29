@@ -1,4 +1,5 @@
 """Filled closed outlines can be named as foreground of an image asset."""
+
 from full_recovery.foreground_candidates import overlapping
 
 TARGET = [0, 0, 100, 100]

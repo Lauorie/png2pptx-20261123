@@ -32,18 +32,21 @@ DETECTION_SYSTEM = (
     'diagram connectors and grouping frames even when they intersect the crop. Identify overlays '
     'to remove without changing the target. Use alpha for bounded pictorial units and opaque_panel '
     'for complete rectangular photos/scientific panels. Do not invent hidden details. '
-    'Write target/keep/remove as short Chinese visual descriptions, with no brand-template guesses.')
-
+    'Write target/keep/remove as short Chinese visual descriptions, with no brand-template guesses.'
+)
 
 
 # 默认全图 / 局部 / 查漏共用的完整 system 在此组装，调用方不再拼接规则。
-COVERAGE_SYSTEM = DETECTION_SYSTEM + """
+COVERAGE_SYSTEM = (
+    DETECTION_SYSTEM
+    + """
 Recall applies to in-scope image assets. Inspect uncertain pictorial candidates locally instead of
 silently dropping them; exclude visibly reconstructable structural graphics after inspection.
 Separate instances and thumbnails are separate targets; inseparable overlapping montages are one asset.
 Choose clean zoom regions to inspect tiny/uncertain objects. Empty-target search regions are allowed.
 The source image, not the overlay or a candidate label, is the visual evidence. No fixed object count.
 Report incomplete work explicitly. Keep descriptions short; never provide long reasoning."""
+)
 
 IMAGE_LABELS = {
     'inventory': 'scientific figure',
@@ -66,88 +69,126 @@ SEARCH_REASONS = {
 
 def detection_prompt(size):
     return {
-        'stage': 'image_asset_inventory', 'input_size': list(size),
+        'stage': 'image_asset_inventory',
+        'input_size': list(size),
         'coordinates': f'pixel centers; 0..{size[0]-1}, 0..{size[1]-1}; bbox=[xmin,ymin,xmax,ymax]',
-        'schema': {'assets': [{
-            'id': 'I0001', 'category': '|'.join(CATEGORIES), 'bbox': [0, 0, 100, 100],
-            'target': 'short visual identification', 'keep': 'essential content and attachments',
-            'remove': 'specific unrelated marks and exterior', 'background': 'alpha|opaque_panel',
-        }], 'uncertain': ['short unresolved observations, or empty list']},
+        'schema': {
+            'assets': [
+                {
+                    'id': 'I0001',
+                    'category': '|'.join(CATEGORIES),
+                    'bbox': [0, 0, 100, 100],
+                    'target': 'short visual identification',
+                    'keep': 'essential content and attachments',
+                    'remove': 'specific unrelated marks and exterior',
+                    'background': 'alpha|opaque_panel',
+                }
+            ],
+            'uncertain': ['short unresolved observations, or empty list'],
+        },
     }
 
 
 def region_schema():
-    return {'id': 'region ID', 'bbox': [0, 0, 100, 100], 'target_ids': ['I0001'],
-            'reason': 'short reason, including possible missed small assets'}
+    return {
+        'id': 'region ID',
+        'bbox': [0, 0, 100, 100],
+        'target_ids': ['I0001'],
+        'reason': 'short reason, including possible missed small assets',
+    }
 
 
 def global_detection_prompt(size):
     base = detection_prompt(size)
-    return {**base, 'stage': 'global_inventory_and_zoom_planning',
-            'task': 'Scan the full figure and list initial assets. Independently plan a small set of broad '
-                    'search regions following subpanels, columns or whitespace boundaries. Their union must '
-                    'cover the ENTIRE figure, including areas with no known image candidates and outer margins. '
-                    'Do not choose only object-centered crops. Each region may contain many targets; assign '
-                    'each initial target exactly once to a region containing its whole bbox. '
-                    'Use local search to inspect small symbols that are hard to notice in the full view. '
-                    'No image-asset count cap. '
-                    f'Every bbox must stay within x=0..{size[0]-1}, y=0..{size[1]-1}; width/height themselves are invalid endpoints. '
-                    'Return all four top-level keys: assets, regions, uncertain, more_pending. '
-                    'Even if assets is empty, provide search regions spanning the whole figure.',
-            'schema': {**base['schema'], 'regions': [region_schema()], 'more_pending': False}}
+    return {
+        **base,
+        'stage': 'global_inventory_and_zoom_planning',
+        'task': 'Scan the full figure and list initial assets. Independently plan a small set of broad '
+        'search regions following subpanels, columns or whitespace boundaries. Their union must '
+        'cover the ENTIRE figure, including areas with no known image candidates and outer margins. '
+        'Do not choose only object-centered crops. Each region may contain many targets; assign '
+        'each initial target exactly once to a region containing its whole bbox. '
+        'Use local search to inspect small symbols that are hard to notice in the full view. '
+        'No image-asset count cap. '
+        f'Every bbox must stay within x=0..{size[0]-1}, y=0..{size[1]-1}; width/height themselves are invalid endpoints. '
+        'Return all four top-level keys: assets, regions, uncertain, more_pending. '
+        'Even if assets is empty, provide search regions spanning the whole figure.',
+        'schema': {**base['schema'], 'regions': [region_schema()], 'more_pending': False},
+    }
 
 
 def local_detection_prompt(stage, size, region_reason, peers, assigned_ids, search_region=None):
     item = detection_prompt(size)['schema']['assets'][0]
     schema = {k: v for k, v in item.items() if k != 'id'}
     schema['owner_id'] = 'existing peer ID or null for a newly discovered image'
-    return {'stage': stage, 'input_size': list(size), 'region_reason': region_reason,
-            'coordinates': f'Only this crop, pixel centers x=0..{size[0]-1}, y=0..{size[1]-1}. Width/height themselves are NOT valid maxima. Never output full-image coordinates.',
-            'peers': peers, 'assigned_ids': assigned_ids, 'search_region': search_region,
-            'task': 'Inspect the WHOLE crop. Recheck scope using the common routing rules, refine assigned '
-                    'bounds and find every additional in-scope image/icon. '
-                    'Preserve all photograph scenery, icon plaques and detached details. '
-                    'Existing boxes are fallible hints. Account for every assigned ID; if cropped off, return needs_context. '
-                    'Return assets only for assigned IDs or genuinely new, fully visible targets. '
-                    'Unassigned known peers are context only: do not shrink them to a visible edge strip or rediscover them as new. '
-                    'Inspect empty-candidate areas too: search completion is independent of target count. '
-                    'Return search_complete=true only when the whole search area is visually inspected and '
-                    'no unresolved detail or boundary remains. If a portion needs magnification, set false '
-                    'and give zoom_regions as smaller boxes in THIS crop; inspect the rest before returning. '
-                    'Do not split already clear areas. Use needs_context for a target cut off by the current view. '
-                    'Known peers must keep their existing owner_id; do not emit them as new assets in overlaps. '
-                    'Empty lists are valid. Never create placeholder exclusions for valid assets.',
-            'schema': {'assets': [schema], 'excluded': [{'id': 'assigned ID, or null for an unnamed non-asset', 'reason': 'why not an asset'}],
-                       'needs_context': [{'id': 'assigned ID', 'reason': 'what is cut off'}],
-                       'search_complete': True,
-                       'zoom_regions': [{'bbox': [0, 0, 100, 100], 'reason': 'visible portion needing closer inspection'}],
-                       'more_pending': False, 'uncertain': []}}
+    return {
+        'stage': stage,
+        'input_size': list(size),
+        'region_reason': region_reason,
+        'coordinates': f'Only this crop, pixel centers x=0..{size[0]-1}, y=0..{size[1]-1}. Width/height themselves are NOT valid maxima. Never output full-image coordinates.',
+        'peers': peers,
+        'assigned_ids': assigned_ids,
+        'search_region': search_region,
+        'task': 'Inspect the WHOLE crop. Recheck scope using the common routing rules, refine assigned '
+        'bounds and find every additional in-scope image/icon. '
+        'Preserve all photograph scenery, icon plaques and detached details. '
+        'Existing boxes are fallible hints. Account for every assigned ID; if cropped off, return needs_context. '
+        'Return assets only for assigned IDs or genuinely new, fully visible targets. '
+        'Unassigned known peers are context only: do not shrink them to a visible edge strip or rediscover them as new. '
+        'Inspect empty-candidate areas too: search completion is independent of target count. '
+        'Return search_complete=true only when the whole search area is visually inspected and '
+        'no unresolved detail or boundary remains. If a portion needs magnification, set false '
+        'and give zoom_regions as smaller boxes in THIS crop; inspect the rest before returning. '
+        'Do not split already clear areas. Use needs_context for a target cut off by the current view. '
+        'Known peers must keep their existing owner_id; do not emit them as new assets in overlaps. '
+        'Empty lists are valid. Never create placeholder exclusions for valid assets.',
+        'schema': {
+            'assets': [schema],
+            'excluded': [{'id': 'assigned ID, or null for an unnamed non-asset', 'reason': 'why not an asset'}],
+            'needs_context': [{'id': 'assigned ID', 'reason': 'what is cut off'}],
+            'search_complete': True,
+            'zoom_regions': [{'bbox': [0, 0, 100, 100], 'reason': 'visible portion needing closer inspection'}],
+            'more_pending': False,
+            'uncertain': [],
+        },
+    }
 
 
 def coverage_audit_prompt(size, inventory, issues, requires_local_inspection, search_coverage=None):
     item = detection_prompt(size)['schema']['assets'][0]
-    return {'stage': 'independent_full_coverage_audit', 'input_size': list(size), 'inventory': inventory,
-            'issues': issues, 'requires_local_inspection': requires_local_inspection,
-            'search_coverage': search_coverage,
-            'task': 'Compare the clean full image with the ID overlay. Find missed thumbnails, pictograms, '
-                    'illustrations and decorations, wrong boundaries and duplicate instances. '
-                    'Every new asset or bad boundary requires a local region. A complete verdict requires '
-                    'no outstanding omissions/bad bounds. For EVERY requires_local_inspection ID, provide '
-                    'a generous region containing the entire target, or explicitly exclude/deduplicate it. '
-                    'Region coordinates are full-image pixel centers, maximum width-1 and height-1. '
-                    'exclude is for genuinely out-of-scope assets only; never add placeholders or retained IDs. '
-                    'An exclude reason must affirmatively explain why the object is out of scope. '
-                    'Already covered, valid, keep, or no need to exclude are NOT exclusion reasons; leave exclude empty for retained assets. '
-                    'Recheck both missed in-scope images and false positives under the common routing rules. '
-                    'Ordinary structural graphics remain geometry; pictograms and truly complex assemblies remain images. '
-                    'regions is only for areas needing NEW local inspection, not a list of already-cleared geometry areas. '
-                    'Pending search regions are already queued by the controller; do not repeat them. '
-                    'Incomplete regional search prevents a complete verdict even if no assets are known. '
-                    'All lists may be empty. Return all seven top-level keys: verdict, new_assets, regions, duplicates, exclude, uncertain, more_pending. '
-                    'Do not equate matching counts with coverage.',
-            'schema': {'verdict': 'complete|revise|unresolved', 'new_assets': [item],
-                       'regions': [region_schema()], 'duplicates': [{'drop_id': 'existing ID', 'keep_id': 'existing ID', 'reason': 'same instance'}],
-                       'exclude': [{'id': 'existing ID', 'reason': 'out of scope'}], 'uncertain': [], 'more_pending': False}}
+    return {
+        'stage': 'independent_full_coverage_audit',
+        'input_size': list(size),
+        'inventory': inventory,
+        'issues': issues,
+        'requires_local_inspection': requires_local_inspection,
+        'search_coverage': search_coverage,
+        'task': 'Compare the clean full image with the ID overlay. Find missed thumbnails, pictograms, '
+        'illustrations and decorations, wrong boundaries and duplicate instances. '
+        'Every new asset or bad boundary requires a local region. A complete verdict requires '
+        'no outstanding omissions/bad bounds. For EVERY requires_local_inspection ID, provide '
+        'a generous region containing the entire target, or explicitly exclude/deduplicate it. '
+        'Region coordinates are full-image pixel centers, maximum width-1 and height-1. '
+        'exclude is for genuinely out-of-scope assets only; never add placeholders or retained IDs. '
+        'An exclude reason must affirmatively explain why the object is out of scope. '
+        'Already covered, valid, keep, or no need to exclude are NOT exclusion reasons; leave exclude empty for retained assets. '
+        'Recheck both missed in-scope images and false positives under the common routing rules. '
+        'Ordinary structural graphics remain geometry; pictograms and truly complex assemblies remain images. '
+        'regions is only for areas needing NEW local inspection, not a list of already-cleared geometry areas. '
+        'Pending search regions are already queued by the controller; do not repeat them. '
+        'Incomplete regional search prevents a complete verdict even if no assets are known. '
+        'All lists may be empty. Return all seven top-level keys: verdict, new_assets, regions, duplicates, exclude, uncertain, more_pending. '
+        'Do not equate matching counts with coverage.',
+        'schema': {
+            'verdict': 'complete|revise|unresolved',
+            'new_assets': [item],
+            'regions': [region_schema()],
+            'duplicates': [{'drop_id': 'existing ID', 'keep_id': 'existing ID', 'reason': 'same instance'}],
+            'exclude': [{'id': 'existing ID', 'reason': 'out of scope'}],
+            'uncertain': [],
+            'more_pending': False,
+        },
+    }
 
 
 BOUNDARY_REVIEW_SYSTEM = """Independently review the visible boundary of ONE existing image asset.
@@ -167,20 +208,26 @@ Return short JSON only, without long reasoning."""
 
 def boundary_review_prompt(asset, size, hint, purpose):
     return {
-        'stage': 'independent_asset_boundary_review', 'purpose': purpose,
-        'asset_id': asset['id'], 'target_hint': asset['target'],
-        'keep_hint': asset['keep'], 'remove_hint': asset['remove'],
+        'stage': 'independent_asset_boundary_review',
+        'purpose': purpose,
+        'asset_id': asset['id'],
+        'target_hint': asset['target'],
+        'keep_hint': asset['keep'],
+        'remove_hint': asset['remove'],
         'representation_scope': IMAGE_OWNERSHIP,
-        'input_size': list(size), 'current_bbox_hint': hint,
+        'input_size': list(size),
+        'current_bbox_hint': hint,
         'coordinates': f'Image 1 pixel centers only: x=0..{size[0]-1}, y=0..{size[1]-1}. Never use full-image coordinates.',
         'task': 'Inspect left, top, right and bottom. Return accept with bbox=null only if all edges are ok. '
-                'For revise, give the complete corrected bbox and identify which CURRENT edges clip content '
-                'or include excess exterior. For needs_context or unresolved, use bbox=null. '
-                'Give one short Chinese sentence describing visible evidence or uncertainty.',
-        'schema': {'decision': 'accept|revise|needs_context|unresolved',
-                   'bbox': 'null, or [xmin,ymin,xmax,ymax] for revise only',
-                   'edges': {edge: 'ok|clipped|loose|unclear' for edge in ('left', 'top', 'right', 'bottom')},
-                   'reason': 'short visible evidence'},
+        'For revise, give the complete corrected bbox and identify which CURRENT edges clip content '
+        'or include excess exterior. For needs_context or unresolved, use bbox=null. '
+        'Give one short Chinese sentence describing visible evidence or uncertainty.',
+        'schema': {
+            'decision': 'accept|revise|needs_context|unresolved',
+            'bbox': 'null, or [xmin,ymin,xmax,ymax] for revise only',
+            'edges': {edge: 'ok|clipped|loose|unclear' for edge in ('left', 'top', 'right', 'bottom')},
+            'reason': 'short visible evidence',
+        },
     }
 
 
@@ -203,31 +250,44 @@ def visual_edit_prompt(asset, bbox_hint, size, key_rgb):
     key = '#%02X%02X%02X' % tuple(key_rgb)
     key_name = {(255, 0, 255): '亮品红色', (0, 255, 0): '亮绿色', (0, 255, 255): '亮青色'}[tuple(key_rgb)]
     prompt = {
-        'stage': 'visual_edit_prompt', 'asset_id': asset['id'], 'category_hint': asset['category'],
+        'stage': 'visual_edit_prompt',
+        'asset_id': asset['id'],
+        'category_hint': asset['category'],
         'representation_scope': IMAGE_OWNERSHIP,
-        'target_hint': asset['target'], 'bbox_hint_in_this_crop': [round(v, 2) for v in bbox_hint],
-        'detection_scope': {'keep': asset.get('keep'), 'remove': asset.get('remove'),
-                            'boundary_note': asset.get('provenance', {}).get('uncertainty', '')},
+        'target_hint': asset['target'],
+        'bbox_hint_in_this_crop': [round(v, 2) for v in bbox_hint],
+        'detection_scope': {
+            'keep': asset.get('keep'),
+            'remove': asset.get('remove'),
+            'boundary_note': asset.get('provenance', {}).get('uncertainty', ''),
+        },
         'background_hint': asset['background'],
         'actual_input_size': list(size),
         'coordinate_frame': 'bbox_hint 仅用于指认上游检测的目标，本阶段不输出或改变定位坐标。',
         'task': '观察完整目标和周围上下文。明确列出目标中必须保留的具体内容、'
-                '周围必须删除的具体内容，然后写一条可直接执行的中文编辑 prompt（建议 150–350 字）。'
-                '不要泛泛说去背景。整个目标位置、大小、比例与原图保持一致。目标超出裁剪时返回 needs_context。',
+        '周围必须删除的具体内容，然后写一条可直接执行的中文编辑 prompt（建议 150–350 字）。'
+        '不要泛泛说去背景。整个目标位置、大小、比例与原图保持一致。目标超出裁剪时返回 needs_context。',
         'background_rule': f'图标/插画选择 alpha：在 edit_prompt 中要求仅将目标外部以及真正露出外底的孔洞'
-                           f'替换为均匀纯{key_name} {key}；目标内部白色、自身底牌不变，不提透明棋盘格。'
-                           '完整矩形照片/科学面板选择 opaque_panel：保留内部整幅场景，'
-                           '仅删除明确的外加标注与面板外版面，不要抠出照片主体；外部用纯白。'
-                           '不规则叠放的面板可选 alpha，但所有面板内部底色仍须完整保留。',
-        'output_schema': {'decision': 'ready|needs_context|unresolved',
-                   'background': asset['background'], 'target': '具体完整目标',
-                   'keep': '具体保留内容', 'remove': '具体删除内容',
-                   'edit_prompt': '完整中文编辑指令，只写外观与相对位置，禁止坐标或像素数', 'uncertain': []},
+        f'替换为均匀纯{key_name} {key}；目标内部白色、自身底牌不变，不提透明棋盘格。'
+        '完整矩形照片/科学面板选择 opaque_panel：保留内部整幅场景，'
+        '仅删除明确的外加标注与面板外版面，不要抠出照片主体；外部用纯白。'
+        '不规则叠放的面板可选 alpha，但所有面板内部底色仍须完整保留。',
+        'output_schema': {
+            'decision': 'ready|needs_context|unresolved',
+            'background': asset['background'],
+            'target': '具体完整目标',
+            'keep': '具体保留内容',
+            'remove': '具体删除内容',
+            'edit_prompt': '完整中文编辑指令，只写外观与相对位置，禁止坐标或像素数',
+            'uncertain': [],
+        },
     }
     if asset['background'] == 'opaque_panel':
-        prompt['background_rule'] = ('这是整张照片/科学面板，不是抠主体任务。矩形面板使用 opaque_panel，'
+        prompt['background_rule'] = (
+            '这是整张照片/科学面板，不是抠主体任务。矩形面板使用 opaque_panel，'
             '指令必须明确保留整个内部场景和底色，只清除照片外版面与外加标注，外部填纯白；不要使用彩色抠图背景。'
-            f'只有确实观察到不规则叠放的多个面板时才改用 alpha、外部纯{key_name} {key}，但仍保留每个面板内部全部内容。')
+            f'只有确实观察到不规则叠放的多个面板时才改用 alpha、外部纯{key_name} {key}，但仍保留每个面板内部全部内容。'
+        )
     return prompt
 
 
@@ -235,10 +295,14 @@ def correction_prompt(prompt, error=None, previous_response=None):
     actual = dict(prompt)
     if error is not None:
         actual['previous_error'] = error[:1200]
-        actual['serialization_instruction'] = 'Return ALL required output fields, including decision if requested. Use numeric pixel-center bounds no larger than width-1/height-1. Do not copy the input envelope.'
+        actual['serialization_instruction'] = (
+            'Return ALL required output fields, including decision if requested. Use numeric pixel-center bounds no larger than width-1/height-1. Do not copy the input envelope.'
+        )
         if previous_response:
             actual['previous_invalid_response'] = previous_response
-            actual['correction_task'] = 'Correct the stated validation error in this prior answer. Preserve valid observations and return the complete required JSON schema; do not omit other fields while fixing one.'
+            actual['correction_task'] = (
+                'Correct the stated validation error in this prior answer. Preserve valid observations and return the complete required JSON schema; do not omit other fields while fixing one.'
+            )
     return actual
 
 
@@ -246,9 +310,11 @@ def legacy_asset_scope(category, occlusion):
     """导入历史候选时填入的通用保留/删除说明。"""
     panel = category in ('natural_photo', 'scientific_raster')
     return {
-        'keep': '整个照片/科学面板，内部背景、原始纹理和噪声' if panel else '目标的轮廓、内部填充、白色细节、自带底牌和细小附件',
-        'remove': '目标外的版面底色、邻近文字、边框与连线' +
-                  ('；覆盖目标的标注：' + occlusion[:480] if occlusion and not occlusion.lower().startswith('none') else ''),
+        'keep': '整个照片/科学面板，内部背景、原始纹理和噪声'
+        if panel
+        else '目标的轮廓、内部填充、白色细节、自带底牌和细小附件',
+        'remove': '目标外的版面底色、邻近文字、边框与连线'
+        + ('；覆盖目标的标注：' + occlusion[:480] if occlusion and not occlusion.lower().startswith('none') else ''),
         'background': 'opaque_panel' if panel else 'alpha',
     }
 
@@ -267,12 +333,16 @@ def sensenova_prompt(model_edit_prompt):
 def edit_prompt(asset, key_rgb, target_box):
     """旧的离线模板；自动管线必须调用视觉 prompt writer，不使用此兜底。"""
     key = '#%02X%02X%02X' % tuple(key_rgb)
-    content = (f'{EDIT_CONTEXT}\n目标：{asset["target"]}\n必须保留：{asset["keep"]}'
-               f'\n只去掉目标外的版面背景、文字、边框和连线，以及：{asset["remove"]}。')
+    content = (
+        f'{EDIT_CONTEXT}\n目标：{asset["target"]}\n必须保留：{asset["keep"]}'
+        f'\n只去掉目标外的版面背景、文字、边框和连线，以及：{asset["remove"]}。'
+    )
     if asset['background'] == 'alpha':
         name = {(255, 0, 255): '亮品红', (0, 255, 0): '亮绿', (0, 255, 255): '亮青'}[tuple(key_rgb)]
-        content += (f'\n删除部分统一填为纯{name}色（{key}），包括真正露出底色的孔洞；'
-                    '完整目标包括其自带底牌，不要只保留中心图案。内部白色、填充和细小附件保持原样。')
+        content += (
+            f'\n删除部分统一填为纯{name}色（{key}），包括真正露出底色的孔洞；'
+            '完整目标包括其自带底牌，不要只保留中心图案。内部白色、填充和细小附件保持原样。'
+        )
     else:
         content += '\n删除部分填为纯白色，整张照片/科学面板内部及其背景、纹理和噪声完全保持原样。'
     return content

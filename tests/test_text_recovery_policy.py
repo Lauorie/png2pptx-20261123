@@ -4,17 +4,21 @@ from full_recovery.text_recovery_policy import new_conflicts, reconcile, invento
 
 
 def test_rejected_repeated_inventory_proposal_uses_actual_accepted_ledger():
-    initial={'task':'inventory','rules':['read original pixels']}
-    accepted=[row('first',[0,0,30,10])]
-    rejected={'candidate':{'text':'repeated label','replaces':['invented1','invented2']},
-              'reason':'unknown replacement IDs'}
-    before=deepcopy((initial,accepted,rejected))
-    prompt=inventory_repair_prompt(initial,rejected,accepted)
-    assert prompt['accepted_source_occurrences']==[{'text':'repeated label','bbox_2d':[0,0,30,10],'kind':'text'}]
+    initial = {'task': 'inventory', 'rules': ['read original pixels']}
+    accepted = [row('first', [0, 0, 30, 10])]
+    rejected = {
+        'candidate': {'text': 'repeated label', 'replaces': ['invented1', 'invented2']},
+        'reason': 'unknown replacement IDs',
+    }
+    before = deepcopy((initial, accepted, rejected))
+    prompt = inventory_repair_prompt(initial, rejected, accepted)
+    assert prompt['accepted_source_occurrences'] == [
+        {'text': 'repeated label', 'bbox_2d': [0, 0, 30, 10], 'kind': 'text'}
+    ]
     assert 'one ordinary baseline per entry' in ' '.join(prompt['rules'])
     assert 'return every missing occurrence' in ' '.join(prompt['rules'])
     assert 'Return replaces=[]' in ' '.join(prompt['rules'])
-    assert (initial,accepted,rejected)==before
+    assert (initial, accepted, rejected) == before
 
 
 def row(ident, box, kind='text'):
@@ -27,7 +31,7 @@ def test_existing_collision_requests_joint_review_without_deleting_occurrences()
     before = deepcopy((rows, updates))
     events = new_conflicts(rows, updates)
     assert len(events) == 1 and set(events[0]['parents']) == {'first', 'second'}
-    assert events[0]['baseline_overlap'] == .2
+    assert events[0]['baseline_overlap'] == 0.2
     assert reconcile(rows, updates) == (updates, [])
     assert (rows, updates) == before
 

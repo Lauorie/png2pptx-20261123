@@ -10,6 +10,7 @@ request and is only used when that one fails.
 Events are held back until the winner is known, so a consumer sees one whole
 answer, never a mix of two. Off unless the run sets the delay.
 """
+
 from __future__ import annotations
 
 import logging
@@ -52,8 +53,14 @@ def _truncated(result: Mapping[str, Any]) -> bool:
     return result['choices'][0].get('finish_reason') == 'length'
 
 
-def relay(produce: Produce, body: Mapping[str, Any], output: Any, request_timeout: Optional[float],
-          cancelled: threading.Event, hedge_after: float) -> None:
+def relay(
+    produce: Produce,
+    body: Mapping[str, Any],
+    output: Any,
+    request_timeout: Optional[float],
+    cancelled: threading.Event,
+    hedge_after: float,
+) -> None:
     """Run one request, with a second copy if the first is still unanswered after a delay.
 
     Args:
@@ -78,8 +85,9 @@ def relay(produce: Produce, body: Mapping[str, Any], output: Any, request_timeou
         stop = threading.Event()
         stops.append(stop)
         events.append([])
-        threading.Thread(target=produce, args=(body, _Tagged(len(stops) - 1, merged), request_timeout, stop),
-                         daemon=True).start()
+        threading.Thread(
+            target=produce, args=(body, _Tagged(len(stops) - 1, merged), request_timeout, stop), daemon=True
+        ).start()
 
     def deliver(index: int, result: Mapping[str, Any]) -> None:
         for data in events[index]:

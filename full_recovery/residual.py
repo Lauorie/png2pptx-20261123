@@ -9,6 +9,7 @@ patch is not editable, but the reader sees what the figure showed.
 Only blank areas qualify. Content that is present but displaced, recoloured
 or set in another font has slide content near it and is left alone.
 """
+
 import io
 import json
 import logging
@@ -25,11 +26,11 @@ from .fidelity import contour
 logger = logging.getLogger(__name__)
 
 Box = Tuple[int, int, int, int]
-NEAR = 6            # px: slide content this close explains source content
-JOIN = 7            # px: unexplained content this close forms one patch
-MINIMUM = 60        # unexplained contour pixels a patch needs
-SHARE = 0.7         # share of the source content in a patch that must be unexplained
-PAD = 2             # px added around a patch
+NEAR = 6  # px: slide content this close explains source content
+JOIN = 7  # px: unexplained content this close forms one patch
+MINIMUM = 60  # unexplained contour pixels a patch needs
+SHARE = 0.7  # share of the source content in a patch that must be unexplained
+PAD = 2  # px added around a patch
 SQUARE = np.ones((3, 3), dtype=bool)
 
 
@@ -53,15 +54,21 @@ def missing_boxes(source: np.ndarray, rendered: np.ndarray) -> List[Box]:
         if lost < MINIMUM or lost < SHARE * int(present[area].sum()):
             continue
         rows, columns = np.nonzero(unexplained[area] & (labels[area] == number))
-        boxes.append((max(0, area[1].start + int(columns.min()) - PAD), max(0, area[0].start + int(rows.min()) - PAD),
-                      min(width, area[1].start + int(columns.max()) + 1 + PAD),
-                      min(height, area[0].start + int(rows.max()) + 1 + PAD)))
+        boxes.append(
+            (
+                max(0, area[1].start + int(columns.min()) - PAD),
+                max(0, area[0].start + int(rows.min()) - PAD),
+                min(width, area[1].start + int(columns.max()) + 1 + PAD),
+                min(height, area[0].start + int(rows.max()) + 1 + PAD),
+            )
+        )
     return boxes
 
 
 def patch(deck_path: Path, output: Path, source: Image.Image, boxes: Sequence[Box]) -> None:
     """Add each box of ``source`` to the single slide of ``deck_path`` as a top-most picture."""
     from pptx import Presentation
+
     deck = Presentation(str(deck_path))
     slide = deck.slides[0]
     scale = deck.slide_width / source.width
@@ -69,8 +76,13 @@ def patch(deck_path: Path, output: Path, source: Image.Image, boxes: Sequence[Bo
         data = io.BytesIO()
         source.crop(box).save(data, format='PNG')
         data.seek(0)
-        picture = slide.shapes.add_picture(data, round(box[0] * scale), round(box[1] * scale),
-                                           round((box[2] - box[0]) * scale), round((box[3] - box[1]) * scale))
+        picture = slide.shapes.add_picture(
+            data,
+            round(box[0] * scale),
+            round(box[1] * scale),
+            round((box[2] - box[0]) * scale),
+            round((box[3] - box[1]) * scale),
+        )
         picture.name = 'RESIDUAL %d' % number
     temporary = Path(str(output) + '.tmp')
     deck.save(str(temporary))
@@ -97,8 +109,9 @@ def recover_missing(deck_path: Path, source_path: Path, render_path: Path, folde
         rendered = rendered.resize(source.size, Image.LANCZOS)
     boxes = missing_boxes(np.asarray(source), np.asarray(rendered))
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / 'receipt.json').write_text(json.dumps({'protocol': 'source_residual_pictures.1', 'boxes': boxes,
-                                                     'model_calls': 0}, indent=2) + '\n')
+    (folder / 'receipt.json').write_text(
+        json.dumps({'protocol': 'source_residual_pictures.1', 'boxes': boxes, 'model_calls': 0}, indent=2) + '\n'
+    )
     if boxes:
         patch(deck_path, deck_path, source, boxes)
         logger.info('Kept %d area(s) of the source as pictures', len(boxes))

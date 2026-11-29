@@ -17,6 +17,7 @@ large panel, a shape inside a coloured panel still counts, and a pale noisy
 fill contributes nothing. The score does not read text: a misread word with
 a similar outline costs little, and a substituted font costs a little.
 """
+
 from dataclasses import dataclass
 from typing import Tuple
 
@@ -25,8 +26,8 @@ from PIL import Image
 from scipy import ndimage
 
 INK_THRESHOLD = 12
-EDGE_THRESHOLD = 60.
-EDGE_SIGMA = 1.
+EDGE_THRESHOLD = 60.0
+EDGE_SIGMA = 1.0
 TOLERANCE_DIVISOR = 700
 REGIONS_ACROSS = 24
 REGION_MINIMUM = 0.75
@@ -69,7 +70,7 @@ def _covered(mask: np.ndarray, other: np.ndarray, tolerance: int) -> float:
     """Return the share of ``mask`` lying within ``tolerance`` of ``other``."""
     total = int(mask.sum())
     if total == 0:
-        return 1.
+        return 1.0
     near = ndimage.binary_dilation(other, SQUARE, iterations=tolerance)
     return float((mask & near).sum()) / total
 
@@ -86,22 +87,22 @@ def _defects(first: np.ndarray, second: np.ndarray, tolerance: int) -> float:
     near_first = ndimage.binary_dilation(first, SQUARE, iterations=tolerance)
     near_second = ndimage.binary_dilation(second, SQUARE, iterations=tolerance)
     source, rendered = _regions(first, side), _regions(second, side)
-    recall = np.where(source > 0, _regions(first & near_second, side) / np.maximum(source, 1), 1.)
-    precision = np.where(rendered > 0, _regions(second & near_first, side) / np.maximum(rendered, 1), 1.)
+    recall = np.where(source > 0, _regions(first & near_second, side) / np.maximum(source, 1), 1.0)
+    precision = np.where(rendered > 0, _regions(second & near_first, side) / np.maximum(rendered, 1), 1.0)
     content = np.maximum(source, rendered) >= REGION_CONTENT
     if not content.any():
-        return 0.
+        return 0.0
     return float((np.minimum(recall, precision)[content] < REGION_MINIMUM).mean())
 
 
 def _colour(source: np.ndarray, rendered: np.ndarray, content: np.ndarray, tolerance: int) -> float:
     """Return colour closeness over ``content`` after smoothing both images."""
     if not content.any():
-        return 1.
+        return 1.0
     size = (2 * tolerance + 1, 2 * tolerance + 1, 1)
     first = ndimage.uniform_filter(source.astype(np.float32), size)
     second = ndimage.uniform_filter(rendered.astype(np.float32), size)
-    return 1. - float(np.abs(first - second)[content].mean()) / 255.
+    return 1.0 - float(np.abs(first - second)[content].mean()) / 255.0
 
 
 def score(source: Image.Image, rendered: Image.Image) -> Fidelity:
@@ -128,7 +129,8 @@ def score(source: Image.Image, rendered: Image.Image) -> Fidelity:
     recall = _covered(first_contour, second_contour, tolerance)
     precision = _covered(second_contour, first_contour, tolerance)
     colour = _colour(first, second, first_ink | second_ink, tolerance)
-    harmonic = 0. if recall + precision == 0 else 2 * recall * precision / (recall + precision)
+    harmonic = 0.0 if recall + precision == 0 else 2 * recall * precision / (recall + precision)
     defects = _defects(first_contour, second_contour, tolerance)
-    return Fidelity(recall=recall, precision=precision, colour=colour, defects=defects,
-                    overall=harmonic * colour * (1. - defects))
+    return Fidelity(
+        recall=recall, precision=precision, colour=colour, defects=defects, overall=harmonic * colour * (1.0 - defects)
+    )

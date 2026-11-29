@@ -1,4 +1,6 @@
 """Resume shape/text checkpoints under one case budget, without composition."""
+
+from typing import Any
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
@@ -13,9 +15,98 @@ import time
 
 from .case_slots import CaseSlots
 from .fresh_pipeline import archive_unpublished_requests
-from .prepare import read, sha
+from .json_files import read, sha
 from .atomic_json import save
 from .text_product_validation import verify
+
+
+def run_under_case_locks(
+    *,
+    cancel: Any,
+    items: Any,
+    mutex: Any,
+    run: Any,
+    settings: Any,
+    shape_branch: Any,
+    shape_ids: Any,
+    source: Path,
+    states: Any,
+    stop: Any,
+    text_branch: Any,
+    text_ids: Any,
+) -> None:
+    """Hold the writer lock of every case directory and run the continuation under them."""
+    with ExitStack() as locks:
+        # Case directories are reused in place; hold all previous writer locks
+        # for the entire continuation, including after a controller failure.
+        for relative in ('worker.lock', 'fresh_branches.lock'):
+            handle = locks.enter_context((source / relative).open('a'))
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # The shape subprocess acquires this lock itself and retains it while
+        # writing; check it before launching without locking out our child.
+        with (source / 'shape/.pipeline.lock').open('a') as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for branch in ('shape', 'text'):
+            (Path(settings['case_slot_config']['root']) / (branch + '_drained.json')).unlink(missing_ok=True)
+        for item in items:
+            if sha(item['original']) != item['source_sha256']:
+                raise ValueError('Original changed: ' + item['id'])
+        errors = {}
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(shape_branch), pool.submit(text_branch)]
+                while not all(future.done() for future in futures):
+                    completed_shape = sum(
+                        (source / 'shape/geometry/cases' / cid / 'complete.json').is_file() for cid in shape_ids
+                    )
+                    with mutex:
+                        completed_text = sum(v['state'] == 'completed' for v in states.values())
+                        failed_text = sum(v['state'] == 'failed' for v in states.values())
+                    save(
+                        run / 'progress.json',
+                        {
+                            'expected': len(shape_ids) + len(text_ids),
+                            'completed': completed_shape + completed_text,
+                            'failed': failed_text,
+                            'shape_completed_new': completed_shape,
+                            'text_completed_new': completed_text,
+                            'composition_enabled': False,
+                            'at': time.time(),
+                        },
+                    )
+                    if cancel.wait(2):
+                        raise RuntimeError('Resume cancelled')
+                for future in futures:
+                    errors.update(future.result())
+            products = []
+            for item in items:
+                cid = item['id']
+                try:
+                    text = verify(item, run / 'texts/cases' / cid)
+                    root = source / 'shape'
+                    shape = read(root / 'geometry/cases' / cid / 'complete.json')
+                    if sha(shape['pptx']) != shape['pptx_sha256']:
+                        raise ValueError('Shape PPT hash differs')
+                    products.append(
+                        {'id': cid, 'text': text, 'text_root': str(run / 'texts/cases' / cid), 'shape': shape}
+                    )
+                except Exception as exc:
+                    errors[cid] = str(exc)
+            summary = {
+                'state': 'completed' if not errors else 'completed_with_failures',
+                'expected': len(items),
+                'exported': len(products),
+                'errors': errors,
+                'composition_enabled': False,
+                'arrow_inference_enabled': False,
+                'products': products,
+                'at': time.time(),
+            }
+            save(run / 'summary.json', summary)
+            if errors:
+                raise RuntimeError('Branches retain failed/incomplete checkpoints; see summary.json')
+        finally:
+            stop()
 
 
 def execute(run, *, shape_resume_settings=None, shape_pending_ids=None):
@@ -34,9 +125,12 @@ def execute(run, *, shape_resume_settings=None, shape_pending_ids=None):
     mutex = threading.Lock()
     cancel = threading.Event()
     states = {}
-    env = {**os.environ, 'PPT_LOCAL_GLM': '1',
-           'BOYUE_API_KEY': 'local-glm-without-auth',
-           'PYTHONDONTWRITEBYTECODE': '1'}
+    env = {
+        **os.environ,
+        'PPT_LOCAL_GLM': '1',
+        'BOYUE_API_KEY': 'local-glm-without-auth',
+        'PYTHONDONTWRITEBYTECODE': '1',
+    }
 
     def stamp(name, state, **detail):
         with mutex:
@@ -74,9 +168,14 @@ def execute(run, *, shape_resume_settings=None, shape_pending_ids=None):
             with mutex:
                 if cancel.is_set():
                     raise RuntimeError('Resume cancelled')
-                child = subprocess.Popen(list(map(str, argv)), cwd=run, env=environment,
-                                         stdout=log, stderr=subprocess.STDOUT,
-                                         start_new_session=True)
+                child = subprocess.Popen(
+                    list(map(str, argv)),
+                    cwd=run,
+                    env=environment,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
                 children.append(child)
             while child.poll() is None:
                 if cancel.wait(0.5):
@@ -98,17 +197,37 @@ def execute(run, *, shape_resume_settings=None, shape_pending_ids=None):
                 return
             stamp(name, 'running')
             archive_unpublished_requests(output)
-            argv = [sys.executable, '-B', '-u', run / 'code/full_recovery/text_stage.py',
-                    '--backend', run / 'backends/text', '--image', item['original'],
-                    '--output', output.resolve(), '--ocr-python', settings['text_ocr_python'],
-                    '--models', settings['text_models'],
-                    '--recognition-mode', settings['text_recognition_mode'],
-                    '--ocr-mode', settings['text_ocr_mode'],
-                    '--geometry-backend', settings.get('text_geometry_backend', 'glm'),
-                    '--ocr-template-validation', settings['text_ocr_template_validation'],
-                    '--threshold', settings['text_threshold'],
-                    '--max-score-drop', settings['text_max_score_drop'],
-                    '--ocr-max-side', settings['text_ocr_max_side'], '--resume']
+            argv = [
+                sys.executable,
+                '-B',
+                '-u',
+                run / 'code/full_recovery/text_stage.py',
+                '--backend',
+                run / 'backends/text',
+                '--image',
+                item['original'],
+                '--output',
+                output.resolve(),
+                '--ocr-python',
+                settings['text_ocr_python'],
+                '--models',
+                settings['text_models'],
+                '--recognition-mode',
+                settings['text_recognition_mode'],
+                '--ocr-mode',
+                settings['text_ocr_mode'],
+                '--geometry-backend',
+                settings.get('text_geometry_backend', 'glm'),
+                '--ocr-template-validation',
+                settings['text_ocr_template_validation'],
+                '--threshold',
+                settings['text_threshold'],
+                '--max-score-drop',
+                settings['text_max_score_drop'],
+                '--ocr-max-side',
+                settings['text_ocr_max_side'],
+                '--resume',
+            ]
             if settings['text_crop_refine']:
                 argv.append('--glm-crop-refine')
             try:
@@ -136,77 +255,47 @@ def execute(run, *, shape_resume_settings=None, shape_pending_ids=None):
     def shape_branch():
         try:
             if shape_ids:
-                command('shape', [sys.executable, '-B', '-u', run / 'shape/code/run_shapes.py',
-                                 '--run-dir', source / 'shape',
-                                 '--resume-settings', shape_resume_settings or run / 'shape_resume_settings.json',
-                                 '--selected-ids', shape_pending_ids or run / 'shape_pending_ids.json',
-                                 '--report-root', run / 'shape'],
-                        {**env, 'GLM_API_RELAY_URL': settings['glm_url'],
-                         'SHAPE_REFERENCE_ROOT': str(run / 'shape/code')})
+                command(
+                    'shape',
+                    [
+                        sys.executable,
+                        '-B',
+                        '-u',
+                        run / 'shape/code/run_shapes.py',
+                        '--run-dir',
+                        source / 'shape',
+                        '--resume-settings',
+                        shape_resume_settings or run / 'shape_resume_settings.json',
+                        '--selected-ids',
+                        shape_pending_ids or run / 'shape_pending_ids.json',
+                        '--report-root',
+                        run / 'shape',
+                    ],
+                    {**env, 'GLM_API_RELAY_URL': settings['glm_url'], 'SHAPE_REFERENCE_ROOT': str(run / 'shape/code')},
+                )
             return {}
         except Exception as exc:
             return {'shape_controller': str(exc)}
         finally:
             CaseSlots(settings['case_slot_config'], 'shape').drained()
 
-    with ExitStack() as locks:
-        # Case directories are reused in place; hold all previous writer locks
-        # for the entire continuation, including after a controller failure.
-        for relative in ('worker.lock', 'fresh_branches.lock'):
-            handle = locks.enter_context((source / relative).open('a'))
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        # The shape subprocess acquires this lock itself and retains it while
-        # writing; check it before launching without locking out our child.
-        with (source / 'shape/.pipeline.lock').open('a') as handle:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        for branch in ('shape', 'text'):
-            (Path(settings['case_slot_config']['root']) / (branch + '_drained.json')).unlink(missing_ok=True)
-        for item in items:
-            if sha(item['original']) != item['source_sha256']:
-                raise ValueError('Original changed: ' + item['id'])
-        errors = {}
-        try:
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                futures = [pool.submit(shape_branch), pool.submit(text_branch)]
-                while not all(future.done() for future in futures):
-                    completed_shape = sum((source / 'shape/geometry/cases' / cid / 'complete.json').is_file()
-                                          for cid in shape_ids)
-                    with mutex:
-                        completed_text = sum(v['state'] == 'completed' for v in states.values())
-                        failed_text = sum(v['state'] == 'failed' for v in states.values())
-                    save(run / 'progress.json', {'expected': len(shape_ids) + len(text_ids),
-                         'completed': completed_shape + completed_text, 'failed': failed_text,
-                         'shape_completed_new': completed_shape, 'text_completed_new': completed_text,
-                         'composition_enabled': False, 'at': time.time()})
-                    if cancel.wait(2):
-                        raise RuntimeError('Resume cancelled')
-                for future in futures:
-                    errors.update(future.result())
-            products = []
-            for item in items:
-                cid = item['id']
-                try:
-                    text = verify(item, run / 'texts/cases' / cid)
-                    root = source / 'shape'
-                    shape = read(root / 'geometry/cases' / cid / 'complete.json')
-                    if sha(shape['pptx']) != shape['pptx_sha256']:
-                        raise ValueError('Shape PPT hash differs')
-                    products.append({'id': cid, 'text': text, 'text_root': str(run / 'texts/cases' / cid),
-                                     'shape': shape})
-                except Exception as exc:
-                    errors[cid] = str(exc)
-            summary = {'state': 'completed' if not errors else 'completed_with_failures',
-                       'expected': len(items), 'exported': len(products), 'errors': errors,
-                       'composition_enabled': False, 'arrow_inference_enabled': False,
-                       'products': products, 'at': time.time()}
-            save(run / 'summary.json', summary)
-            if errors:
-                raise RuntimeError('Branches retain failed/incomplete checkpoints; see summary.json')
-        finally:
-            stop()
+    run_under_case_locks(
+        cancel=cancel,
+        items=items,
+        mutex=mutex,
+        run=run,
+        settings=settings,
+        shape_branch=shape_branch,
+        shape_ids=shape_ids,
+        source=source,
+        states=states,
+        stop=stop,
+        text_branch=text_branch,
+        text_ids=text_ids,
+    )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run-dir', type=Path, required=True)
     execute(parser.parse_args().run_dir.resolve())

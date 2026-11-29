@@ -1,4 +1,5 @@
 """A texture with no native part to replace is layered behind what it contains."""
+
 from full_recovery.texture_layer import behind_contained
 
 SURFACE = (100, 100, 900, 700)

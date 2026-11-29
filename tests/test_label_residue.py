@@ -3,6 +3,7 @@
 The picture model is asked to remove those labels and sometimes returns them
 untouched; the editable text then sits on top of its own copy.
 """
+
 from typing import Tuple
 
 import numpy as np
@@ -19,12 +20,12 @@ def source() -> Image.Image:
     draw = ImageDraw.Draw(image)
     draw.line((0, 70, 159, 70), fill=(200, 60, 60), width=3)
     for x in range(42, 98, 8):
-        draw.rectangle((x, 32, x+4, 43), fill=(30, 30, 40))
+        draw.rectangle((x, 32, x + 4, 43), fill=(30, 30, 40))
     return image
 
 
 def dark(image: Image.Image, box: Tuple[int, int, int, int]) -> int:
-    pixels = np.asarray(image.convert('RGB').crop((box[0], box[1], box[2]+1, box[3]+1))).astype(int)
+    pixels = np.asarray(image.convert('RGB').crop((box[0], box[1], box[2] + 1, box[3] + 1))).astype(int)
     return int((pixels.sum(axis=2) < 300).sum())
 
 

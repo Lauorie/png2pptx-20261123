@@ -4,6 +4,7 @@ Observed with Sage-S2.1-Flash on formula-heavy figures: a run that starts with
 punctuation is written as {", y", "script": ...} instead of
 {"text": ", y", "script": ...}, which makes the whole inventory unparsable.
 """
+
 import json
 import subprocess
 import sys
@@ -14,14 +15,16 @@ import pytest
 from full_recovery.text_json_repair import loads, restore_run_text_keys
 
 ROOT = Path(__file__).resolve().parents[1]
-BACKEND = ROOT/'backends/reference/shape_text_glm_geometry_20261019'
+BACKEND = ROOT / 'backends/reference/shape_text_glm_geometry_20261019'
 
-BROKEN = ('{"texts": [{"kind": "text", "runs": ['
-          '{"text": "y", "script": "normal", "color": "#000000"}, '
-          '{"text": "1", "script": "sub", "color": "#000000"}, '
-          '{", y", "script": "normal", "color": "#000000"}, '
-          '{"text": "2", "script": "sub", "color": "#000000"}, '
-          '{",....x", "script": "normal", "color": "#000000"}]}]}')
+BROKEN = (
+    '{"texts": [{"kind": "text", "runs": ['
+    '{"text": "y", "script": "normal", "color": "#000000"}, '
+    '{"text": "1", "script": "sub", "color": "#000000"}, '
+    '{", y", "script": "normal", "color": "#000000"}, '
+    '{"text": "2", "script": "sub", "color": "#000000"}, '
+    '{",....x", "script": "normal", "color": "#000000"}]}]}'
+)
 
 
 def test_dropped_run_text_keys_are_restored_with_their_exact_values():
@@ -33,8 +36,7 @@ def test_dropped_run_text_keys_are_restored_with_their_exact_values():
 
 
 def test_loads_accepts_the_broken_reply():
-    assert loads(BROKEN)['texts'][0]['runs'][2] == {
-        'text': ', y', 'script': 'normal', 'color': '#000000'}
+    assert loads(BROKEN)['texts'][0]['runs'][2] == {'text': ', y', 'script': 'normal', 'color': '#000000'}
 
 
 def test_valid_json_is_returned_unchanged_even_when_a_string_looks_broken():
@@ -44,12 +46,15 @@ def test_valid_json_is_returned_unchanged_even_when_a_string_looks_broken():
     assert loads(text) == lookalike
 
 
-@pytest.mark.parametrize('text', [
-    '{"texts": [',                                   # truncated
-    '{"a" "b"}',                                     # missing colon, not a run
-    '{"texts": [{", y", "color": "#000000"}]}',      # keyless string, but not followed by script
-    '{"texts": [{"runs": [{", y", "script": "normal",}]}]}',  # a second, unrelated defect
-])
+@pytest.mark.parametrize(
+    'text',
+    [
+        '{"texts": [',  # truncated
+        '{"a" "b"}',  # missing colon, not a run
+        '{"texts": [{", y", "color": "#000000"}]}',  # keyless string, but not followed by script
+        '{"texts": [{"runs": [{", y", "script": "normal",}]}]}',  # a second, unrelated defect
+    ],
+)
 def test_other_malformed_json_is_still_rejected(text):
     with pytest.raises(json.JSONDecodeError):
         loads(text)
@@ -77,6 +82,10 @@ except json.JSONDecodeError:
 def test_install_makes_the_text_transport_and_cached_reply_readers_tolerant():
     # Runs in its own interpreter with the text stage's import order: the
     # suite also imports an older shape_integration copy from the repo root.
-    proc = subprocess.run([sys.executable, '-c', INSTALL_CHECK, str(ROOT), str(BACKEND), BROKEN],
-                          capture_output=True, text=True, timeout=120)
+    proc = subprocess.run(
+        [sys.executable, '-c', INSTALL_CHECK, str(ROOT), str(BACKEND), BROKEN],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
     assert proc.stdout.strip().endswith('INSTALLED'), proc.stderr[-2000:]

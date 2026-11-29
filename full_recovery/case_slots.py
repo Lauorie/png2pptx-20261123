@@ -1,4 +1,7 @@
 """Process-safe case slots shared by shape and text controllers."""
+
+from typing import Any, Dict, Iterator
+
 from contextlib import contextmanager
 import fcntl
 import json
@@ -8,7 +11,7 @@ import time
 
 
 class CaseSlots:
-    def __init__(self, config, branch):
+    def __init__(self, config: Dict[str, Any], branch: str) -> None:
         self.config = config
         self.branch = branch
         if branch not in ('shape', 'text'):
@@ -27,7 +30,7 @@ class CaseSlots:
         return range(self.shape) if self.branch == 'shape' else range(self.shape, self.total)
 
     @contextmanager
-    def acquire(self, case_id):
+    def acquire(self, case_id: str) -> Iterator[Any]:
         handle = None
         try:
             while handle is None:
@@ -41,8 +44,7 @@ class CaseSlots:
                     handle = candidate
                     handle.seek(0)
                     handle.truncate()
-                    json.dump({'branch': self.branch, 'case': case_id,
-                               'pid': os.getpid(), 'at': time.time()}, handle)
+                    json.dump({'branch': self.branch, 'case': case_id, 'pid': os.getpid(), 'at': time.time()}, handle)
                     handle.flush()
                     break
                 if handle is None:
@@ -56,7 +58,7 @@ class CaseSlots:
                 fcntl.flock(handle, fcntl.LOCK_UN)
                 handle.close()
 
-    def drained(self):
+    def drained(self) -> None:
         path = self.root / (self.branch + '_drained.json')
         temp = path.with_suffix('.tmp')
         temp.write_text(json.dumps({'at': time.time(), 'pid': os.getpid()}))

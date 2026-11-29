@@ -1,4 +1,5 @@
 """The text reader asks a vision model for a figure's text lines and turns its reply into lines."""
+
 from typing import Any, Dict, List
 
 import pytest
@@ -52,6 +53,7 @@ def test_the_reader_gives_up_after_the_configured_attempts() -> None:
 
 def test_of_several_readings_the_one_the_others_agree_with_most_is_kept() -> None:
     from full_recovery.text_reader import consensus
+
     full, cut = ['Seed Workflows', 'General Agent', 'Memory Archive'], ['Seed Workflows']
     by_width = {100: full, 150: cut, 200: full[::-1]}
     seen: List[int] = []
@@ -61,11 +63,11 @@ def test_of_several_readings_the_one_the_others_agree_with_most_is_kept() -> Non
         return by_width[image.width]
 
     picture = Image.new('RGB', (100, 50), 'white')
-    assert sorted(consensus(read, (1., 1.5, 2.))(picture)) == sorted(full)
+    assert sorted(consensus(read, (1.0, 1.5, 2.0))(picture)) == sorted(full)
     assert sorted(seen) == [100, 150, 200]
     by_width[100] = cut
     by_width[150] = full
-    assert sorted(consensus(read, (1., 1.5, 2.))(picture)) == sorted(full)
+    assert sorted(consensus(read, (1.0, 1.5, 2.0))(picture)) == sorted(full)
 
 
 def test_a_reading_that_fails_is_left_out_of_the_consensus() -> None:
@@ -76,7 +78,7 @@ def test_a_reading_that_fails_is_left_out_of_the_consensus() -> None:
             raise ReadingFailed('no')
         return ['Loss']
 
-    assert consensus(read, (1., 1.5, 2.))(Image.new('RGB', (100, 50), 'white')) == ['Loss']
+    assert consensus(read, (1.0, 1.5, 2.0))(Image.new('RGB', (100, 50), 'white')) == ['Loss']
 
 
 def test_consensus_fails_when_every_reading_fails() -> None:
@@ -86,4 +88,4 @@ def test_consensus_fails_when_every_reading_fails() -> None:
         raise ReadingFailed('no')
 
     with pytest.raises(ReadingFailed):
-        consensus(read, (1., 2.))(Image.new('RGB', (100, 50), 'white'))
+        consensus(read, (1.0, 2.0))(Image.new('RGB', (100, 50), 'white'))

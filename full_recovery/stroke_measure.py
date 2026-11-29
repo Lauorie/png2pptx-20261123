@@ -6,27 +6,28 @@ same answer. The path may be a couple of pixels off the ink, may cross other
 lines and may run beside filled shapes; ``measure`` returns ``None`` when the
 pixels do not support a confident reading, and the caller keeps what it had.
 """
+
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
 import numpy as np
 from scipy.ndimage import map_coordinates
 
-REACH = 17.            # half-length of each cross-section, px
-SCALES = (2., 3., 4., 6., 8., 11.)  # px to either side at which a stroke is compared with its ground
-STEP = 0.5             # spacing of samples across the stroke, px
-SEARCH = 3.            # how far from the path the stroke centre may lie, px
-CONTRAST = 14.         # least colour difference from both sides that counts as ink
-MINIMUM_LENGTH = 12.   # px of path, after trimming the ends, needed to judge
-END_TRIM = 0.15        # share of the path left out at each end (heads, joints)
-END_TRIM_LIMIT = 14.   # px, upper bound of that trim
-SOLID_SHARE = 0.88     # inked share of the path above which the stroke is solid
-INKED_MINIMUM = 0.3    # inked share below which nothing is reported
-SAME_INK = 24.         # largest colour difference between pixels of one stroke
-SHORT_MINIMUM = 3.     # px of path needed to read a colour alone
-SHORT_TRIM = 0.3       # share of a short path left out at each end
-RHYTHM = 0.7           # share of marks, and of gaps, that must have the usual length
-REGULARITY = 0.5       # largest spread/median of gap lengths in a dash rhythm
+REACH = 17.0  # half-length of each cross-section, px
+SCALES = (2.0, 3.0, 4.0, 6.0, 8.0, 11.0)  # px to either side at which a stroke is compared with its ground
+STEP = 0.5  # spacing of samples across the stroke, px
+SEARCH = 3.0  # how far from the path the stroke centre may lie, px
+CONTRAST = 14.0  # least colour difference from both sides that counts as ink
+MINIMUM_LENGTH = 12.0  # px of path, after trimming the ends, needed to judge
+END_TRIM = 0.15  # share of the path left out at each end (heads, joints)
+END_TRIM_LIMIT = 14.0  # px, upper bound of that trim
+SOLID_SHARE = 0.88  # inked share of the path above which the stroke is solid
+INKED_MINIMUM = 0.3  # inked share below which nothing is reported
+SAME_INK = 24.0  # largest colour difference between pixels of one stroke
+SHORT_MINIMUM = 3.0  # px of path needed to read a colour alone
+SHORT_TRIM = 0.3  # share of a short path left out at each end
+RHYTHM = 0.7  # share of marks, and of gaps, that must have the usual length
+REGULARITY = 0.5  # largest spread/median of gap lengths in a dash rhythm
 
 
 @dataclass(frozen=True)
@@ -45,18 +46,25 @@ def _sections(pixels: np.ndarray, path: np.ndarray) -> Tuple[np.ndarray, np.ndar
     normal = np.stack([-tangent[:, 1], tangent[:, 0]], axis=1)
     offsets = np.arange(-REACH, REACH + STEP / 2, STEP)
     points = path[:, None, :] + offsets[None, :, None] * normal[:, None, :]
-    colours = np.stack([map_coordinates(pixels[..., channel].astype(np.float32), [points[..., 1], points[..., 0]],
-                                        order=1, mode='nearest') for channel in range(3)], axis=-1)
+    colours = np.stack(
+        [
+            map_coordinates(
+                pixels[..., channel].astype(np.float32), [points[..., 1], points[..., 0]], order=1, mode='nearest'
+            )
+            for channel in range(3)
+        ],
+        axis=-1,
+    )
     return colours, offsets
 
 
 def _resample(path: np.ndarray, minimum: float = MINIMUM_LENGTH, share: float = END_TRIM) -> np.ndarray:
     """Return ``path`` at one-pixel spacing with both ends trimmed."""
-    lengths = np.r_[0., np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+    lengths = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
     trim = min(END_TRIM_LIMIT, share * lengths[-1])
     if lengths[-1] - 2 * trim < minimum:
         return np.empty((0, 2))
-    at = np.arange(trim, lengths[-1] - trim, 1.)
+    at = np.arange(trim, lengths[-1] - trim, 1.0)
     return np.stack([np.interp(at, lengths, path[:, axis]) for axis in range(2)], axis=1)
 
 
@@ -90,8 +98,9 @@ def _dash(inked: np.ndarray) -> Optional[Tuple[float, ...]]:
     return () if share >= 0.6 else None
 
 
-def _width(colours: np.ndarray, offsets: np.ndarray, centre: np.ndarray, reach: np.ndarray,
-           ink: np.ndarray) -> Optional[float]:
+def _width(
+    colours: np.ndarray, offsets: np.ndarray, centre: np.ndarray, reach: np.ndarray, ink: np.ndarray
+) -> Optional[float]:
     """Return the median stroke width over the given cross-sections.
 
     The ground is read just outside the stroke, separately on each side, so
@@ -104,10 +113,10 @@ def _width(colours: np.ndarray, offsets: np.ndarray, centre: np.ndarray, reach: 
         low, high = middle - half - pad, middle + half + pad
         if low < 0 or high > last:
             low, high = middle - half, middle + half
-        cover = 0.
-        for ground, side in ((section[low], section[low:middle]), (section[high], section[middle:high + 1])):
+        cover = 0.0
+        for ground, side in ((section[low], section[low:middle]), (section[high], section[middle : high + 1])):
             span = ink - ground
-            cover += float(np.clip((side - ground) @ span / max(float(span @ span), 1e-6), 0., 1.).sum())
+            cover += float(np.clip((side - ground) @ span / max(float(span @ span), 1e-6), 0.0, 1.0).sum())
         widths.append(cover * STEP)
     if len(widths) < 4:
         return None
@@ -122,7 +131,7 @@ def _off_segment(point: np.ndarray, first: np.ndarray, second: np.ndarray) -> np
     edge is not mistaken for a stroke.
     """
     span = second - first
-    along = np.clip(((point - first) * span).sum(axis=-1) / np.maximum((span * span).sum(axis=-1), 1e-6), 0., 1.)
+    along = np.clip(((point - first) * span).sum(axis=-1) / np.maximum((span * span).sum(axis=-1), 1e-6), 0.0, 1.0)
     return np.linalg.norm(point - (first + along[..., None] * span), axis=-1)
 
 
@@ -146,9 +155,9 @@ def _ink(pixels: np.ndarray, route: np.ndarray) -> Optional[Tuple[np.ndarray, ..
     strength, found = np.zeros(count), np.zeros(count, dtype=bool)
     for scale in SCALES:
         shift = int(round(scale / STEP))
-        left, middle, right = colours[:, :-2 * shift], colours[:, shift:-shift], colours[:, 2 * shift:]
+        left, middle, right = colours[:, : -2 * shift], colours[:, shift:-shift], colours[:, 2 * shift :]
         ridge = _off_segment(middle, left, right)
-        ridge[:, ~near[shift:-shift]] = 0.
+        ridge[:, ~near[shift:-shift]] = 0.0
         index = ridge.argmax(axis=1)
         value = ridge[rows, index]
         take = ~found & (value > CONTRAST)

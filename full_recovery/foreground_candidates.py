@@ -5,6 +5,7 @@ were always offered; a filled closed outline, such as the page of a document
 icon, was not, so its inner marks could be kept in front while the page itself
 stayed hidden behind the image.
 """
+
 from typing import Any, Dict, Iterable, List, Mapping, Sequence
 
 from shapely.geometry import box
@@ -18,8 +19,12 @@ def _closed_outline(part: Mapping[str, Any]) -> bool:
     return part.get('kind') == 'path' and polygon(part) is not None
 
 
-def overlapping(parts: Mapping[str, Mapping[str, Any]], styles: Mapping[str, Mapping[str, Any]],
-                own_keys: Iterable[str], target_box: Sequence[float]) -> List[Dict[str, Any]]:
+def overlapping(
+    parts: Mapping[str, Mapping[str, Any]],
+    styles: Mapping[str, Mapping[str, Any]],
+    own_keys: Iterable[str],
+    target_box: Sequence[float],
+) -> List[Dict[str, Any]]:
     """List the filled foreign parts that intersect the target without covering it.
 
     Args:

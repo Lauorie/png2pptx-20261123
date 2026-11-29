@@ -4,6 +4,7 @@ For each configuration and part: how much of the measured stroke the target
 line masks cover, how many samples SAM vetoes, and whether the pixel stroke
 measurement changes when the SAM support is applied.
 """
+
 import argparse
 import json
 import sys
@@ -49,19 +50,33 @@ def main():
     parser.add_argument('--configs', nargs='+', required=True)
     args = parser.parse_args()
     from clients import require_cluster
+
     require_cluster()
-    run = args.run_dir.resolve(); cases = {c['id']: c for c in read(run / 'inputs.json')['cases']}
+    run = args.run_dir.resolve()
+    cases = {c['id']: c for c in read(run / 'inputs.json')['cases']}
     report = {}
     for name in args.configs:
         root = run / 'sam_lines' / name
-        stats = {'parts': 0, 'parts_with_target': 0, 'tiles': 0, 'tiles_with_target': 0, 'masks': 0, 'target_masks': 0,
-                 'present_samples_covered': [], 'vetoed_samples': 0, 'changes': {}, 'examples': []}
+        stats = {
+            'parts': 0,
+            'parts_with_target': 0,
+            'tiles': 0,
+            'tiles_with_target': 0,
+            'masks': 0,
+            'target_masks': 0,
+            'present_samples_covered': [],
+            'vetoed_samples': 0,
+            'changes': {},
+            'examples': [],
+        }
         for path in sorted(root.glob('*/line_evidence.json')):
-            data = read(path); case = cases[data['case']]
+            data = read(path)
+            case = cases[data['case']]
             image = np.asarray(Image.open(case['original']).convert('RGB'), float)
             table = scene_parts(read(case['scene']))
             for key, row in data['parts'].items():
-                stats['parts'] += 1; stats['tiles'] += len(row['tiles'])
+                stats['parts'] += 1
+                stats['tiles'] += len(row['tiles'])
                 stats['tiles_with_target'] += sum(t['target'] for t in row['tiles'])
                 stats['masks'] += sum(len(t['masks']) for t in row['tiles'])
                 stats['target_masks'] += sum(m['target'] for t in row['tiles'] for m in t['masks'])
@@ -69,11 +84,13 @@ def main():
                 if not support:
                     continue
                 stats['parts_with_target'] += 1
-                plain = lines.measure(image, table[key], guess_width=row['guess'].get('width_px') or 2.)
-                with_sam = lines.measure(image, table[key], support=support, guess_width=row['guess'].get('width_px') or 2.)
+                plain = lines.measure(image, table[key], guess_width=row['guess'].get('width_px') or 2.0)
+                with_sam = lines.measure(
+                    image, table[key], support=support, guess_width=row['guess'].get('width_px') or 2.0
+                )
                 stats['vetoed_samples'] += with_sam.get('vetoed_samples', 0)
                 if plain.get('present'):
-                    rows = lines.arc_samples(table[key], 3.)
+                    rows = lines.arc_samples(table[key], 3.0)
                     pts = np.concatenate([r['points'] for r in rows])
                     known, inside = support(pts)
                     if known.any():
@@ -82,9 +99,18 @@ def main():
                 if kind:
                     stats['changes'][kind] = stats['changes'].get(kind, 0) + 1
                     if len(stats['examples']) < 12:
-                        stats['examples'].append({'case': data['case'], 'part': table[key]['object_id'] + '/' + table[key]['id'],
-                                                  'change': kind, 'plain': {k: plain.get(k) for k in ('present', 'dash', 'width_px', 'color')},
-                                                  'sam': {k: with_sam.get(k) for k in ('present', 'dash', 'width_px', 'color', 'vetoed_samples')}})
+                        stats['examples'].append(
+                            {
+                                'case': data['case'],
+                                'part': table[key]['object_id'] + '/' + table[key]['id'],
+                                'change': kind,
+                                'plain': {k: plain.get(k) for k in ('present', 'dash', 'width_px', 'color')},
+                                'sam': {
+                                    k: with_sam.get(k)
+                                    for k in ('present', 'dash', 'width_px', 'color', 'vetoed_samples')
+                                },
+                            }
+                        )
         covered = stats.pop('present_samples_covered')
         stats['median_path_coverage_where_known'] = float(np.median(covered)) if covered else None
         stats['sam_requests'] = sum(read(p)['sam_requests'] for p in root.glob('*/line_evidence.json'))

@@ -1,4 +1,5 @@
 """Audit identical SAM inputs and create a seeded mask comparison sample."""
+
 import argparse
 import json
 import os
@@ -54,24 +55,44 @@ def main():
                     mask = np.asarray(im.convert('L')) > 127
             masks.append(mask)
             rgb = np.asarray(source, float)
-            rgb[mask] = rgb[mask] * .55 + np.array([224, 0, 160]) * .45
+            rgb[mask] = rgb[mask] * 0.55 + np.array([224, 0, 160]) * 0.45
             overlays.append(Image.fromarray(np.uint8(rgb)))
         canvas = Image.new('RGB', (1024, 380), 'white')
         draw = ImageDraw.Draw(canvas)
         draw.text((4, 4), ident + ' ' + key + ' box=' + str(a['box']), font=font, fill='black')
-        for n, (label, im) in enumerate(zip(('SOURCE', 'OLD SAM selected mask', 'NEW SAM selected mask'), (source, *overlays))):
+        for n, (label, im) in enumerate(
+            zip(('SOURCE', 'OLD SAM selected mask', 'NEW SAM selected mask'), (source, *overlays))
+        ):
             canvas.paste(im.resize((336, 336), Image.Resampling.LANCZOS), (n * 344, 42))
             draw.text((n * 344 + 4, 23), label, font=font, fill='black')
         path = root / f'{index:02d}_{ident}.png'
         canvas.save(path)
         union = (masks[0] | masks[1]).sum()
-        rows.append({'case': ident, 'part': key, 'box': a['box'], 'panel': path.name,
-                     'mask_iou': float((masks[0] & masks[1]).sum() / union) if union else None})
-    save(root / 'audit.json', {'identical_input_requests': checked, 'cases': len(cases),
-                              'old_epoch': 18, 'new_epoch': 7, 'seeded_samples': rows,
-                              'note': 'Mask IoU measures agreement between models, not correctness.'})
-    (root / 'INDEX.md').write_text('# 新旧 SAM 部件 mask 随机样本\n\n输入切块与提示逐一核对相同。粉色为所选目标 mask；模型间 IoU 只代表一致性。\n\n' +
-                                   '\n\n'.join(f'![{r["case"]} {r["part"]}]({r["panel"]})' for r in rows) + '\n')
+        rows.append(
+            {
+                'case': ident,
+                'part': key,
+                'box': a['box'],
+                'panel': path.name,
+                'mask_iou': float((masks[0] & masks[1]).sum() / union) if union else None,
+            }
+        )
+    save(
+        root / 'audit.json',
+        {
+            'identical_input_requests': checked,
+            'cases': len(cases),
+            'old_epoch': 18,
+            'new_epoch': 7,
+            'seeded_samples': rows,
+            'note': 'Mask IoU measures agreement between models, not correctness.',
+        },
+    )
+    (root / 'INDEX.md').write_text(
+        '# 新旧 SAM 部件 mask 随机样本\n\n输入切块与提示逐一核对相同。粉色为所选目标 mask；模型间 IoU 只代表一致性。\n\n'
+        + '\n\n'.join(f'![{r["case"]} {r["part"]}]({r["panel"]})' for r in rows)
+        + '\n'
+    )
     print('SAM_INPUTS_VERIFIED', checked, 'visual samples', len(rows), flush=True)
 
 

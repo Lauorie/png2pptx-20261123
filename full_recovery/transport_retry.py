@@ -6,6 +6,7 @@ Transient failures now get five tries with waits of 2, 4, 8 and 16 seconds;
 rate limits keep their own configured budget and request errors are not retried.
 A request the provider itself rejects is reported at once as HTTP 422.
 """
+
 import re
 from typing import Optional
 

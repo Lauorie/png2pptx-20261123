@@ -14,5 +14,5 @@ IMAGE_OWNERSHIP = (
     'labels, frames, nodes and connectors. A geometric solid is not a node-link network '
     'merely because its vertices have markers. Missing text or arrow-owned content is '
     'not a shape omission and cannot justify an image fallback. Obvious diagram arrows retain '
-    'arrow ownership in every representation; an image proposal or edit cannot reclaim them.')
-
+    'arrow ownership in every representation; an image proposal or edit cannot reclaim them.'
+)

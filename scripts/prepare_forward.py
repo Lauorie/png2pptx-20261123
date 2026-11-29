@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Prepare a hosted-model forward run using only this handoff's backends."""
+
 import argparse
 from pathlib import Path
 import subprocess
@@ -8,7 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-root", type=Path, required=True)
     parser.add_argument("--run-dir", type=Path, required=True)
@@ -19,11 +20,25 @@ def main():
     parser.add_argument("--image-edit-url")
     parser.add_argument("--ids", nargs="+")
     args, extra = parser.parse_known_args()
-    command = [sys.executable, "-B", str(ROOT/"run_ppt.py"), "--prepare", "--api",
-               "--input-root", str(args.input_root.resolve()), "--run-dir", str(args.run_dir.resolve()),
-               "--sam-url", args.sam_url, "--api-base-url", args.api_base_url,
-               "--api-model", args.api_model,
-               "--arrow-native-renderer", str(ROOT/".runtime/arrow_renderer/soffice")]
+    command = [
+        sys.executable,
+        "-B",
+        str(ROOT / "run_ppt.py"),
+        "--prepare",
+        "--api",
+        "--input-root",
+        str(args.input_root.resolve()),
+        "--run-dir",
+        str(args.run_dir.resolve()),
+        "--sam-url",
+        args.sam_url,
+        "--api-base-url",
+        args.api_base_url,
+        "--api-model",
+        args.api_model,
+        "--arrow-native-renderer",
+        str(ROOT / ".runtime/arrow_renderer/soffice"),
+    ]
     for key in args.api_key_file:
         command.extend(["--api-key-file", str(key.resolve())])
     if args.image_edit_url:

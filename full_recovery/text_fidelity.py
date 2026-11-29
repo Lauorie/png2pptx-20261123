@@ -14,6 +14,7 @@ the source's characters the slide has, precision the share of the slide's
 characters the source has. Text set in the wrong place therefore still counts
 as present; ``fidelity.py`` is the one that sees where things are.
 """
+
 import logging
 from collections import Counter
 from dataclasses import dataclass
@@ -23,7 +24,7 @@ from PIL import Image
 
 logger = logging.getLogger(__name__)
 
-PAIRING = 0.5          # of the longer word: two left-over words differing by at most this much are one word misread
+PAIRING = 0.5  # of the longer word: two left-over words differing by at most this much are one word misread
 LOOK_ALIKE = str.maketrans({'I': 'l', '1': 'l', '|': 'l', 'O': '0'})
 
 
@@ -84,8 +85,7 @@ def _unmatched(first: Sequence[str], second: Sequence[str]) -> Tuple[List[str], 
 def _paired(first: Sequence[str], second: Sequence[str]) -> Tuple[List[Difference], int]:
     """Pair nearly equal left-over words, closest first; return every difference and the characters agreeing."""
     a, b = [normalise(word) for word in first], [normalise(word) for word in second]
-    candidates = sorted((distance(x, y) / max(len(x), len(y)), i, j)
-                        for i, x in enumerate(a) for j, y in enumerate(b))
+    candidates = sorted((distance(x, y) / max(len(x), len(y)), i, j) for i, x in enumerate(a) for j, y in enumerate(b))
     used_first, used_second, agreeing = set(), set(), 0
     differences: List[Difference] = []
     for share, i, j in candidates:
@@ -115,18 +115,19 @@ def compare(source: Sequence[str], slide: Sequence[str]) -> TextFidelity:
     source_total = sum(len(normalise(line)) for line in source)
     slide_total = sum(len(normalise(line)) for line in slide)
     lines_first, lines_second, by_line = _unmatched(source, slide)
-    words_first, words_second, by_word = _unmatched([word for line in lines_first for word in line.split()],
-                                                    [word for line in lines_second for word in line.split()])
+    words_first, words_second, by_word = _unmatched(
+        [word for line in lines_first for word in line.split()],
+        [word for line in lines_second for word in line.split()],
+    )
     differences, by_pair = _paired(words_first, words_second)
     matched = by_line + by_word + by_pair
-    recall = matched / source_total if source_total else 1.
-    precision = matched / slide_total if slide_total else 1.
-    overall = 2 * recall * precision / (recall + precision) if recall + precision else 0.
+    recall = matched / source_total if source_total else 1.0
+    precision = matched / slide_total if slide_total else 1.0
+    overall = 2 * recall * precision / (recall + precision) if recall + precision else 0.0
     return TextFidelity(recall, precision, overall, source_total, slide_total, tuple(differences))
 
 
-def score_text(source: Image.Image, rendered: Image.Image,
-               read: Callable[[Image.Image], List[str]]) -> TextFidelity:
+def score_text(source: Image.Image, rendered: Image.Image, read: Callable[[Image.Image], List[str]]) -> TextFidelity:
     """Read ``source`` and ``rendered`` (brought to the source's size) and compare the readings."""
     slide = rendered if rendered.size == source.size else rendered.resize(source.size, Image.LANCZOS)
     return compare(read(source), read(slide))

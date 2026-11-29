@@ -1,4 +1,5 @@
 """Persistent trained-SAM service, reachable on the pod network for host-side tile requests."""
+
 from __future__ import annotations
 
 import argparse
@@ -28,18 +29,15 @@ class SamEngine:
         training = Path(config['training_run'])
         checkpoint_path = Path(config.get('sam_checkpoint', training / 'checkpoints/best.pt'))
         self.best = json.loads(checkpoint_path.with_suffix('.json').read_text())
-        checkpoint = torch.load(checkpoint_path, map_location='cpu',
-                                mmap=True, weights_only=False)
+        checkpoint = torch.load(checkpoint_path, map_location='cpu', mmap=True, weights_only=False)
         if int(checkpoint['epoch']) != self.best['epoch']:
             raise ValueError('best.pt epoch does not match best.json')
         bpe = training / 'runtime/third_party/sam3/sam3/assets/bpe_simple_vocab_16e6.txt.gz'
-        model = build_sam3_image_model(bpe_path=str(bpe), device='cpu',
-                                      load_from_HF=False, enable_segmentation=True)
+        model = build_sam3_image_model(bpe_path=str(bpe), device='cpu', load_from_HF=False, enable_segmentation=True)
         model.load_state_dict(checkpoint['model'], strict=True)
         del checkpoint
         self.model = model.cuda().eval()
-        self.processor = Sam3Processor(self.model, resolution=1008,
-                                       confidence_threshold=config['sam_threshold'])
+        self.processor = Sam3Processor(self.model, resolution=1008, confidence_threshold=config['sam_threshold'])
         manifest = json.loads((Path(config['dataset_root']) / 'dataset_manifest.json').read_text())
         self.categories = [c for c in manifest['categories'] if c['name'] not in {'line', 'block_arrow'}]
 
@@ -47,6 +45,7 @@ class SamEngine:
         import cv2
         import numpy as np
         from PIL import Image, ImageDraw
+
         image = Image.open(request['image']).convert('RGB')
         output = Path(request['output'])
         output.mkdir(parents=True, exist_ok=True)
@@ -54,7 +53,7 @@ class SamEngine:
         started = time.monotonic()
         with self.torch.inference_mode(), self.torch.autocast('cuda', dtype=self.torch.bfloat16):
             state = self.processor.set_image(image)
-            for category in (request.get('prompts') or self.categories):
+            for category in request.get('prompts') or self.categories:
                 self.processor.reset_all_prompts(state)
                 state = self.processor.set_text_prompt(category['name'], state)
                 if category.get('box') is not None:
@@ -68,18 +67,31 @@ class SamEngine:
                     perimeter = cv2.arcLength(contour, True)
                     polygon = cv2.approxPolyDP(contour, max(0.7, perimeter * 0.0015), True).reshape(-1, 2)
                     if len(polygon) > 128:
-                        polygon = polygon[np.linspace(0, len(polygon)-1, 128).astype(int)]
+                        polygon = polygon[np.linspace(0, len(polygon) - 1, 128).astype(int)]
                     ident = f'S{len(predictions)+1:03d}'
                     mask_path = output / f'{ident}.png'
                     Image.fromarray(mask * 255).save(mask_path)
-                    predictions.append({'id': ident, 'category': category['name'],
-                        'category_id': category.get('id', -1), 'score': float(score),
-                        'bbox': box.float().cpu().tolist(), 'contour': polygon.tolist(),
-                        'mask_path': str(mask_path), 'area': int(mask.sum())})
+                    predictions.append(
+                        {
+                            'id': ident,
+                            'category': category['name'],
+                            'category_id': category.get('id', -1),
+                            'score': float(score),
+                            'bbox': box.float().cpu().tolist(),
+                            'contour': polygon.tolist(),
+                            'mask_path': str(mask_path),
+                            'area': int(mask.sum()),
+                        }
+                    )
         if not request.get('overlay', True):
-            result = {'predictions': predictions, 'image_size': list(image.size),
-                      'candidate_threshold': self.threshold, 'best_checkpoint': self.best,
-                      'seconds': time.monotonic()-started, 'overlay': None}
+            result = {
+                'predictions': predictions,
+                'image_size': list(image.size),
+                'candidate_threshold': self.threshold,
+                'best_checkpoint': self.best,
+                'seconds': time.monotonic() - started,
+                'overlay': None,
+            }
             save(output / 'predictions.json', result)
             return result
         overlay = image.copy()
@@ -91,12 +103,16 @@ class SamEngine:
             x, y = pred['bbox'][:2]
             draw.text((x, y), pred['id'] + ' ' + pred['category'], fill='#d000c0')
         overlay.save(output / 'overlay.png')
-        result = {'predictions': predictions, 'image_size': list(image.size),
-                  'candidate_threshold': self.threshold, 'best_checkpoint': self.best, 'seconds': time.monotonic()-started,
-                  'overlay': str(output / 'overlay.png')}
+        result = {
+            'predictions': predictions,
+            'image_size': list(image.size),
+            'candidate_threshold': self.threshold,
+            'best_checkpoint': self.best,
+            'seconds': time.monotonic() - started,
+            'overlay': str(output / 'overlay.png'),
+        }
         save(output / 'predictions.json', result)
         return result
-
 
 
 def main():

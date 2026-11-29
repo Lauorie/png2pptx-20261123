@@ -1,4 +1,5 @@
 """A picture placed as a backdrop must not end up hidden under an opaque shape."""
+
 import hashlib
 import sys
 from pathlib import Path
@@ -78,9 +79,14 @@ def test_a_filled_rectangle_inside_a_group_is_found(tmp_path: Path) -> None:
 
 def _commit(tmp_path: Path, deck: Path) -> list:
     Image.new('RGB', (60, 60), '#336699').save(tmp_path / 'photo.png')
-    asset = {'id': 'U1', 'owner': None, 'role': 'background', 'path': str(tmp_path / 'photo.png'),
-             'sha256': hashlib.sha256((tmp_path / 'photo.png').read_bytes()).hexdigest(),
-             'placement_source_half_open': [60, 60, 120, 120]}
+    asset = {
+        'id': 'U1',
+        'owner': None,
+        'role': 'background',
+        'path': str(tmp_path / 'photo.png'),
+        'sha256': hashlib.sha256((tmp_path / 'photo.png').read_bytes()).hexdigest(),
+        'placement_source_half_open': [60, 60, 120, 120],
+    }
     commit(deck, tmp_path / 'out.pptx', [asset], SIZE)
     return [shape.name for shape in Presentation(str(tmp_path / 'out.pptx')).slides[0].shapes]
 

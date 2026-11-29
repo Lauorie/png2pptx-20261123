@@ -4,6 +4,7 @@ Observed on one figure with Sage-S2.1-Flash: one shape request reasoned up to
 the 100,000-token cap (16 minutes) and two streams went silent and were only
 given up after the 5-minute idle wait; together about 28 of the branch's 46 minutes.
 """
+
 import pytest
 
 from full_recovery import request_limits
@@ -32,8 +33,9 @@ def test_the_output_cap_only_ever_lowers_a_request():
     assert request_limits.capped({'messages': []}, settings)['max_tokens'] == 32000
 
 
-@pytest.mark.parametrize('cap,idle', [(0, None), (-5, None), (True, None), ('32000', None),
-                                      (None, 0), (None, -1), (None, 'soon')])
+@pytest.mark.parametrize(
+    'cap,idle', [(0, None), (-5, None), (True, None), ('32000', None), (None, 0), (None, -1), (None, 'soon')]
+)
 def test_invalid_limits_are_rejected(cap, idle):
     with pytest.raises(ValueError):
         request_limits.to_settings({}, cap, idle)

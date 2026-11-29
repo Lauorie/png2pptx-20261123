@@ -1,4 +1,5 @@
 """A stroke's colour, width and dash rhythm are read from the pixels under its path."""
+
 from typing import Sequence, Tuple
 
 import numpy as np
@@ -28,7 +29,7 @@ def _dashes(draw: ImageDraw.ImageDraw, y: int, marks: Sequence[int], colour: str
 
 
 def _rgb(colour: str) -> Tuple[int, int, int]:
-    return tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
+    return tuple(int(colour[i : i + 2], 16) for i in (1, 3, 5))
 
 
 def test_a_solid_black_line_is_measured() -> None:
@@ -116,6 +117,7 @@ def test_a_path_too_short_to_judge_gives_no_measurement() -> None:
 
 def test_a_short_stroke_still_gives_its_colour() -> None:
     from full_recovery.stroke_measure import colour
+
     image, draw = _canvas('#EAF3E6')
     draw.line((40, 100, 49, 100), fill='#C0504D', width=2)
     found = colour(np.asarray(image), _path((40, 100), (49, 100)))
@@ -124,6 +126,7 @@ def test_a_short_stroke_still_gives_its_colour() -> None:
 
 def test_no_ink_gives_no_colour() -> None:
     from full_recovery.stroke_measure import colour
+
     image, _ = _canvas()
     assert colour(np.asarray(image), _path((40, 100), (49, 100))) is None
 
@@ -155,8 +158,8 @@ def test_short_dashes_are_seen_as_dashes() -> None:
 def test_a_few_irregular_marks_do_not_hide_a_dash_rhythm() -> None:
     image, draw = _canvas()
     _dashes(draw, 100, (6, 4), '#C11D21', 2)
-    draw.line((150, 100, 165, 100), fill='#C11D21', width=2)   # one long mark, as at a corner
-    draw.rectangle((300, 90, 330, 110), fill='white')           # a stretch the path has drifted off
+    draw.line((150, 100, 165, 100), fill='#C11D21', width=2)  # one long mark, as at a corner
+    draw.rectangle((300, 90, 330, 110), fill='white')  # a stretch the path has drifted off
     stroke = measure(np.asarray(image), _path((40, 100), (360, 100)))
     assert stroke is not None and len(stroke.dash) == 2
     assert stroke.dash[0] == pytest.approx(6, abs=1.5) and stroke.dash[1] == pytest.approx(4, abs=1.5)

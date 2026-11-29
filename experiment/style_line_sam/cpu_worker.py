@@ -1,4 +1,5 @@
 """Cluster-only recovery driver. Bounded CPU work; completed inference is reused."""
+
 import argparse
 import fcntl
 import json
@@ -23,20 +24,25 @@ def main():
     p.add_argument('--run-dir', type=Path, required=True)
     args = p.parse_args()
     from clients import require_cluster
+
     require_cluster()
     run = args.run_dir.resolve()
     rec = run / 'recovery_20261016'
     rec.mkdir(exist_ok=True)
     lock = (rec / '.cpu.lock').open('a')
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    os.environ.update(PYTHONPATH=str(PROJECT / '.runtime/shape_layers_py311'),
-                      STYLE_SERVICE_DIR=str(rec / 'gpu'))
+    os.environ.update(PYTHONPATH=str(PROJECT / '.runtime/shape_layers_py311'), STYLE_SERVICE_DIR=str(rec / 'gpu'))
     sys.path.insert(0, str(PROJECT / '.runtime/shape_layers_py311'))
     sys.path.insert(0, str(run / 'code/v2/src'))
     sys.path.insert(0, str(PROJECT / 'vendor'))
     started = time.time()
-    state = {'host': socket.gethostname(), 'pid': os.getpid(), 'started_at': started,
-             'case_workers': 2, 'arms_sequential': True}
+    state = {
+        'host': socket.gethostname(),
+        'pid': os.getpid(),
+        'started_at': started,
+        'case_workers': 2,
+        'arms_sequential': True,
+    }
     stop = threading.Event()
 
     def stage(name, **extra):
@@ -52,8 +58,12 @@ def main():
     def call(name, script, *argv):
         stage(name)
         with (rec / (name + '.log')).open('a', buffering=1) as log:
-            proc = subprocess.run([sys.executable, '-B', '-u', str(HERE / script), *map(str, argv)],
-                                  stdout=log, stderr=subprocess.STDOUT, cwd=str(PROJECT))
+            proc = subprocess.run(
+                [sys.executable, '-B', '-u', str(HERE / script), *map(str, argv)],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                cwd=str(PROJECT),
+            )
         if proc.returncode:
             raise RuntimeError(f'{name} exited {proc.returncode}; see {name}.log')
 
@@ -61,10 +71,16 @@ def main():
         stage('preflight')
         import numpy, scipy, PIL, shapely, cairosvg, fitz, pptx
         from shape_integration.styling.export import render_native
-        preflight = {'python': sys.executable, 'libreoffice': shutil.which('libreoffice'),
-                     'versions': {m.__name__: getattr(m, '__version__', '?')
-                                  for m in (numpy, scipy, PIL, shapely, cairosvg, fitz, pptx)},
-                     'affinity': sorted(os.sched_getaffinity(0)), 'time': time.time()}
+
+        preflight = {
+            'python': sys.executable,
+            'libreoffice': shutil.which('libreoffice'),
+            'versions': {
+                m.__name__: getattr(m, '__version__', '?') for m in (numpy, scipy, PIL, shapely, cairosvg, fitz, pptx)
+            },
+            'affinity': sorted(os.sched_getaffinity(0)),
+            'time': time.time(),
+        }
         save(rec / 'preflight.json', preflight)
         portable = PROJECT / '.runtime/portable_lo/bin'
         if not (portable / 'libreoffice').exists():
@@ -80,8 +96,11 @@ def main():
         renderer_local = Path('/tmp/style-recovery-lo')
         shutil.copytree(renderer_source, renderer_local, dirs_exist_ok=True)
         for path in renderer_local.rglob('*'):
-            if path.is_file() and (path.suffix in ('.rc', '.rdb', '.xml', '.xcd', '.xcu', '.ini', '.conf')
-                                   or path.name.endswith('rc') or path.name == 'libreoffice'):
+            if path.is_file() and (
+                path.suffix in ('.rc', '.rdb', '.xml', '.xcd', '.xcu', '.ini', '.conf')
+                or path.name.endswith('rc')
+                or path.name == 'libreoffice'
+            ):
                 data = path.read_bytes()
                 old = str(renderer_source).encode()
                 if old in data:
@@ -100,14 +119,26 @@ def main():
         scene = read(run / 'arms/original/cases/ds007/styling/scene_source.json')
         render_native(sample, rec / 'render_smoke/native_render', scene['source_size'])
         from clients import sha
+
         parity = sha(rec / 'render_smoke/native.png') == sha(sample.parent / 'native.png')
-        save(rec / 'render_smoke/success.json', {'at': time.time(), 'size': scene['source_size'],
-                                               'matches_saved_baseline_pixels': parity})
+        save(
+            rec / 'render_smoke/success.json',
+            {'at': time.time(), 'size': scene['source_size'], 'matches_saved_baseline_pixels': parity},
+        )
         if not parity:
             raise RuntimeError('Renderer pixels differ from the saved baseline; investigate before comparison')
         threading.Thread(target=beat, daemon=True).start()
         call('style_tests', 'tests/test_style_v2.py')
-        call('repair_support', 'repair_support.py', '--run-dir', run, '--configs', 'side96_both', 'side96_line', 'side192_line')
+        call(
+            'repair_support',
+            'repair_support.py',
+            '--run-dir',
+            run,
+            '--configs',
+            'side96_both',
+            'side96_line',
+            'side192_line',
+        )
         stage('wait_sam')
         deadline = time.time() + 6 * 3600
         while True:
@@ -136,8 +167,17 @@ def main():
                 call('arm_' + arm, 'run_arm.py', '--run-dir', run, '--arm', arm, '--case-workers', 2)
         for a, b in (('original', 'v2'), ('v2_nosam', 'v2'), ('v2', 'v2_newsam'), ('original', 'v2_newsam')):
             call('evaluate_' + a + '_vs_' + b, 'evaluate.py', '--run-dir', run, '--arms', a, b)
-        call('sam_pilot', 'sam_pilot_report.py', '--run-dir', run, '--configs',
-             'side96_both_part_owned', 'side96_line_part_owned', 'side192_line_part_owned', 'side96_both_new')
+        call(
+            'sam_pilot',
+            'sam_pilot_report.py',
+            '--run-dir',
+            run,
+            '--configs',
+            'side96_both_part_owned',
+            'side96_line_part_owned',
+            'side192_line_part_owned',
+            'side96_both_new',
+        )
         call('delivery', 'deliver.py', '--run-dir', run)
         stage('completed', wall_seconds=time.time() - started)
     except BaseException as exc:

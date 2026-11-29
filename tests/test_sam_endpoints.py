@@ -1,4 +1,5 @@
 """Several SAM instances can be named at once; they must all serve the same model."""
+
 import pytest
 
 from full_recovery.service_endpoints import sam_bases, same_sam_model
@@ -10,7 +11,10 @@ def test_one_address_is_a_list_of_one() -> None:
 
 def test_addresses_are_split_on_commas_and_normalised() -> None:
     assert sam_bases(' http://a:18103/v1/segment , http://a:18104/v1,http://a:18105 ') == [
-        'http://a:18103', 'http://a:18104', 'http://a:18105']
+        'http://a:18103',
+        'http://a:18104',
+        'http://a:18105',
+    ]
 
 
 def test_a_repeated_address_counts_once_and_order_is_kept() -> None:

@@ -1,4 +1,5 @@
 """Composition uses restyled arrow products when they can be made, the originals otherwise."""
+
 import json
 from pathlib import Path
 
@@ -12,7 +13,7 @@ def _inputs(tmp_path: Path, size: int = 400) -> dict:
     image = Image.new('RGB', (400, 200), 'white')
     ImageDraw.Draw(image).line((40, 60, 360, 60), fill='#C0504D', width=4)
     image.save(tmp_path / 'source.png')
-    (tmp_path / 'scene.json').write_text(json.dumps({'size': [size, 200], 'arrows': [_row('R1', 60.)]}))
+    (tmp_path / 'scene.json').write_text(json.dumps({'size': [size, 200], 'arrows': [_row('R1', 60.0)]}))
     return {'arrow_scene': tmp_path / 'scene.json', 'arrow_pptx': tmp_path / 'arrows.pptx'}
 
 
