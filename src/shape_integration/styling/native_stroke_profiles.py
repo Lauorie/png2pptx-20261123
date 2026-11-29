@@ -174,14 +174,8 @@ def select_by_modal_width(
     return selected
 
 
-def fit_profiles(rgb, offsets, mask, mask_known, stroke, scale=10.5, review=False, width_preference=None):
-    """Robust native-crop fit with separate RGB and SAM residuals."""
-    offsets = np.asarray(offsets, float)
-    step = float(offsets[1] - offsets[0])
-    requested_stroke = np.asarray(stroke, np.float32)
-    # If the requested colour is a pale antialias sample, an opaque core can
-    # lie beyond its colour ray. Measure with the observed persistent core;
-    # do not compensate the rendered line width for a colour contrast error.
+def calibrate_stroke(*, offsets: Any, requested_stroke: Any, rgb: Any, stroke: Any) -> Tuple[Any, Any]:
+    """Calibrate the stroke colour against the backgrounds measured on both sides."""
     sides = side_backgrounds(rgb, offsets, requested_stroke)
     side_left = sides[:, 0]
     side_right = sides[:, 1]
@@ -215,6 +209,15 @@ def fit_profiles(rgb, offsets, mask, mask_known, stroke, scale=10.5, review=Fals
         ):
             stroke = observed
             calibrated = True
+    return calibrated, stroke
+
+
+def fit_profiles(rgb, offsets, mask, mask_known, stroke, scale=10.5, review=False, width_preference=None):
+    """Robust native-crop fit with separate RGB and SAM residuals."""
+    offsets = np.asarray(offsets, float)
+    step = float(offsets[1] - offsets[0])
+    requested_stroke = np.asarray(stroke, np.float32)
+    calibrated, stroke = calibrate_stroke(offsets=offsets, requested_stroke=requested_stroke, rgb=rgb, stroke=stroke)
     alpha, valid, _ = profile_alpha(rgb, offsets, stroke)
     widths, centres, rows, peaks = [], [], [], []
     for i, a in enumerate(alpha):

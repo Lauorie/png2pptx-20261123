@@ -45,6 +45,75 @@ def save(path: Path, data: Dict[str, Any]) -> None:
     tmp.replace(path)
 
 
+def run_preflight(*, merge_only: Any, run: Any, servers: Any, settings: Any, stamp: Any, text_only: Any) -> None:
+    """Record the preflight policy and check the services this run needs before its phases start."""
+    save(
+        run / 'preflight_policy.json',
+        {'runtime_only': True, 'unit_tests': 'targeted checks run separately before the freeze'},
+    )
+    direct_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    api_opener = urllib.request.build_opener()
+    if not merge_only and not text_only:
+        stamp('checking_shared_sam')
+        with direct_opener.open(settings['sam_url'].rstrip('/') + '/health', timeout=15) as response:
+            health = json.load(response)
+        model = health.get('model', {})
+        checkpoint = model.get('checkpoint', {})
+        if (
+            health.get('phase') not in ('ready', 'busy')
+            or checkpoint.get('epoch') != settings['external_sam_epoch']
+            or model.get('checkpoint_sha256') != settings['external_sam_checkpoint_sha256']
+        ):
+            raise ValueError('Shared SAM is not ready or its checkpoint identity differs')
+        save(
+            run / 'sam_validation.json',
+            {'at': time.time(), 'model': model, 'shared_service': True, 'url': settings['sam_url']},
+        )
+    relays = settings.get('api_relays', [{'role': 'shared', 'port': settings['api_gateway_port']}])
+    for spec in relays:
+        metrics = run if len(relays) == 1 else run / 'api' / spec['role']
+        metrics.mkdir(parents=True, exist_ok=True)
+        relay = ApiRelay({**settings, **spec}, metrics)
+        server = relay.server(spec['port'])
+        servers.append(server)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        relay.stamp()
+    stamp('checking_hosted_glm_api')
+    probe = {
+        'model': settings['api_model'],
+        'max_tokens': 256,
+        'temperature': 0,
+        'chat_template_kwargs': {'reasoning_effort': settings.get('api_force_reasoning_effort', 'low')},
+        'messages': [{'role': 'user', 'content': 'Return exactly this JSON: {"ready":true}'}],
+    }
+    probe_timeout = 180
+    request = urllib.request.Request(
+        settings['glm_url'] + '/chat/completions',
+        json.dumps(probe).encode(),
+        {'Content-Type': 'application/json', 'X-PPT-Request-Timeout-Seconds': str(probe_timeout)},
+    )
+    with api_opener.open(request, timeout=probe_timeout + 10) as response:
+        result = json.load(response)
+    finish = result['choices'][0]['finish_reason']
+    if finish not in ('stop', 'length'):
+        raise ValueError('API preflight transport failed')
+    save(
+        run / 'api_validation.json',
+        {
+            'at': time.time(),
+            'model': result.get('model'),
+            'usage': result.get('usage'),
+            'requested_service_tier': settings.get('api_service_tier'),
+            'returned_service_tier': result.get('service_tier'),
+            'probe_finish_reason': finish,
+            'probe_scope': 'transport readiness only; actual task responses still require complete validated output',
+            'transport': 'hosted SSE; JSON assembled for shape; live SSE for reference text/arrow',
+            'global_concurrency': settings['api_global_concurrency'],
+            'credential_in_logs': False,
+        },
+    )
+
+
 def main(*, pipeline_argv=None):
     try:
         Path('/proc/self/oom_score_adj').write_text('0')
@@ -226,72 +295,8 @@ def main(*, pipeline_argv=None):
                 os.environ.update(previous_env)
         if shape_only:
             env['GLM_API_RELAY_URL'] = settings['glm_url']
-        # Code-change tests run once before freezing the job. Production only
-        # checks its runtime and exact inputs; do not replay the whole test suite.
-        save(
-            run / 'preflight_policy.json',
-            {'runtime_only': True, 'unit_tests': 'targeted checks run separately before the freeze'},
-        )
-        direct_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        api_opener = urllib.request.build_opener()
-        if not merge_only and not text_only:
-            stamp('checking_shared_sam')
-            with direct_opener.open(settings['sam_url'].rstrip('/') + '/health', timeout=15) as response:
-                health = json.load(response)
-            model = health.get('model', {})
-            checkpoint = model.get('checkpoint', {})
-            if (
-                health.get('phase') not in ('ready', 'busy')
-                or checkpoint.get('epoch') != settings['external_sam_epoch']
-                or model.get('checkpoint_sha256') != settings['external_sam_checkpoint_sha256']
-            ):
-                raise ValueError('Shared SAM is not ready or its checkpoint identity differs')
-            save(
-                run / 'sam_validation.json',
-                {'at': time.time(), 'model': model, 'shared_service': True, 'url': settings['sam_url']},
-            )
-        relays = settings.get('api_relays', [{'role': 'shared', 'port': settings['api_gateway_port']}])
-        for spec in relays:
-            metrics = run if len(relays) == 1 else run / 'api' / spec['role']
-            metrics.mkdir(parents=True, exist_ok=True)
-            relay = ApiRelay({**settings, **spec}, metrics)
-            server = relay.server(spec['port'])
-            servers.append(server)
-            threading.Thread(target=server.serve_forever, daemon=True).start()
-            relay.stamp()
-        stamp('checking_hosted_glm_api')
-        probe = {
-            'model': settings['api_model'],
-            'max_tokens': 256,
-            'temperature': 0,
-            'chat_template_kwargs': {'reasoning_effort': settings.get('api_force_reasoning_effort', 'low')},
-            'messages': [{'role': 'user', 'content': 'Return exactly this JSON: {"ready":true}'}],
-        }
-        probe_timeout = 180
-        request = urllib.request.Request(
-            settings['glm_url'] + '/chat/completions',
-            json.dumps(probe).encode(),
-            {'Content-Type': 'application/json', 'X-PPT-Request-Timeout-Seconds': str(probe_timeout)},
-        )
-        with api_opener.open(request, timeout=probe_timeout + 10) as response:
-            result = json.load(response)
-        finish = result['choices'][0]['finish_reason']
-        if finish not in ('stop', 'length'):
-            raise ValueError('API preflight transport failed')
-        save(
-            run / 'api_validation.json',
-            {
-                'at': time.time(),
-                'model': result.get('model'),
-                'usage': result.get('usage'),
-                'requested_service_tier': settings.get('api_service_tier'),
-                'returned_service_tier': result.get('service_tier'),
-                'probe_finish_reason': finish,
-                'probe_scope': 'transport readiness only; actual task responses still require complete validated output',
-                'transport': 'hosted SSE; JSON assembled for shape; live SSE for reference text/arrow',
-                'global_concurrency': settings['api_global_concurrency'],
-                'credential_in_logs': False,
-            },
+        run_preflight(
+            merge_only=merge_only, run=run, servers=servers, settings=settings, stamp=stamp, text_only=text_only
         )
         phase_name = (
             'recovering_shape_and_text'

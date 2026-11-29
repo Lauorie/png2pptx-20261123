@@ -25,6 +25,106 @@ from .pipeline import (
 )
 
 
+def style_rechecked(
+    *, config: Any, prepare_only: bool, runtime: Any, states: Any, summaries: Any, workspace: Any
+) -> None:
+    """Run styling for the rechecked cases with bounded render and pixel workers."""
+    if config.get('styling_enabled') and not prepare_only:
+        renders = threading.BoundedSemaphore(config.get('styling', {}).get('render_workers', 2))
+        pixels = threading.BoundedSemaphore(config.get('styling', {}).get('pixel_workers', 4))
+        with (
+            ThreadPoolExecutor(max_workers=config.get('styling', {}).get('workers', 128)) as style_pool,
+            ThreadPoolExecutor(max_workers=config['case_workers']) as case_pool,
+        ):
+            futures = {
+                case_pool.submit(
+                    append_styling,
+                    workspace,
+                    state['folder'].parent,
+                    state['item'],
+                    read(state['folder'] / 'scene.json'),
+                    summaries[case],
+                    runtime,
+                    config,
+                    style_pool,
+                    renders,
+                    pixels,
+                ): case
+                for case, state in states.items()
+            }
+            for f in as_completed(futures):
+                summaries[futures[f]] = f.result()
+    if config.get('arrows_enabled') and not prepare_only:
+        from .arrows.runner import append as append_arrows
+
+        renders = threading.BoundedSemaphore(config.get('arrows', {}).get('render_workers', 2))
+        with (
+            ThreadPoolExecutor(max_workers=config.get('arrows', {}).get('workers', 128)) as arrow_pool,
+            ThreadPoolExecutor(max_workers=config['case_workers']) as case_pool,
+        ):
+            futures = {
+                case_pool.submit(
+                    append_arrows,
+                    workspace,
+                    state['folder'].parent,
+                    state['item'],
+                    summaries[case],
+                    runtime,
+                    config,
+                    arrow_pool,
+                    renders,
+                ): case
+                for case, state in states.items()
+            }
+            for f in as_completed(futures):
+                summaries[futures[f]] = f.result()
+    if config.get('image_export_enabled') and not prepare_only:
+        from .composition import append as append_images
+
+        with ThreadPoolExecutor(max_workers=config['case_workers']) as case_pool:
+            renders = threading.BoundedSemaphore(2)
+            futures = {
+                case_pool.submit(
+                    append_images,
+                    workspace,
+                    state['folder'].parent,
+                    state['item'],
+                    summaries[case],
+                    config,
+                    renders,
+                ): case
+                for case, state in states.items()
+            }
+            for f in as_completed(futures):
+                summaries[futures[f]] = f.result()
+    if config.get('texts_enabled') and not prepare_only:
+        from .texts.runner import append as append_texts
+        from .texts import options as text_options
+
+        opt = text_options(config)
+        renders = threading.BoundedSemaphore(opt['render_workers'])
+        with (
+            ThreadPoolExecutor(max_workers=opt['workers']) as text_pool,
+            ThreadPoolExecutor(max_workers=config['case_workers']) as case_pool,
+        ):
+            futures = {
+                case_pool.submit(
+                    append_texts,
+                    workspace,
+                    state['folder'].parent,
+                    state['item'],
+                    summaries[case],
+                    runtime,
+                    config,
+                    text_pool,
+                    renders,
+                ): case
+                for case, state in states.items()
+            }
+            for f in as_completed(futures):
+                summaries[futures[f]] = f.result()
+
+
 def run(workspace, root, config, items, runtime, *, source, prepare_only=False):
     """Reuse selected geometry; run fresh critic and bounded refinement/recropping.
 
@@ -183,100 +283,14 @@ def run(workspace, root, config, items, runtime, *, source, prepare_only=False):
                     last_report = time.monotonic()
                 progress()
                 print(f'{case}/{oid}: {record["state"]}; {completed}/{len(pending)}', flush=True)
-        if config.get('styling_enabled') and not prepare_only:
-            renders = threading.BoundedSemaphore(config.get('styling', {}).get('render_workers', 2))
-            pixels = threading.BoundedSemaphore(config.get('styling', {}).get('pixel_workers', 4))
-            with (
-                ThreadPoolExecutor(max_workers=config.get('styling', {}).get('workers', 128)) as style_pool,
-                ThreadPoolExecutor(max_workers=config['case_workers']) as case_pool,
-            ):
-                futures = {
-                    case_pool.submit(
-                        append_styling,
-                        workspace,
-                        state['folder'].parent,
-                        state['item'],
-                        read(state['folder'] / 'scene.json'),
-                        summaries[case],
-                        runtime,
-                        config,
-                        style_pool,
-                        renders,
-                        pixels,
-                    ): case
-                    for case, state in states.items()
-                }
-                for f in as_completed(futures):
-                    summaries[futures[f]] = f.result()
-        if config.get('arrows_enabled') and not prepare_only:
-            from .arrows.runner import append as append_arrows
-
-            renders = threading.BoundedSemaphore(config.get('arrows', {}).get('render_workers', 2))
-            with (
-                ThreadPoolExecutor(max_workers=config.get('arrows', {}).get('workers', 128)) as arrow_pool,
-                ThreadPoolExecutor(max_workers=config['case_workers']) as case_pool,
-            ):
-                futures = {
-                    case_pool.submit(
-                        append_arrows,
-                        workspace,
-                        state['folder'].parent,
-                        state['item'],
-                        summaries[case],
-                        runtime,
-                        config,
-                        arrow_pool,
-                        renders,
-                    ): case
-                    for case, state in states.items()
-                }
-                for f in as_completed(futures):
-                    summaries[futures[f]] = f.result()
-        if config.get('image_export_enabled') and not prepare_only:
-            from .composition import append as append_images
-
-            with ThreadPoolExecutor(max_workers=config['case_workers']) as case_pool:
-                renders = threading.BoundedSemaphore(2)
-                futures = {
-                    case_pool.submit(
-                        append_images,
-                        workspace,
-                        state['folder'].parent,
-                        state['item'],
-                        summaries[case],
-                        config,
-                        renders,
-                    ): case
-                    for case, state in states.items()
-                }
-                for f in as_completed(futures):
-                    summaries[futures[f]] = f.result()
-        if config.get('texts_enabled') and not prepare_only:
-            from .texts.runner import append as append_texts
-            from .texts import options as text_options
-
-            opt = text_options(config)
-            renders = threading.BoundedSemaphore(opt['render_workers'])
-            with (
-                ThreadPoolExecutor(max_workers=opt['workers']) as text_pool,
-                ThreadPoolExecutor(max_workers=config['case_workers']) as case_pool,
-            ):
-                futures = {
-                    case_pool.submit(
-                        append_texts,
-                        workspace,
-                        state['folder'].parent,
-                        state['item'],
-                        summaries[case],
-                        runtime,
-                        config,
-                        text_pool,
-                        renders,
-                    ): case
-                    for case, state in states.items()
-                }
-                for f in as_completed(futures):
-                    summaries[futures[f]] = f.result()
+        style_rechecked(
+            config=config,
+            prepare_only=prepare_only,
+            runtime=runtime,
+            states=states,
+            summaries=summaries,
+            workspace=workspace,
+        )
         save(root / 'audit.json', audit(root, config))
         progress()
         return report(root, items, summaries, prepare_only)

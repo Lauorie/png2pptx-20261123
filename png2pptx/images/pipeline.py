@@ -1,5 +1,6 @@
 """Resumable image stage using the geometry project's frames and scene exporter."""
 
+from typing import Any, Dict
 import argparse
 from collections import Counter
 import fcntl
@@ -74,16 +75,8 @@ def run(args):
         return run_locked(args, root)
 
 
-def run_locked(args, root):
-    scene = read(args.scene) if args.scene else None
-    source_path = resolve_source(args, scene)
-    source_sha = file_sha(source_path)
-    with Image.open(source_path) as im:
-        source = im.convert('RGB')
-    source_size = list(source.size)
-    input_size = list(resized_size(source.size, 2048))
-    if scene and (scene['image'].get('source_sha256') != source_sha or scene['image']['source_size'] != source_size):
-        raise ValueError('Geometry scene does not match supplied source image')
+def build_configuration(*, args: Any, input_size: Any, root: Path, source_sha: Any, source_size: Any) -> Dict[str, Any]:
+    """Hash the code and collect the settings that identify this run."""
     code_files = sorted(Path(__file__).parent.glob('*.py'))
     code_files += [Path(__file__).parents[1] / name for name in ('frames.py', 'render.py', 'scene.py')]
     code_files += sorted((Path(__file__).parents[1] / 'api').glob('*.py'))
@@ -126,6 +119,22 @@ def run_locked(args, root):
             dest = root / 'code_snapshot' / path.relative_to(Path(__file__).parents[1])
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, dest)
+    return configuration
+
+
+def run_locked(args, root):
+    scene = read(args.scene) if args.scene else None
+    source_path = resolve_source(args, scene)
+    source_sha = file_sha(source_path)
+    with Image.open(source_path) as im:
+        source = im.convert('RGB')
+    source_size = list(source.size)
+    input_size = list(resized_size(source.size, 2048))
+    if scene and (scene['image'].get('source_sha256') != source_sha or scene['image']['source_size'] != source_size):
+        raise ValueError('Geometry scene does not match supplied source image')
+    configuration = build_configuration(
+        args=args, input_size=input_size, root=root, source_sha=source_sha, source_size=source_size
+    )
     shutil.copyfile(source_path, root / 'original.png')
     source.resize(input_size, Image.Resampling.LANCZOS).save(root / 'input_2048.png')
     image_meta = {

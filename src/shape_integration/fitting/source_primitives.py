@@ -57,6 +57,39 @@ def groups(local: Dict[str, Any], scale: float) -> Iterator[Any]:
                 yield column, typical
 
 
+def reconcile_declared_roles(*, audits: Any, group: Any, local: Any) -> None:
+    """Make the declared roles of a group of primitives agree, recording what was changed."""
+    declared = local.get('declared_ownership')
+    if declared is not None:
+        roles = declared.setdefault('retained_roles', {})
+        known = {roles[p['id']] for p in group if p['id'] in roles}
+        missing_roles = [p for p in group if p['id'] not in roles]
+        if (
+            len(known) == 1
+            and known <= {'body', 'contour', 'intrinsic_stroke'}
+            and all(
+                p.get('diagnostics', {}).get('source_primitive_registration', {}).get('added') for p in missing_roles
+            )
+        ):
+            for part in group:
+                measured = part.get('diagnostics', {}).get('source_primitive_registration', {})
+                if part['id'] not in roles and measured.get('added'):
+                    roles[part['id']] = next(iter(known))
+                    if 'uncertain_parts' in declared:
+                        declared['uncertain_parts'] = [
+                            ident for ident in declared['uncertain_parts'] if ident != part['id']
+                        ]
+                    audits.append(
+                        {
+                            'applied': False,
+                            'metadata_only': True,
+                            'reason': 'source_measured_family_role_restored',
+                            'part_id': part['id'],
+                            'inherited_role': roles[part['id']],
+                        }
+                    )
+
+
 def register(local, job, clean, *, owned_regions=()):
     from .frame_edges import measure as rectangle
     from .source_ellipses import measure as ellipse
@@ -69,36 +102,7 @@ def register(local, job, clean, *, owned_regions=()):
     audits = []
     additions = []
     for group, typical in groups(local, scale):
-        declared = local.get('declared_ownership')
-        if declared is not None:
-            roles = declared.setdefault('retained_roles', {})
-            known = {roles[p['id']] for p in group if p['id'] in roles}
-            missing_roles = [p for p in group if p['id'] not in roles]
-            if (
-                len(known) == 1
-                and known <= {'body', 'contour', 'intrinsic_stroke'}
-                and all(
-                    p.get('diagnostics', {}).get('source_primitive_registration', {}).get('added')
-                    for p in missing_roles
-                )
-            ):
-                for part in group:
-                    measured = part.get('diagnostics', {}).get('source_primitive_registration', {})
-                    if part['id'] not in roles and measured.get('added'):
-                        roles[part['id']] = next(iter(known))
-                        if 'uncertain_parts' in declared:
-                            declared['uncertain_parts'] = [
-                                ident for ident in declared['uncertain_parts'] if ident != part['id']
-                            ]
-                        audits.append(
-                            {
-                                'applied': False,
-                                'metadata_only': True,
-                                'reason': 'source_measured_family_role_restored',
-                                'part_id': part['id'],
-                                'inherited_role': roles[part['id']],
-                            }
-                        )
+        reconcile_declared_roles(audits=audits, group=group, local=local)
         boxes = np.array([p['bbox_2d'] for p in group])
         kind = group[0]['kind']
         lo = np.maximum(0, np.floor(boxes[:, :2].min(0) - 2 * typical)).astype(int)

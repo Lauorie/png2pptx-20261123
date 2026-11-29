@@ -27,6 +27,45 @@ from . import transport_retry
 from .api_stream import IncompleteStream, RequestPacer, assemble, payload_for_api  # noqa: F401  older modules import them from here
 
 
+def relay_events(
+    *, cancelled: Any, deadline: Any, events: Any, idle: Any, output: Any, response: Any, self: Any
+) -> None:
+    """Copy the events of one streamed reply to the output, stopping on cancel, idle time or the deadline."""
+    if 'text/event-stream' not in response.headers.get('Content-Type', ''):
+        raise IncompleteStream('API did not return an SSE stream')
+    last_stamp = time.monotonic()
+    last_event = last_stamp
+    count = 0
+    for line in response:
+        now = time.monotonic()
+        if cancelled.is_set():
+            raise IncompleteStream('API consumer disconnected')
+        if self.budget and self.budget.pause_path.exists():
+            raise BudgetPaused('Task budget paused during generation')
+        if now >= deadline:
+            raise IncompleteStream('API response deadline exceeded')
+        if now - last_event >= idle:
+            raise IncompleteStream('API stream idle deadline exceeded')
+        text = line.decode('utf-8').strip()
+        if not text.startswith('data:'):
+            continue
+        data = text[5:].strip()
+        last_event = now
+        # SSE content is forwarded; never publish an auth value.
+        for secret in self.keys:
+            data = data.replace(secret, '<REDACTED>')
+        events.append(data)
+        output.put(('event', data))
+        count += 1
+        if time.monotonic() - last_stamp >= 5:
+            self.stamp(upstream_events=count)
+            count = 0
+            last_stamp = time.monotonic()
+        if data == '[DONE]':
+            break
+    self.stamp(upstream_events=count)
+
+
 class ApiRelay:
     def __init__(self, settings: Dict[str, Any], folder: Path) -> None:
         self.settings, self.folder = settings, Path(folder)
@@ -165,39 +204,15 @@ class ApiRelay:
                         watchdog = threading.Timer(max(0.001, deadline - time.monotonic()), close_expired_response)
                         watchdog.daemon = True
                         watchdog.start()
-                        if 'text/event-stream' not in response.headers.get('Content-Type', ''):
-                            raise IncompleteStream('API did not return an SSE stream')
-                        last_stamp = time.monotonic()
-                        last_event = last_stamp
-                        count = 0
-                        for line in response:
-                            now = time.monotonic()
-                            if cancelled.is_set():
-                                raise IncompleteStream('API consumer disconnected')
-                            if self.budget and self.budget.pause_path.exists():
-                                raise BudgetPaused('Task budget paused during generation')
-                            if now >= deadline:
-                                raise IncompleteStream('API response deadline exceeded')
-                            if now - last_event >= idle:
-                                raise IncompleteStream('API stream idle deadline exceeded')
-                            text = line.decode('utf-8').strip()
-                            if not text.startswith('data:'):
-                                continue
-                            data = text[5:].strip()
-                            last_event = now
-                            # SSE content is forwarded; never publish an auth value.
-                            for secret in self.keys:
-                                data = data.replace(secret, '<REDACTED>')
-                            events.append(data)
-                            output.put(('event', data))
-                            count += 1
-                            if time.monotonic() - last_stamp >= 5:
-                                self.stamp(upstream_events=count)
-                                count = 0
-                                last_stamp = time.monotonic()
-                            if data == '[DONE]':
-                                break
-                        self.stamp(upstream_events=count)
+                        relay_events(
+                            cancelled=cancelled,
+                            deadline=deadline,
+                            events=events,
+                            idle=idle,
+                            output=output,
+                            response=response,
+                            self=self,
+                        )
                     result = assemble(events)
                     receipt.update(
                         returned_model=result.get('model'),

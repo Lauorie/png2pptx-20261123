@@ -41,6 +41,66 @@ def repair_wholly_visible(
     return bool(np.all(b[:2] >= focus[:2] - 1) and np.all(b[2:] <= focus[2:] + 1))
 
 
+def match_candidates(*, assets: Any, candidates: Any, extra: Any, local_aliases: Any, original: Any) -> List[Any]:
+    """The candidates whose colour and position match an original external line."""
+    for candidate in candidates:
+        row = local_aliases[candidate['id']]
+        colour = row['style'].get('stroke', row['style'].get('color'))
+        if not isinstance(colour, str) or len(colour) != 7:
+            continue
+        pigment = np.array([int(colour[i : i + 2], 16) for i in (1, 3, 5)])
+        supported = []
+        for point in row['points']:
+            if any(
+                np.all(point >= np.asarray(a['source_box_half_open'])[:2])
+                and np.all(point <= np.asarray(a['source_box_half_open'])[2:])
+                for a in assets
+            ):
+                continue
+            x, y = np.rint(point).astype(int)
+            if not (0 <= x < original.shape[1] and 0 <= y < original.shape[0]):
+                continue
+            tile = original[max(0, y - 2) : y + 3, max(0, x - 2) : x + 3]
+            if tile.size:
+                supported.append(bool(np.any(np.linalg.norm(tile.astype(float) - pigment, axis=2) < 55)))
+        candidate['original_external_stroke_support'] = {
+            'samples': len(supported),
+            'near_colour_fraction': float(np.mean(supported)) if supported else None,
+            'note': 'Quality hint only; occlusion and source identity still need visual inspection',
+        }
+    matching = {
+        'protocol': 'source_external_connection_completion.1',
+        'task': 'Select existing recoveries of these newly frozen external SOURCE paths.',
+        'source_objects': extra['objects'],
+        'candidates': candidates,
+        'rules': [
+            'These source identities were observed from ORIGINAL before native paths were shown.',
+            'Compare actual original curvature, endpoints and visible complete extent. Keep one recovery of a physical shaft; complementary head/shaft pieces may coexist.',
+            'External paths cannot be consumed by an image. Do not edit geometry, paint, heads, image pixels, or unrelated routes.',
+            'Only listed native IDs may be assigned. Preserve uncertain content. If no recovery is usable, record incomplete rather than inventing one.',
+        ],
+        'output': {
+            'objects': [
+                {
+                    'id': 'S1',
+                    'candidate_ids': list(local_aliases)[:2],
+                    'keep_ids': list(local_aliases)[:1],
+                    'status': 'resolved|incomplete|uncertain',
+                    'reason': 'original path and actual native quality',
+                }
+            ],
+            'unassigned': [
+                {
+                    'candidate_id': next(iter(local_aliases)),
+                    'classification': 'context|unsupported|uncertain',
+                    'reason': 'source evidence',
+                }
+            ],
+        },
+    }
+    return matching
+
+
 def repair(inventory, mapping, aliases, assets, images, source, box, scale, folder, runtime, save, *, maximum=2):
     from .source_inventory import bounds, summary, validate_inventory
     from .source_mapping import select_mapping
@@ -262,61 +322,9 @@ def repair(inventory, mapping, aliases, assets, images, source, box, scale, fold
                 located.save(located_path)
                 detail_images.append((label + '; only locally eligible candidate ID labels', located_path))
             candidates = [summary(row, key, local_box, local_scale) for key, row in local_aliases.items()]
-            for candidate in candidates:
-                row = local_aliases[candidate['id']]
-                colour = row['style'].get('stroke', row['style'].get('color'))
-                if not isinstance(colour, str) or len(colour) != 7:
-                    continue
-                pigment = np.array([int(colour[i : i + 2], 16) for i in (1, 3, 5)])
-                supported = []
-                for point in row['points']:
-                    if any(
-                        np.all(point >= np.asarray(a['source_box_half_open'])[:2])
-                        and np.all(point <= np.asarray(a['source_box_half_open'])[2:])
-                        for a in assets
-                    ):
-                        continue
-                    x, y = np.rint(point).astype(int)
-                    if not (0 <= x < original.shape[1] and 0 <= y < original.shape[0]):
-                        continue
-                    tile = original[max(0, y - 2) : y + 3, max(0, x - 2) : x + 3]
-                    if tile.size:
-                        supported.append(bool(np.any(np.linalg.norm(tile.astype(float) - pigment, axis=2) < 55)))
-                candidate['original_external_stroke_support'] = {
-                    'samples': len(supported),
-                    'near_colour_fraction': float(np.mean(supported)) if supported else None,
-                    'note': 'Quality hint only; occlusion and source identity still need visual inspection',
-                }
-            matching = {
-                'protocol': 'source_external_connection_completion.1',
-                'task': 'Select existing recoveries of these newly frozen external SOURCE paths.',
-                'source_objects': extra['objects'],
-                'candidates': candidates,
-                'rules': [
-                    'These source identities were observed from ORIGINAL before native paths were shown.',
-                    'Compare actual original curvature, endpoints and visible complete extent. Keep one recovery of a physical shaft; complementary head/shaft pieces may coexist.',
-                    'External paths cannot be consumed by an image. Do not edit geometry, paint, heads, image pixels, or unrelated routes.',
-                    'Only listed native IDs may be assigned. Preserve uncertain content. If no recovery is usable, record incomplete rather than inventing one.',
-                ],
-                'output': {
-                    'objects': [
-                        {
-                            'id': 'S1',
-                            'candidate_ids': list(local_aliases)[:2],
-                            'keep_ids': list(local_aliases)[:1],
-                            'status': 'resolved|incomplete|uncertain',
-                            'reason': 'original path and actual native quality',
-                        }
-                    ],
-                    'unassigned': [
-                        {
-                            'candidate_id': next(iter(local_aliases)),
-                            'classification': 'context|unsupported|uncertain',
-                            'reason': 'source evidence',
-                        }
-                    ],
-                },
-            }
+            matching = match_candidates(
+                assets=assets, candidates=candidates, extra=extra, local_aliases=local_aliases, original=original
+            )
             selected, n = select_mapping(
                 observer,
                 directory,

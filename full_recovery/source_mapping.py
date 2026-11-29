@@ -1,6 +1,6 @@
 """Ask which native parts realise each observed source object, in bounded batches."""
 
-from typing import Any, Dict, List, Optional, Sequence, Set
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
@@ -70,6 +70,52 @@ def merge_mapping_receipt(target: Dict[str, Any], row: Dict[str, Any]) -> None:
     else:
         target['status'] = 'uncertain'
     target['reason'] += '; residual: ' + row['reason']
+
+
+def map_groups(*, aliases: Any, groups: Any, objects: Any, request: Any, runtime: Any) -> Tuple[int, Any]:
+    """Ask for the mapping of each group with two workers; return the number of calls and the merged result."""
+    calls = 0
+    all_results = []
+    with ThreadPoolExecutor(
+        max_workers=max(1, min(2, int(getattr(runtime, 'config', {}).get('mapping_workers', 2))))
+    ) as pool:
+        futures = [pool.submit(request, i, targets, keys) for i, (targets, keys) in enumerate(groups)]
+        for future in futures:
+            all_results.append(future.result())
+            calls += 1
+    table = {o['id']: dict(o) for result in all_results for o in result['objects']}
+    assigned = {k for row in table.values() for k in row['candidate_ids']}
+    remaining = [k for k in aliases if k not in assigned]
+    # Nothing is excluded because it failed a geometric window: the residual
+    # batches see the full frozen source inventory with a bounded native list.
+    final_unassigned = {}
+    for start in range(0, len(remaining), 48):
+        result = request(start // 48, objects, set(remaining[start : start + 48]), residual=True, previous=table)
+        calls += 1
+        for row in result['objects']:
+            if not row['candidate_ids']:
+                continue
+            target = table[row['id']]
+            merge_mapping_receipt(target, row)
+        final_unassigned.update({u['candidate_id']: u for u in result['unassigned']})
+        all_results.append(result)
+    assigned = {k for row in table.values() for k in row['candidate_ids']}
+    unassigned = []
+    for key in aliases:
+        if key in assigned:
+            continue
+        if key not in final_unassigned:
+            raise ValueError('Missing final native receipt: ' + key)
+        unassigned.append(final_unassigned[key])
+    for key in assigned:
+        users = [r for r in table.values() if key in r['candidate_ids']]
+        if len({key in r['keep_ids'] for r in users}) > 1:
+            for row in users:
+                row['keep_ids'] = list(dict.fromkeys([*row['keep_ids'], key]))
+                row['status'] = 'incomplete'
+                row['reason'] += '; shared native decision conflicted; preserved for source review'
+    result = {'objects': list(table.values()), 'unassigned': unassigned}
+    return calls, result
 
 
 def select_mapping(runtime, local, prompt, images, objects, aliases, assets, box, scale):
@@ -240,46 +286,6 @@ def select_mapping(runtime, local, prompt, images, objects, aliases, assets, box
         )
         return result
 
-    calls = 0
-    all_results = []
-    with ThreadPoolExecutor(
-        max_workers=max(1, min(2, int(getattr(runtime, 'config', {}).get('mapping_workers', 2))))
-    ) as pool:
-        futures = [pool.submit(request, i, targets, keys) for i, (targets, keys) in enumerate(groups)]
-        for future in futures:
-            all_results.append(future.result())
-            calls += 1
-    table = {o['id']: dict(o) for result in all_results for o in result['objects']}
-    assigned = {k for row in table.values() for k in row['candidate_ids']}
-    remaining = [k for k in aliases if k not in assigned]
-    # Nothing is excluded because it failed a geometric window: the residual
-    # batches see the full frozen source inventory with a bounded native list.
-    final_unassigned = {}
-    for start in range(0, len(remaining), 48):
-        result = request(start // 48, objects, set(remaining[start : start + 48]), residual=True, previous=table)
-        calls += 1
-        for row in result['objects']:
-            if not row['candidate_ids']:
-                continue
-            target = table[row['id']]
-            merge_mapping_receipt(target, row)
-        final_unassigned.update({u['candidate_id']: u for u in result['unassigned']})
-        all_results.append(result)
-    assigned = {k for row in table.values() for k in row['candidate_ids']}
-    unassigned = []
-    for key in aliases:
-        if key in assigned:
-            continue
-        if key not in final_unassigned:
-            raise ValueError('Missing final native receipt: ' + key)
-        unassigned.append(final_unassigned[key])
-    for key in assigned:
-        users = [r for r in table.values() if key in r['candidate_ids']]
-        if len({key in r['keep_ids'] for r in users}) > 1:
-            for row in users:
-                row['keep_ids'] = list(dict.fromkeys([*row['keep_ids'], key]))
-                row['status'] = 'incomplete'
-                row['reason'] += '; shared native decision conflicted; preserved for source review'
-    result = {'objects': list(table.values()), 'unassigned': unassigned}
+    calls, result = map_groups(aliases=aliases, groups=groups, objects=objects, request=request, runtime=runtime)
     validate_mapping(result, objects, aliases, assets)
     return result, calls

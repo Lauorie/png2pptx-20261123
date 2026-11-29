@@ -2,13 +2,57 @@
 
 import argparse
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 
 def composition_rows(scene: Dict[str, Any], plan: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Remove registered duplicates without changing the supplied typography."""
     dropped = set(plan.get('drop_text_ids', ()))
     return [row for row in scene['texts'] if row['id'] not in dropped]
+
+
+def preview_and_repair(
+    *,
+    args: Any,
+    config: Any,
+    grounded_ids: Any,
+    original_ids: Any,
+    rows: Any,
+    select_native_text: Any,
+    text_options: Any,
+) -> Tuple[Any, Any]:
+    """Lay out a preview of every row and repair the rows whose preview does not fit."""
+    from full_recovery.math_alphabets import preview_row
+    from shape_integration.texts import equation_recovery
+    from shape_integration.texts.layout import fit
+
+    repaired = {row['id']: row for row in rows if row['id'] in grounded_ids}
+    preview_repairs = []
+    for row in rows:
+        measurement = row.get('layout', {}).get('measurement', {})
+        if (
+            row.get('kind') != 'formula'
+            or not measurement.get('preview_degraded')
+            or measurement.get('math_alphabet_fallback')
+            or not preview_row(row)[1]
+        ):
+            continue
+        metric = equation_recovery.runs_preview(row, args.output / 'formula_preview_repair')
+        repaired[row['id']] = fit(row, metric, text_options(config)['font_fit_fraction'])
+        preview_repairs.append(
+            {
+                'text_id': row['id'],
+                'glyph_changes': metric['math_alphabet_fallback'],
+                'native_formula_and_source_box_unchanged': True,
+                'preview_remains_explicitly_degraded': True,
+            }
+        )
+    select_native_text(
+        args.text_scene.with_name('text.pptx'),
+        args.output / 'text.pptx',
+        [r for r in rows if r['id'] in original_ids and r['id'] not in repaired],
+    )
+    return preview_repairs, repaired
 
 
 def paint_text_on_base(*, args: argparse.Namespace, p: argparse.ArgumentParser, root: Path) -> None:
@@ -169,38 +213,14 @@ def paint_text_on_base(*, args: argparse.Namespace, p: argparse.ArgumentParser, 
         retained_images(args.paint_on_base, scene['source_size']),
         glyph_native=glyph_native,
     )
-    # Fix known degraded fallback glyphs without new recognition. Native
-    # formula semantics and source boxes stay fixed; other labels retain
-    # their supplied native objects and metrics.
-    from full_recovery.math_alphabets import preview_row
-    from shape_integration.texts import equation_recovery
-    from shape_integration.texts.layout import fit
-
-    repaired = {row['id']: row for row in rows if row['id'] in grounded_ids}
-    preview_repairs = []
-    for row in rows:
-        measurement = row.get('layout', {}).get('measurement', {})
-        if (
-            row.get('kind') != 'formula'
-            or not measurement.get('preview_degraded')
-            or measurement.get('math_alphabet_fallback')
-            or not preview_row(row)[1]
-        ):
-            continue
-        metric = equation_recovery.runs_preview(row, args.output / 'formula_preview_repair')
-        repaired[row['id']] = fit(row, metric, text_options(config)['font_fit_fraction'])
-        preview_repairs.append(
-            {
-                'text_id': row['id'],
-                'glyph_changes': metric['math_alphabet_fallback'],
-                'native_formula_and_source_box_unchanged': True,
-                'preview_remains_explicitly_degraded': True,
-            }
-        )
-    select_native_text(
-        args.text_scene.with_name('text.pptx'),
-        args.output / 'text.pptx',
-        [r for r in rows if r['id'] in original_ids and r['id'] not in repaired],
+    preview_repairs, repaired = preview_and_repair(
+        args=args,
+        config=config,
+        grounded_ids=grounded_ids,
+        original_ids=original_ids,
+        rows=rows,
+        select_native_text=select_native_text,
+        text_options=text_options,
     )
     if repaired:
         from shape_integration.texts.export import write as append_repaired

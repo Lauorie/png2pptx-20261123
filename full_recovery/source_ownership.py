@@ -5,6 +5,7 @@ of predictions. A local batch replaces many pairwise votes, and every candidate
 receives an explicit receipt, including those left outside the shape scope.
 """
 
+from typing import Any, Dict, Tuple
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
@@ -19,6 +20,41 @@ from .source_mapping_validation import validate_mapping  # noqa: F401  older mod
 from .source_mapping import detail_coordinates, merge_mapping_receipt, select_mapping  # noqa: F401  older modules import them from here
 import functools
 from .source_review_scope import PROTOCOL, review_scope, review_scope_safely  # noqa: F401  older modules import them from here
+
+
+def review_scopes(*, assets: Any, clean: Any, image_contains: Any, rows: Any, scene: Dict[str, Any]) -> Tuple[Any, Any]:
+    """Split the rows into the regions to review and the rows outside every shape or image scope."""
+    regions, outside = scopes(rows, clean.size, scene)
+    # Image replacement proposals are candidates, never a pre-review delete.
+    # Review only the proposed native users; other arrow-only content remains
+    # outside shape/image ownership and travels unchanged into the union.
+    for asset_index, asset in enumerate(assets):
+        if asset.get('role') == 'background':
+            continue
+        proposed = set(asset.get('replace_arrows', []))
+        selected = [r for r in outside if r['key'] in proposed or image_contains(r, asset)]
+        if not selected:
+            continue
+        b = np.array(asset['source_box_half_open'], float)
+        rb = np.array([bounds(r) for r in selected])
+        q = np.r_[
+            np.maximum(0, np.minimum(b[:2], rb[:, :2].min(0)) - 16),
+            np.minimum(clean.size, np.maximum(b[2:], rb[:, 2:].max(0)) + 17),
+        ]
+        regions.append({'id': 'image_scope_%03d' % asset_index, 'box': q, 'rows': selected, 'context_keys': set()})
+        used = {r['id'] for r in selected}
+        outside = [r for r in outside if r['id'] not in used]
+    for region in regions:
+        keys = {key for row in region['rows'] for key in row.get('endpoint_nodes', ()) if key in scene['parts']}
+        region['context_keys'] = keys
+        boxes = [np.asarray(scene['parts'][key]['bbox_2d'], float) for key in keys]
+        if boxes:
+            boxes = np.asarray(boxes)
+            region['box'] = np.r_[
+                np.maximum(0, np.minimum(region['box'][:2], boxes[:, :2].min(0) - 8)),
+                np.minimum(clean.size, np.maximum(region['box'][2:], boxes[:, 2:].max(0) + 9)),
+            ]
+    return outside, regions
 
 
 def review(scene, styles, rows, source, shape_pptx, arrow_pptx, folder, runtime, *, assets=(), texts=()):
@@ -66,36 +102,7 @@ def review(scene, styles, rows, source, shape_pptx, arrow_pptx, folder, runtime,
     pixel_bundles = resolve_pixel_bundles(scene, rows, clean)
     save(folder / 'source_pixel_bundles.json', {**pixel_bundles, 'claimed_ids': sorted(pixel_bundles['claimed_ids'])})
     rows = [r for r in rows if r['id'] not in pixel_bundles['claimed_ids']]
-    regions, outside = scopes(rows, clean.size, scene)
-    # Image replacement proposals are candidates, never a pre-review delete.
-    # Review only the proposed native users; other arrow-only content remains
-    # outside shape/image ownership and travels unchanged into the union.
-    for asset_index, asset in enumerate(assets):
-        if asset.get('role') == 'background':
-            continue
-        proposed = set(asset.get('replace_arrows', []))
-        selected = [r for r in outside if r['key'] in proposed or image_contains(r, asset)]
-        if not selected:
-            continue
-        b = np.array(asset['source_box_half_open'], float)
-        rb = np.array([bounds(r) for r in selected])
-        q = np.r_[
-            np.maximum(0, np.minimum(b[:2], rb[:, :2].min(0)) - 16),
-            np.minimum(clean.size, np.maximum(b[2:], rb[:, 2:].max(0)) + 17),
-        ]
-        regions.append({'id': 'image_scope_%03d' % asset_index, 'box': q, 'rows': selected, 'context_keys': set()})
-        used = {r['id'] for r in selected}
-        outside = [r for r in outside if r['id'] not in used]
-    for region in regions:
-        keys = {key for row in region['rows'] for key in row.get('endpoint_nodes', ()) if key in scene['parts']}
-        region['context_keys'] = keys
-        boxes = [np.asarray(scene['parts'][key]['bbox_2d'], float) for key in keys]
-        if boxes:
-            boxes = np.asarray(boxes)
-            region['box'] = np.r_[
-                np.maximum(0, np.minimum(region['box'][:2], boxes[:, :2].min(0) - 8)),
-                np.minimum(clean.size, np.maximum(region['box'][2:], boxes[:, 2:].max(0) + 9)),
-            ]
+    outside, regions = review_scopes(assets=assets, clean=clean, image_contains=image_contains, rows=rows, scene=scene)
     choices = [*image_interiors['choices'], *straight_routes['choices'], *pixel_bundles['choices']]
     receipts = [*image_interiors['receipts'], *straight_routes['receipts'], *pixel_bundles['receipts']]
     unresolved = [

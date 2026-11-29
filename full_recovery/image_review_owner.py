@@ -1,5 +1,6 @@
 """Decide how one owner is shown: kept native, as a native pattern, or as a picture."""
 
+from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 from shapely.geometry import box
@@ -16,6 +17,51 @@ import functools
 from .image_owner_choice import chosen_image_scope, validate_owner_choice, whole_pixel_box  # noqa: F401  older modules import them from here
 from .image_asset_make import ASSET_SCOPE_PROTOCOL, make_image_asset  # noqa: F401  older modules import them from here
 from .part_extent import part_extent
+
+
+def ask_owner_choice(
+    *,
+    foreign: Any,
+    keys: Any,
+    local: Any,
+    preserve_icon_pixels: Any,
+    prompt: Any,
+    registered: Any,
+    runtime: Any,
+    validate: Any,
+) -> Any:
+    """Keep a registered original that has no native alternative; otherwise ask the reviewer and validate the reply."""
+    if preserve_icon_pixels and registered and not keys and not foreign:
+        # There is no native alternative to vote on. The registered
+        # original supplies the target pixels; source ownership later
+        # decides external lines, and only explicit labels are cleaned.
+        d = validate(
+            {
+                'action': 'image',
+                'method': 'edit',
+                'role': 'icon',
+                'reason': 'Registered source image has no native competitor or foreign foreground',
+                'replace_parts': [],
+                'replace_arrows': [],
+                'foreground_parts': [],
+                'edit_target': registered[0].get('keep') or registered[0].get('target') or '原始图形',
+                'remove_overlays': [],
+            }
+        )
+        d['model_call_skipped'] = 'no_representation_choice'
+    else:
+        d = runtime.call(
+            local / 'calls',
+            'review',
+            '只根据给定图像做一次选择，返回JSON。',
+            prompt,
+            [('Source and current native', local / 'comparison.png')],
+            validate,
+            8192,
+        )
+    if not keys and d['action'] == 'keep_native':
+        d.update(action='unresolved', unresolved=True)
+    return d
 
 
 def review_owner(
@@ -261,36 +307,16 @@ def review_owner(
         transparent_exterior=transparent_exterior,
     )
 
-    if preserve_icon_pixels and registered and not keys and not foreign:
-        # There is no native alternative to vote on. The registered
-        # original supplies the target pixels; source ownership later
-        # decides external lines, and only explicit labels are cleaned.
-        d = validate(
-            {
-                'action': 'image',
-                'method': 'edit',
-                'role': 'icon',
-                'reason': 'Registered source image has no native competitor or foreign foreground',
-                'replace_parts': [],
-                'replace_arrows': [],
-                'foreground_parts': [],
-                'edit_target': registered[0].get('keep') or registered[0].get('target') or '原始图形',
-                'remove_overlays': [],
-            }
-        )
-        d['model_call_skipped'] = 'no_representation_choice'
-    else:
-        d = runtime.call(
-            local / 'calls',
-            'review',
-            '只根据给定图像做一次选择，返回JSON。',
-            prompt,
-            [('Source and current native', local / 'comparison.png')],
-            validate,
-            8192,
-        )
-    if not keys and d['action'] == 'keep_native':
-        d.update(action='unresolved', unresolved=True)
+    d = ask_owner_choice(
+        foreign=foreign,
+        keys=keys,
+        local=local,
+        preserve_icon_pixels=preserve_icon_pixels,
+        prompt=prompt,
+        registered=registered,
+        runtime=runtime,
+        validate=validate,
+    )
     d.update(owner=oid, registry_ids=[a['id'] for a in registered])
     save(local / 'decision.json', d)
     if d['action'] == 'image':
