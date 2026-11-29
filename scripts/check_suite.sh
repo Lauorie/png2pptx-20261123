@@ -10,6 +10,8 @@ set -uo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 PYTHON="${PNG2PPTX_CPU_ENV:-/opt/shape-cpu}/bin/python"
 [ -x "$PYTHON" ] || PYTHON=python
+# The renderer wrappers start with "#!/usr/bin/env python3"; a fresh machine has no python3 on PATH.
+case "$PYTHON" in /*) export PATH="$(dirname "$PYTHON"):$PATH" ;; esac
 LOG=$(mktemp); NOW=$(mktemp)
 trap 'rm -f "$LOG" "$NOW"' EXIT
 cd "$REPO" || exit 2
