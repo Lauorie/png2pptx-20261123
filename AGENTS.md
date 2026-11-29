@@ -47,6 +47,7 @@ python -m pytest tests_text_backend -q -p no:cacheprovider  # 文字分支的测
 | --- | --- |
 | 把顶层定义搬到新模块 | `python scripts/move_definitions.py 包目录 源模块 新模块 "docstring" 名字...` |
 | 给旧函数补类型注解 | 先记录：`PYTHONPATH=scripts OBSERVE_TYPES_OUT=/tmp/observed.json python -m pytest tests -p observe_types`；再应用：`python scripts/annotate_observed.py /tmp/observed.json --write`，然后跑 `scripts/normalize.py`。只补"测试里观察到的类型唯一确定"的函数；补上的是下界，发现偏窄就改宽。文件因此超过 400 行时撤回该文件。 |
+| 找长函数里能安全搬出的片段 | `python scripts/lift_survey.py 文件 函数`：在临时副本上逐个试 `lift.py span`，列出被接受的片段及其输入输出，不改文件。默认只列输入不超过 10 个的；输入很多的片段搬出去只是变短，并不更好读，宁可选小一点、接口窄的。 |
 | 把内层函数提成顶层函数 | `python scripts/lift.py closure 文件 外层函数 内层函数 新名字`。内层函数可以在分支里；在循环里时，只有"定义之后、同一轮之内、只被调用不被传走"才接受。循环体里有内层函数时先用它，再用 `loop`。 |
 | 把"总是 return 的分支"抽成函数 | `python scripts/lift.py branch 文件 函数 行号 新名字` |
 | 把连续几条语句抽成函数 | `python scripts/lift.py span 文件 函数 首行 末行 新名字` |
