@@ -253,7 +253,9 @@ class Editor:
         self.config['base_url'] = image_edit_base(self.config['base_url'])
         self.slots = threading.BoundedSemaphore(config.get('concurrency', 2))
 
-    def edit(self, crop, prompt, output, *, role='background'):
+    def edit(
+        self, crop: Image.Image, prompt: Dict[str, Any], output: Path, *, role: str = 'background'
+    ) -> Dict[str, Any]:
         import requests
 
         config = self.config

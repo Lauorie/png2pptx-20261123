@@ -4,7 +4,7 @@ Future backend freezes record the source occurrence recovery policy separately
 in source_provenance.json; active and historical freezes stay unchanged.
 """
 
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import argparse
 import os
@@ -114,7 +114,9 @@ def load_backend(root):
 
     original_write = export.write
 
-    def write_native_frames(rows, size, path, base=None):
+    def write_native_frames(
+        rows: List[Any], size: List[Any], path: Path, base: Optional[Path] = None
+    ) -> Dict[str, Any]:
         result = original_write(rows, size, path, base)
         result['native_frame_normalizations'] = normalize_native_text_frames(path, size, texts=rows)
         return result
