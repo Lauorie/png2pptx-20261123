@@ -1,5 +1,6 @@
 """All-candidate shape refinement, independent local checks and model-selected discovery."""
 
+from typing import Any, Dict, Optional
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import copy
@@ -178,63 +179,8 @@ class FullImageRunner(RefinementSteps, DiscoverySteps):
         return result
 
 
-def main(argv=None):
-    from datetime import datetime
-    import fcntl
-
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--seed-run', type=Path)
-    p.add_argument('--output', type=Path, required=True)
-    p.add_argument('--resume', action='store_true')
-    p.add_argument('--segment')
-    p.add_argument('--base-url', default='http://10.102.252.163:10088/v1')
-    p.add_argument('--model', default='GLM-5.3-Flash')
-    p.add_argument('--workers', type=int, default=12)
-    p.add_argument('--plan-batch-size', type=int, default=8)
-    p.add_argument('--context-rounds', type=int, default=2)
-    p.add_argument('--correction-rounds', type=int, default=1)
-    p.add_argument('--error-retries', type=int, default=1)
-    p.add_argument('--coverage-rounds', type=int, default=2)
-    p.add_argument('--discovery-depth', type=int, default=2)
-    p.add_argument('--export-every', type=int, default=4)
-    p.add_argument(
-        '--max-tokens',
-        type=int,
-        default=150000,
-        help='One uniform output budget for every model stage, including thinking.',
-    )
-    p.add_argument('--crop-scale', type=float, default=3)
-    p.add_argument('--crop-max-edge', type=int, default=2048)
-    args = p.parse_args(argv)
-    if min(args.workers, args.plan_batch_size, args.export_every, args.max_tokens) < 1:
-        p.error('Positive execution sizes required')
-    if (
-        min(args.context_rounds, args.correction_rounds, args.error_retries, args.coverage_rounds, args.discovery_depth)
-        < 0
-    ):
-        p.error('Budgets must be nonnegative')
-    Crop.from_model([0, 0, 10, 10], [2048, 2048]).scaled(args.crop_scale, args.crop_max_edge)
-    root = args.output.resolve()
-    previous = None
-    if args.resume:
-        previous = json.loads((root / 'manifest.json').read_text())
-        args.segment = args.segment or 'resume_' + datetime.now().strftime('%Y%m%d_%H%M%S')
-        if not args.segment or any(not (c.isalnum() or c in '_-') for c in args.segment):
-            p.error('Invalid segment ID')
-        if not args.seed_run:
-            args.seed_run = Path(previous['seed_run'])
-    else:
-        if not args.seed_run:
-            p.error('--seed-run is required for a fresh run')
-        if args.segment:
-            p.error('--segment is reserved for continuation')
-        root.mkdir(parents=True, exist_ok=False)
-    run_lock = (root / 'run.lock').open('a+')
-    try:
-        fcntl.flock(run_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        raise RuntimeError('Another controller already holds this run lock')
-    seed = args.seed_run.resolve()
+def run_configured(*, args: Any, previous: Any, root: Path, seed: Optional[Dict[str, Any]]) -> None:
+    """Check the model endpoint, then run the stages of the configured job under its root."""
     project = Path(__file__).resolve().parents[1]
     with httpx.Client(trust_env=False, timeout=20) as session:
         response = session.get(args.base_url.rstrip('/') + '/models')
@@ -373,6 +319,66 @@ def main(argv=None):
                 )
             global_status('running')
     global_status('ended')
+
+
+def main(argv=None):
+    from datetime import datetime
+    import fcntl
+
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--seed-run', type=Path)
+    p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--resume', action='store_true')
+    p.add_argument('--segment')
+    p.add_argument('--base-url', default='http://10.102.252.163:10088/v1')
+    p.add_argument('--model', default='GLM-5.3-Flash')
+    p.add_argument('--workers', type=int, default=12)
+    p.add_argument('--plan-batch-size', type=int, default=8)
+    p.add_argument('--context-rounds', type=int, default=2)
+    p.add_argument('--correction-rounds', type=int, default=1)
+    p.add_argument('--error-retries', type=int, default=1)
+    p.add_argument('--coverage-rounds', type=int, default=2)
+    p.add_argument('--discovery-depth', type=int, default=2)
+    p.add_argument('--export-every', type=int, default=4)
+    p.add_argument(
+        '--max-tokens',
+        type=int,
+        default=150000,
+        help='One uniform output budget for every model stage, including thinking.',
+    )
+    p.add_argument('--crop-scale', type=float, default=3)
+    p.add_argument('--crop-max-edge', type=int, default=2048)
+    args = p.parse_args(argv)
+    if min(args.workers, args.plan_batch_size, args.export_every, args.max_tokens) < 1:
+        p.error('Positive execution sizes required')
+    if (
+        min(args.context_rounds, args.correction_rounds, args.error_retries, args.coverage_rounds, args.discovery_depth)
+        < 0
+    ):
+        p.error('Budgets must be nonnegative')
+    Crop.from_model([0, 0, 10, 10], [2048, 2048]).scaled(args.crop_scale, args.crop_max_edge)
+    root = args.output.resolve()
+    previous = None
+    if args.resume:
+        previous = json.loads((root / 'manifest.json').read_text())
+        args.segment = args.segment or 'resume_' + datetime.now().strftime('%Y%m%d_%H%M%S')
+        if not args.segment or any(not (c.isalnum() or c in '_-') for c in args.segment):
+            p.error('Invalid segment ID')
+        if not args.seed_run:
+            args.seed_run = Path(previous['seed_run'])
+    else:
+        if not args.seed_run:
+            p.error('--seed-run is required for a fresh run')
+        if args.segment:
+            p.error('--segment is reserved for continuation')
+        root.mkdir(parents=True, exist_ok=False)
+    run_lock = (root / 'run.lock').open('a+')
+    try:
+        fcntl.flock(run_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise RuntimeError('Another controller already holds this run lock')
+    seed = args.seed_run.resolve()
+    run_configured(args=args, previous=previous, root=root, seed=seed)
     print('FULL RUN ENDED ' + str(root), flush=True)
 
 

@@ -167,6 +167,38 @@ def validate(
     return value
 
 
+def draw_alias_labels(*, aliases: Any, native: Any, panel: Any, source: Path) -> None:
+    """Draw the alias of every proposed text box on the review panel."""
+    draw = ImageDraw.Draw(panel)
+    for i, (ident, row) in enumerate(aliases.items()):
+        b = np.asarray(row['bbox_2d'])
+        span = b[2:] - b[:2] + 1
+        pad = max(20.0, 1.2 * max(span))
+        box = tuple(
+            np.r_[np.maximum(0, np.floor(b[:2] - pad)), np.minimum(source.size, np.ceil(b[2:] + pad + 1))].astype(int)
+        )
+        left = (i % 2) * 480
+        top = (i // 2) * 210
+        for column, (label, im) in enumerate((('CLEAN', source), ('NATIVE without text', native))):
+            crop = im.crop(box)
+            crop.thumbnail((230, 178), Image.Resampling.LANCZOS)
+            # Scale up too: an isolated glyph must remain readable.
+            ratio = min(230 / crop.width, 178 / crop.height)
+            crop = crop.resize(
+                (max(1, round(crop.width * ratio)), max(1, round(crop.height * ratio))), Image.Resampling.LANCZOS
+            )
+            panel.paste(crop, (left + column * 240, top + 24))
+            sx, sy = crop.width / (box[2] - box[0]), crop.height / (box[3] - box[1])
+            target = [
+                left + column * 240 + (b[0] - box[0] - 2) * sx,
+                top + 24 + (b[1] - box[1] - 2) * sy,
+                left + column * 240 + (b[2] - box[0] + 3) * sx,
+                top + 24 + (b[3] - box[1] + 3) * sy,
+            ]
+            draw.rectangle(target, outline='#D020D0', width=1)
+            draw.text((left + column * 240 + 3, top + 4), ident + ' ' + label, fill='black')
+
+
 def review_proposals(
     *,
     additions: Any,
@@ -189,36 +221,7 @@ def review_proposals(
         local.mkdir(exist_ok=True)
         aliases = {'C%d' % (i + 1): row for i, row in enumerate(batch)}
         panel = Image.new('RGB', (960, math.ceil(len(batch) / 2) * 210), 'white')
-        draw = ImageDraw.Draw(panel)
-        for i, (ident, row) in enumerate(aliases.items()):
-            b = np.asarray(row['bbox_2d'])
-            span = b[2:] - b[:2] + 1
-            pad = max(20.0, 1.2 * max(span))
-            box = tuple(
-                np.r_[np.maximum(0, np.floor(b[:2] - pad)), np.minimum(source.size, np.ceil(b[2:] + pad + 1))].astype(
-                    int
-                )
-            )
-            left = (i % 2) * 480
-            top = (i // 2) * 210
-            for column, (label, im) in enumerate((('CLEAN', source), ('NATIVE without text', native))):
-                crop = im.crop(box)
-                crop.thumbnail((230, 178), Image.Resampling.LANCZOS)
-                # Scale up too: an isolated glyph must remain readable.
-                ratio = min(230 / crop.width, 178 / crop.height)
-                crop = crop.resize(
-                    (max(1, round(crop.width * ratio)), max(1, round(crop.height * ratio))), Image.Resampling.LANCZOS
-                )
-                panel.paste(crop, (left + column * 240, top + 24))
-                sx, sy = crop.width / (box[2] - box[0]), crop.height / (box[3] - box[1])
-                target = [
-                    left + column * 240 + (b[0] - box[0] - 2) * sx,
-                    top + 24 + (b[1] - box[1] - 2) * sy,
-                    left + column * 240 + (b[2] - box[0] + 3) * sx,
-                    top + 24 + (b[3] - box[1] + 3) * sy,
-                ]
-                draw.rectangle(target, outline='#D020D0', width=1)
-                draw.text((left + column * 240 + 3, top + 4), ident + ' ' + label, fill='black')
+        draw_alias_labels(aliases=aliases, native=native, panel=panel, source=source)
         panel.save(local / 'source_native.png')
         try:
             value = runtime.call(

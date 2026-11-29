@@ -165,6 +165,25 @@ def contour_samples(part: Dict[str, Any]) -> Tuple[Any, ...]:
     return pts, normals, float(cum[-1] / n)
 
 
+def stroke_support(*, offsets: Any, profiles: Any, pts: Any, stroke: Any, valid: Any, widths: Any) -> np.ndarray:
+    """Which sampled points show the stroke colour within its measured width."""
+    support = np.zeros(len(pts), bool)
+    if stroke:
+        dist = np.linalg.norm(profiles - rgb(stroke), axis=2)
+        hit = dist < max(32, 0.25 * np.linalg.norm(rgb(stroke) - np.array([255, 255, 255])))
+        for i, row in enumerate(hit):
+            if not valid[i]:
+                continue
+            runs = np.where(np.diff(np.r_[False, row, False].astype(int)))[0].reshape(-1, 2)
+            runs = [(a, b) for a, b in runs if a > 0 and b < len(offsets)]
+            if runs:
+                a, b = min(runs, key=lambda ab: abs((offsets[ab[0]] + offsets[ab[1] - 1]) / 2))
+                if abs((offsets[a] + offsets[b - 1]) / 2) < 5:
+                    widths.append((b - a) * 0.5)
+                    support[i] = True
+    return support
+
+
 def estimate(image, part, excluded, options):
     arr = np.asarray(image)
     w, h = image.size
@@ -217,20 +236,7 @@ def estimate(image, part, excluded, options):
         stroke = cp[0]['color'] if cp else None
         coverage = float(np.mean(np.max(dist[valid, 5:-5], axis=1) > 20)) if valid.any() else 0.0
     widths = []
-    support = np.zeros(len(pts), bool)
-    if stroke:
-        dist = np.linalg.norm(profiles - rgb(stroke), axis=2)
-        hit = dist < max(32, 0.25 * np.linalg.norm(rgb(stroke) - np.array([255, 255, 255])))
-        for i, row in enumerate(hit):
-            if not valid[i]:
-                continue
-            runs = np.where(np.diff(np.r_[False, row, False].astype(int)))[0].reshape(-1, 2)
-            runs = [(a, b) for a, b in runs if a > 0 and b < len(offsets)]
-            if runs:
-                a, b = min(runs, key=lambda ab: abs((offsets[ab[0]] + offsets[ab[1] - 1]) / 2))
-                if abs((offsets[a] + offsets[b - 1]) / 2) < 5:
-                    widths.append((b - a) * 0.5)
-                    support[i] = True
+    support = stroke_support(offsets=offsets, profiles=profiles, pts=pts, stroke=stroke, valid=valid, widths=widths)
     width = round(float(np.median(widths)), 2) if widths else 1.5
     width = float(np.clip(width, 0.5, 12))
     sm = median_filter(support, size=3, mode='wrap' if closed else 'nearest')

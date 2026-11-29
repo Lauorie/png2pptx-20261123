@@ -198,6 +198,35 @@ def configure_branch_runs(
     return external_arrows, settings
 
 
+def install_sam_backend(*, project: Any, run: Any, text_source: Any) -> Path:
+    """Copy the arrow SAM backend into the run and return its folder."""
+    sam_source = text_source.parent / 'arrow_sam_ckpt_20261015'
+    sam_backend = run / 'backends/arrow_sam'
+    sam_backend.mkdir()
+    for name in ('server.py', 'engine.py', 'verify_assets.py'):
+        shutil.copy2(sam_source / 'sam_service' / name, sam_backend / name)
+    sam_config = read(sam_source / 'runs/full40_best_20261016_111338/config.json')
+    sam_repo = project / 'deploy/sam/vendor/sam3'
+    sam_config.update(
+        training_run=str(project / 'deploy/sam'),
+        sam_repository=str(sam_repo),
+        dataset_manifest=str(project / 'deploy/sam/categories.json'),
+        checkpoint_path=str(project / 'weights/sam3_best_epoch7/best.pt'),
+    )
+    for name, asset in sam_config['runtime_assets'].items():
+        asset['path'] = str(sam_repo / name)
+    for name in ('baseline_run', 'comparison_runs'):
+        sam_config.pop(name, None)
+    sam_config.update(host='127.0.0.1', port=18107)
+    # The frozen model/runtime are input assets; no prior predictions or GLM
+    # outputs are copied or consulted by any stage in this run.
+    sam_manifest = sam_backend / 'dataset_manifest.json'
+    shutil.copy2(sam_config['dataset_manifest'], sam_manifest)
+    sam_config['dataset_manifest'] = str(sam_manifest)
+    save(sam_backend / 'config.json', sam_config)
+    return sam_backend
+
+
 def prepare(project, args):
     if getattr(args, 'arrow_code_run', None) and getattr(args, 'arrow_products_run', None):
         raise ValueError('Fresh arrow code and existing arrow products are mutually exclusive')
@@ -264,30 +293,7 @@ def prepare(project, args):
     from .arrow_backend import freeze as freeze_arrow
 
     arrow_config, frozen = freeze_arrow(project, arrow_reference, args.arrow_delivery.resolve(), arrow)
-    sam_source = text_source.parent / 'arrow_sam_ckpt_20261015'
-    sam_backend = run / 'backends/arrow_sam'
-    sam_backend.mkdir()
-    for name in ('server.py', 'engine.py', 'verify_assets.py'):
-        shutil.copy2(sam_source / 'sam_service' / name, sam_backend / name)
-    sam_config = read(sam_source / 'runs/full40_best_20261016_111338/config.json')
-    sam_repo = project / 'deploy/sam/vendor/sam3'
-    sam_config.update(
-        training_run=str(project / 'deploy/sam'),
-        sam_repository=str(sam_repo),
-        dataset_manifest=str(project / 'deploy/sam/categories.json'),
-        checkpoint_path=str(project / 'weights/sam3_best_epoch7/best.pt'),
-    )
-    for name, asset in sam_config['runtime_assets'].items():
-        asset['path'] = str(sam_repo / name)
-    for name in ('baseline_run', 'comparison_runs'):
-        sam_config.pop(name, None)
-    sam_config.update(host='127.0.0.1', port=18107)
-    # The frozen model/runtime are input assets; no prior predictions or GLM
-    # outputs are copied or consulted by any stage in this run.
-    sam_manifest = sam_backend / 'dataset_manifest.json'
-    shutil.copy2(sam_config['dataset_manifest'], sam_manifest)
-    sam_config['dataset_manifest'] = str(sam_manifest)
-    save(sam_backend / 'config.json', sam_config)
+    sam_backend = install_sam_backend(project=project, run=run, text_source=text_source)
     external_arrows, settings = configure_branch_runs(
         args=args,
         arrow_config=arrow_config,

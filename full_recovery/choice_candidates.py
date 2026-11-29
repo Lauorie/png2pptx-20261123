@@ -69,6 +69,62 @@ def add_part_candidate(
     )
 
 
+def add_grouped_line_rows(*, key: Any, lines: Any, p: Any, rows: Any, s: Any) -> None:
+    """Append one candidate row per compound route of the part and one per line left outside every group."""
+    from .compound_routes import terminal_groups
+
+    grouped = set()
+    for a, b, compound in terminal_groups(lines, s.get('width_px') or 1.0):
+        grouped.update((a, b))
+        points = resample([compound.pop('points')])
+        rows.append(
+            {
+                'id': 'shape:' + key + '::subpath' + str(a),
+                'layer': 'shape',
+                'owner': p['object_id'],
+                'key': key + '::subpath' + str(a),
+                'parent_key': key,
+                'keys': [],
+                'refs': [p['object_id'] + '/' + json_part_id(key)],
+                'subpath': a,
+                'subpaths': [a, b],
+                'subpath_count': len(lines),
+                'points': points,
+                'paths': [lines[a], lines[b]],
+                'style': s,
+                'length': float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum()),
+                **compound,
+            }
+        )
+    # A compound can store many independent connections in one native
+    # custom path. Each M-started route gets its own evidence/ownership;
+    # deleting one never deletes its unrelated siblings.
+    for index, line in enumerate(lines):
+        if index in grouped:
+            continue
+        points = resample([line])
+        length = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
+        if length < 4:
+            continue
+        rows.append(
+            {
+                'id': 'shape:' + key + '::subpath' + str(index),
+                'layer': 'shape',
+                'owner': p['object_id'],
+                'key': key + '::subpath' + str(index),
+                'parent_key': key,
+                'keys': [],
+                'refs': [p['object_id'] + '/' + json_part_id(key)],
+                'subpath': index,
+                'subpath_count': len(lines),
+                'points': points,
+                'heads': ['none', 'none'],
+                'style': s,
+                'length': length,
+            }
+        )
+
+
 def candidates_of_part(*, key: Any, p: Any, rows: Any, scene: Dict[str, Any], styles: Dict[str, Any]) -> None:
     """One pass of candidates: the candidate rows one scene part contributes."""
     s = styles.get(key, {})
@@ -189,58 +245,7 @@ def candidates_of_part(*, key: Any, p: Any, rows: Any, scene: Dict[str, Any], st
                 return
         if any(c[0] not in ('M', 'L', 'C') for c in commands) or sum(c[0] == 'M' for c in commands) != len(lines):
             return
-        from .compound_routes import terminal_groups
-
-        grouped = set()
-        for a, b, compound in terminal_groups(lines, s.get('width_px') or 1.0):
-            grouped.update((a, b))
-            points = resample([compound.pop('points')])
-            rows.append(
-                {
-                    'id': 'shape:' + key + '::subpath' + str(a),
-                    'layer': 'shape',
-                    'owner': p['object_id'],
-                    'key': key + '::subpath' + str(a),
-                    'parent_key': key,
-                    'keys': [],
-                    'refs': [p['object_id'] + '/' + json_part_id(key)],
-                    'subpath': a,
-                    'subpaths': [a, b],
-                    'subpath_count': len(lines),
-                    'points': points,
-                    'paths': [lines[a], lines[b]],
-                    'style': s,
-                    'length': float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum()),
-                    **compound,
-                }
-            )
-        # A compound can store many independent connections in one native
-        # custom path. Each M-started route gets its own evidence/ownership;
-        # deleting one never deletes its unrelated siblings.
-        for index, line in enumerate(lines):
-            if index in grouped:
-                continue
-            points = resample([line])
-            length = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
-            if length < 4:
-                continue
-            rows.append(
-                {
-                    'id': 'shape:' + key + '::subpath' + str(index),
-                    'layer': 'shape',
-                    'owner': p['object_id'],
-                    'key': key + '::subpath' + str(index),
-                    'parent_key': key,
-                    'keys': [],
-                    'refs': [p['object_id'] + '/' + json_part_id(key)],
-                    'subpath': index,
-                    'subpath_count': len(lines),
-                    'points': points,
-                    'heads': ['none', 'none'],
-                    'style': s,
-                    'length': length,
-                }
-            )
+        add_grouped_line_rows(key=key, lines=lines, p=p, rows=rows, s=s)
         return
     if not lines:
         return

@@ -5,7 +5,7 @@ an ambiguous parallel side retains its observation while other sides can fit.
 Masks and detection boxes never become geometry.
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 
 import math
 
@@ -19,6 +19,27 @@ def edge_pixels(offset: int, *, axis: int, gray: np.ndarray, source_scale: float
     q = xy.copy()
     q[:, :, axis] += offset * source_scale
     return map_coordinates(gray, [q[:, :, 1], q[:, :, 0]], order=1, mode='constant', cval=255.0)
+
+
+def edge_contrast(
+    *, along: Any, axis: Any, gray: Any, rgb: Any, source_scale: Any, tangent: Any, xy: Any
+) -> Tuple[Any, Any]:
+    """Sample both sides of an edge and return its contrast and the source colours."""
+    xy[:, :, tangent] = along[:, None]
+
+    pixels = functools.partial(edge_pixels, axis=axis, gray=gray, source_scale=source_scale, xy=xy)
+
+    core = pixels(0)
+    # A stroke must be darker than BOTH sides, unlike an arbitrary fill step.
+    contrast = np.maximum(0, np.minimum(pixels(-3), pixels(3)) - core)
+    source_colours = np.stack(
+        [
+            map_coordinates(rgb[:, :, c], [xy[:, :, 1], xy[:, :, 0]], order=1, mode='constant', cval=255.0)
+            for c in range(3)
+        ],
+        axis=-1,
+    )
+    return contrast, source_colours
 
 
 def measure(
@@ -64,19 +85,8 @@ def measure(
                 return None, {**audit, 'reason': 'search_belongs_to_another_observed_frame', 'side': side}
         xy = np.zeros((len(along), len(normal), 2))
         xy[:, :, axis] = normal[None, :]
-        xy[:, :, tangent] = along[:, None]
-
-        pixels = functools.partial(edge_pixels, axis=axis, gray=gray, source_scale=source_scale, xy=xy)
-
-        core = pixels(0)
-        # A stroke must be darker than BOTH sides, unlike an arbitrary fill step.
-        contrast = np.maximum(0, np.minimum(pixels(-3), pixels(3)) - core)
-        source_colours = np.stack(
-            [
-                map_coordinates(rgb[:, :, c], [xy[:, :, 1], xy[:, :, 0]], order=1, mode='constant', cval=255.0)
-                for c in range(3)
-            ],
-            axis=-1,
+        contrast, source_colours = edge_contrast(
+            along=along, axis=axis, gray=gray, rgb=rgb, source_scale=source_scale, tangent=tangent, xy=xy
         )
         visible = np.ones(len(along), bool)
         if source_identity and fill_pigment is not None:

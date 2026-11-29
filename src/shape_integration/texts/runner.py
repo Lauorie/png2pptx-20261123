@@ -1,5 +1,6 @@
 """Text-only frozen runs and an append hook for the integrated pipeline."""
 
+from typing import Any, Dict
 import fcntl
 import os
 import shutil
@@ -90,6 +91,26 @@ def append(workspace, folder, item, summary, runtime, config, pool, slots):
     return out
 
 
+def carry_over_item(
+    *, bases: Any, item: Dict[str, Any], manifest: Any, olditems: Any, root: Path, source: Path
+) -> None:
+    """Check that one image is unchanged and copy its native base into the run."""
+    previous = olditems.get(item['id'], {})
+    if previous.get('source_sha256') != item['source_sha256'] or previous.get('source_size') != item['source_size']:
+        raise ValueError('Text base source image differs: ' + item['id'])
+    base = base_ppt(source / 'cases' / item['id'])
+    if base is None:
+        raise ValueError('No native PPT base for ' + item['id'])
+    dest = root / 'cases' / item['id'] / 'base/source.pptx'
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists() and sha(dest) != sha(base):
+        raise ValueError('Frozen base changed')
+    if not dest.exists():
+        shutil.copy2(base, dest)
+    bases[item['id']] = dest
+    manifest['base_files'][str(base)] = sha(base)
+
+
 def run(workspace, root, config, items, runtime, *, source=None):
     workspace = Path(workspace)
     root = Path(root)
@@ -116,23 +137,7 @@ def run(workspace, root, config, items, runtime, *, source=None):
             if sha(original) != item['source_sha256']:
                 raise ValueError('Original changed: ' + item['id'])
             if source:
-                previous = olditems.get(item['id'], {})
-                if (
-                    previous.get('source_sha256') != item['source_sha256']
-                    or previous.get('source_size') != item['source_size']
-                ):
-                    raise ValueError('Text base source image differs: ' + item['id'])
-                base = base_ppt(source / 'cases' / item['id'])
-                if base is None:
-                    raise ValueError('No native PPT base for ' + item['id'])
-                dest = root / 'cases' / item['id'] / 'base/source.pptx'
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                if dest.exists() and sha(dest) != sha(base):
-                    raise ValueError('Frozen base changed')
-                if not dest.exists():
-                    shutil.copy2(base, dest)
-                bases[item['id']] = dest
-                manifest['base_files'][str(base)] = sha(base)
+                carry_over_item(bases=bases, item=item, manifest=manifest, olditems=olditems, root=root, source=source)
         files = [*workspace.joinpath('src').rglob('*.py'), workspace / 'run_texts.py', workspace / 'run.py']
         hashes = {str(p.relative_to(workspace)): sha(p) for p in files}
         for name, value in [('manifest.json', manifest), ('config.json', config), ('code_sha256.json', hashes)]:

@@ -1,6 +1,6 @@
 """Check the choice a reviewer made for one owner, and the pixel scope that choice implies."""
 
-from typing import Any, Dict, List, Sequence
+from typing import Any, Dict, List, Sequence, Tuple
 from PIL import Image
 
 import re
@@ -9,6 +9,68 @@ from shapely.geometry import box, LineString
 from .handoff import json_part_id, strokes
 from .texture_patterns import PATTERNS, polygon
 from .part_extent import part_extent
+
+
+def resolve_edit_box(
+    *,
+    b: Any,
+    d: Any,
+    image_scope: Any,
+    keys: Any,
+    labels: Any,
+    registered: Any,
+    replace: Any,
+    scene: Dict[str, Any],
+    target_box: Any,
+) -> Tuple[Any, Any]:
+    """Validate the edit box a reviewer asked for and return the existing asset and the labels it keeps."""
+    requested = d.get('edit_box')
+    if requested == '' or requested == []:
+        d.pop('edit_box', None)
+        requested = None
+    # The full observation crop is context, not a requested local
+    # repair. Accept that exact full-crop spelling as whole-target
+    # editing; the committed pixels still use target_box.
+    if d.get('method') == 'edit' and requested == b:
+        d.pop('edit_box', None)
+        requested = None
+    if requested is not None:
+        if (
+            not isinstance(requested, list)
+            or len(requested) != 4
+            or not all(isinstance(x, (int, float)) and np.isfinite(x) for x in requested)
+        ):
+            raise ValueError('edit_box must be four finite source coordinates')
+        if (
+            requested[2] <= requested[0]
+            or requested[3] <= requested[1]
+            or not box(*target_box).buffer(1).covers(box(*requested))
+        ):
+            raise ValueError(
+                'edit_box leaves target_box. For whole-target editing omit edit_box; source_box is observation context only.'
+            )
+    replacement_scope = box(*image_scope(d)).buffer(1)
+    if any(not replacement_scope.covers(part_extent(scene['parts'][k]['bbox_2d'])) for k in replace):
+        raise ValueError(
+            'Image scope does not cover complete replace_parts. Expand edit_box to cover those parts, or retain the parts outside the edit region.'
+        )
+    if requested and not keys and registered and d['method'] == 'edit':
+        # Retained source pixels must not reintroduce native labels.
+        # Their underlying pigment belongs to the editor, not a
+        # later transparent rectangle cut from the restored icon.
+        if any(
+            not replacement_scope.covers(box(*t['bbox']).intersection(box(*target_box)))
+            for t in labels
+            if box(*t['bbox']).intersection(box(*target_box)).area > 0
+        ):
+            raise ValueError(
+                'Local edit must include native labels inside the retained target. Expand edit_box to remove those labels and restore their underlying background; do not erase label rectangles.'
+            )
+    existing = len(registered) == 1 and registered[0].get('extraction_method') == 'existing_rgba'
+    # Observation padding is not retained image ownership. Labels
+    # outside the final clip cannot require generative removal.
+    retained_labels = [label for label in labels if box(*image_scope(d)).intersection(box(*label['bbox'])).area > 0]
+    return existing, retained_labels
 
 
 def validate_owner_choice(
@@ -107,52 +169,17 @@ def validate_owner_choice(
         if not set(foreground) <= {p['key'] for p in foreign}:
             raise ValueError('Unknown foreground part')
         d['foreground_parts'] = foreground
-        requested = d.get('edit_box')
-        if requested == '' or requested == []:
-            d.pop('edit_box', None)
-            requested = None
-        # The full observation crop is context, not a requested local
-        # repair. Accept that exact full-crop spelling as whole-target
-        # editing; the committed pixels still use target_box.
-        if d.get('method') == 'edit' and requested == b:
-            d.pop('edit_box', None)
-            requested = None
-        if requested is not None:
-            if (
-                not isinstance(requested, list)
-                or len(requested) != 4
-                or not all(isinstance(x, (int, float)) and np.isfinite(x) for x in requested)
-            ):
-                raise ValueError('edit_box must be four finite source coordinates')
-            if (
-                requested[2] <= requested[0]
-                or requested[3] <= requested[1]
-                or not box(*target_box).buffer(1).covers(box(*requested))
-            ):
-                raise ValueError(
-                    'edit_box leaves target_box. For whole-target editing omit edit_box; source_box is observation context only.'
-                )
-        replacement_scope = box(*image_scope(d)).buffer(1)
-        if any(not replacement_scope.covers(part_extent(scene['parts'][k]['bbox_2d'])) for k in replace):
-            raise ValueError(
-                'Image scope does not cover complete replace_parts. Expand edit_box to cover those parts, or retain the parts outside the edit region.'
-            )
-        if requested and not keys and registered and d['method'] == 'edit':
-            # Retained source pixels must not reintroduce native labels.
-            # Their underlying pigment belongs to the editor, not a
-            # later transparent rectangle cut from the restored icon.
-            if any(
-                not replacement_scope.covers(box(*t['bbox']).intersection(box(*target_box)))
-                for t in labels
-                if box(*t['bbox']).intersection(box(*target_box)).area > 0
-            ):
-                raise ValueError(
-                    'Local edit must include native labels inside the retained target. Expand edit_box to remove those labels and restore their underlying background; do not erase label rectangles.'
-                )
-        existing = len(registered) == 1 and registered[0].get('extraction_method') == 'existing_rgba'
-        # Observation padding is not retained image ownership. Labels
-        # outside the final clip cannot require generative removal.
-        retained_labels = [label for label in labels if box(*image_scope(d)).intersection(box(*label['bbox'])).area > 0]
+        existing, retained_labels = resolve_edit_box(
+            b=b,
+            d=d,
+            image_scope=image_scope,
+            keys=keys,
+            labels=labels,
+            registered=registered,
+            replace=replace,
+            scene=scene,
+            target_box=target_box,
+        )
         if d['method'] == 'crop' and retained_labels and not existing:
             # Check feasibility in the existing decision validator so
             # its normal correction can select edit. Do not accept an

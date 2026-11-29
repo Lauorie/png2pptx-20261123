@@ -21,6 +21,43 @@ import functools
 from .pipeline_cases import pipeline_compose_case, pipeline_text_case, read, save  # noqa: F401  older modules import them from here
 
 
+def check_branch_failures(
+    *,
+    arrow_future: Any,
+    cancel: Any,
+    composed: Any,
+    errors: Any,
+    items: Any,
+    run: Any,
+    shape_future: Any,
+    text_futures: Any,
+) -> None:
+    """Raise the failure of a finished branch, save the stage status and wait a little for a cancel."""
+    if shape_future.done() and shape_future.exception():
+        # Per-case shape failures are already explicit; a global
+        # failure with no such markers must stop the integration.
+        if not any((run / 'shape/geometry/cases' / i['id'] / 'failure.json').exists() for i in items):
+            raise shape_future.exception()
+    if arrow_future.done() and arrow_future.exception():
+        raise arrow_future.exception()
+    for future in text_futures:
+        if future.done() and future.exception():
+            raise future.exception()
+    save(
+        run / 'stage_status.json',
+        {
+            'shape_batch_done': shape_future.done(),
+            'text_workers_done': sum(f.done() for f in text_futures),
+            'composed': len(composed),
+            'failed': len(errors),
+            'expected': len(items),
+            'at': time.time(),
+        },
+    )
+    if len(composed) + len(errors) < len(items):
+        cancel.wait(10)
+
+
 def run_branches_and_compose(
     *,
     Image: Any,
@@ -150,29 +187,16 @@ def run_branches_and_compose(
                             {'error': str(exc), 'traceback': traceback.format_exc()},
                         )
                     del pending[ident]
-                if shape_future.done() and shape_future.exception():
-                    # Per-case shape failures are already explicit; a global
-                    # failure with no such markers must stop the integration.
-                    if not any((run / 'shape/geometry/cases' / i['id'] / 'failure.json').exists() for i in items):
-                        raise shape_future.exception()
-                if arrow_future.done() and arrow_future.exception():
-                    raise arrow_future.exception()
-                for future in text_futures:
-                    if future.done() and future.exception():
-                        raise future.exception()
-                save(
-                    run / 'stage_status.json',
-                    {
-                        'shape_batch_done': shape_future.done(),
-                        'text_workers_done': sum(f.done() for f in text_futures),
-                        'composed': len(composed),
-                        'failed': len(errors),
-                        'expected': len(items),
-                        'at': time.time(),
-                    },
+                check_branch_failures(
+                    arrow_future=arrow_future,
+                    cancel=cancel,
+                    composed=composed,
+                    errors=errors,
+                    items=items,
+                    run=run,
+                    shape_future=shape_future,
+                    text_futures=text_futures,
                 )
-                if len(composed) + len(errors) < len(items):
-                    cancel.wait(10)
         except BaseException:
             stop()
             raise

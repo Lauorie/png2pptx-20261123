@@ -14,6 +14,57 @@ from .scene_parts import json_part_id, surviving_scene  # noqa: F401  older modu
 from .source_occlusion_band import occlude_band  # noqa: F401  older modules import them from here
 
 
+def note_fills_over_face(
+    *,
+    audit: Any,
+    backdrop: Any,
+    before: Any,
+    face: Any,
+    fills: Any,
+    rgb: Any,
+    row: Any,
+    scene: Dict[str, Any],
+    text_union: Any,
+) -> None:
+    """Note every fill whose expected colour the source shows over the face beside the text."""
+    for key, owner, geom, pigment, opacity in fills:
+        target = face.intersection(geom).buffer(-2)
+        if target.is_empty or target.area < 16:
+            continue
+        expected = opacity * pigment + (1 - opacity) * backdrop
+        if np.linalg.norm(expected - backdrop) < 30:
+            continue
+        x0, y0, x1, y1 = target.bounds
+        xx, yy = np.meshgrid(np.linspace(x0, x1, 24), np.linspace(y0, y1, 24))
+        points = np.c_[xx.ravel(), yy.ravel()]
+        valid = np.array([target.contains(Point(p)) and not text_union.covers(Point(p)) for p in points])
+        xy = np.rint(points[valid]).astype(int)
+        if len(xy) < 12:
+            continue
+        xy[:, 0] = np.clip(xy[:, 0], 0, rgb.shape[1] - 1)
+        xy[:, 1] = np.clip(xy[:, 1], 0, rgb.shape[0] - 1)
+        pixels = rgb[xy[:, 1], xy[:, 0]].astype(float)
+        front = np.linalg.norm(pixels - expected, axis=1)
+        back = np.linalg.norm(pixels - backdrop, axis=1)
+        support = float(np.mean((front < 45) & (front + 12 < back)))
+        if support < 0.8:
+            continue
+        name = owner + '/' + scene['parts'][key].get('id', json_part_id(key))
+        before.append(name)
+        audit.append(
+            {
+                'arrow': row['id'],
+                'shape_part': key,
+                'shape_owner': owner,
+                'placement_requested': True,
+                'applied': False,
+                'reason': 'source_visible_native_fill_in_filled_contour',
+                'supported_fraction': support,
+                'source_samples': len(xy),
+            }
+        )
+
+
 def occlude_row(
     *,
     audit: Any,
@@ -59,42 +110,17 @@ def occlude_row(
         # Filled labels can have the same border pigment as the block.
         # Observe their interior paint as well as the existing edge test.
         backdrop = np.array([int(fill['fill'][i : i + 2], 16) for i in (1, 3, 5)])
-        for key, owner, geom, pigment, opacity in fills:
-            target = face.intersection(geom).buffer(-2)
-            if target.is_empty or target.area < 16:
-                continue
-            expected = opacity * pigment + (1 - opacity) * backdrop
-            if np.linalg.norm(expected - backdrop) < 30:
-                continue
-            x0, y0, x1, y1 = target.bounds
-            xx, yy = np.meshgrid(np.linspace(x0, x1, 24), np.linspace(y0, y1, 24))
-            points = np.c_[xx.ravel(), yy.ravel()]
-            valid = np.array([target.contains(Point(p)) and not text_union.covers(Point(p)) for p in points])
-            xy = np.rint(points[valid]).astype(int)
-            if len(xy) < 12:
-                continue
-            xy[:, 0] = np.clip(xy[:, 0], 0, rgb.shape[1] - 1)
-            xy[:, 1] = np.clip(xy[:, 1], 0, rgb.shape[0] - 1)
-            pixels = rgb[xy[:, 1], xy[:, 0]].astype(float)
-            front = np.linalg.norm(pixels - expected, axis=1)
-            back = np.linalg.norm(pixels - backdrop, axis=1)
-            support = float(np.mean((front < 45) & (front + 12 < back)))
-            if support < 0.8:
-                continue
-            name = owner + '/' + scene['parts'][key].get('id', json_part_id(key))
-            before.append(name)
-            audit.append(
-                {
-                    'arrow': row['id'],
-                    'shape_part': key,
-                    'shape_owner': owner,
-                    'placement_requested': True,
-                    'applied': False,
-                    'reason': 'source_visible_native_fill_in_filled_contour',
-                    'supported_fraction': support,
-                    'source_samples': len(xy),
-                }
-            )
+        note_fills_over_face(
+            audit=audit,
+            backdrop=backdrop,
+            before=before,
+            face=face,
+            fills=fills,
+            rgb=rgb,
+            row=row,
+            scene=scene,
+            text_union=text_union,
+        )
         for key, part in scene['parts'].items():
             style = styles.get(key, {})
             if part.get('status') != 'ok' or not style.get('stroke'):

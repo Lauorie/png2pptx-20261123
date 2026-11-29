@@ -1,8 +1,58 @@
 """Refine the outline of a frame against the source pixels."""
 
+from typing import Any
 import math
 import numpy as np
 from scipy.ndimage import map_coordinates
+
+
+def best_edge_offset(*, along: Any, gray: Any, is_axis: Any, midpoint: Any, scale: Any, theta: Any) -> Any:
+    """Search offsets and angles near one fitted edge for the position the source image supports best."""
+    offsets = np.arange(-24 * scale, 24.01 * scale, 0.5 * scale)
+    theta_grid = (
+        [round(theta / (math.pi / 2)) * (math.pi / 2)] if is_axis else theta + np.radians(np.arange(-20, 20.01, 0.5))
+    )
+    best = None
+    for angle in theta_grid:
+        direction = np.array([math.cos(angle), math.sin(angle)])
+        normal = np.array([-direction[1], direction[0]])
+        xy = midpoint + along[:, None, None] * direction + offsets[None, :, None] * normal
+
+        def sample(d: int) -> np.ndarray:
+            q = xy + d * scale * normal
+            return map_coordinates(gray, [q[:, :, 1], q[:, :, 0]], order=1, mode='constant', cval=255.0)
+
+        contrast = np.maximum(0, np.minimum(sample(-3), sample(3)) - sample(0))
+        values = np.minimum(contrast, 100).mean(axis=0)
+        coverage_by_offset = (contrast > 12).mean(axis=0)
+        quarters_by_offset = np.stack([chunk.mean(axis=0) for chunk in np.array_split(contrast > 12, 4)])
+        eligible = coverage_by_offset >= 0.25
+        if is_axis:
+            eligible &= (
+                ((quarters_by_offset >= 0.12).sum(axis=0) >= 2)
+                & (quarters_by_offset[0] >= 0.12)
+                & (quarters_by_offset[-1] >= 0.12)
+            )
+        else:
+            eligible &= (quarters_by_offset >= 0.12).all(axis=0)
+        if not eligible.any():
+            continue
+        k = int(np.where(eligible, values, -np.inf).argmax())
+        good = contrast[:, k] > 12
+        coverage = float(good.mean())
+        quarters = [float(x.mean()) for x in np.array_split(good, 4)]
+        distributed = (
+            (sum(q >= 0.12 for q in quarters) >= 2 and quarters[0] >= 0.12 and quarters[-1] >= 0.12)
+            if is_axis
+            else min(quarters) >= 0.12
+        )
+        if coverage < 0.25 or not distributed:
+            continue
+        # Penalise negligible score differences, preserving the observed direction.
+        score = float(values[k]) - 0.025 * abs(offsets[k] / scale) - 0.025 * abs(math.degrees(angle - theta))
+        if best is None or score > best[0]:
+            best = (score, normal, midpoint + offsets[k] * normal, coverage, quarters, float(angle))
+    return best
 
 
 def refine_outline(local, job, clean, evidence=None):
@@ -72,52 +122,9 @@ def refine_outline(local, job, clean, evidence=None):
                 target = min(choices, key=lambda v: abs(v - midpoint[normal_axis]))
                 if abs(target - midpoint[normal_axis]) < 64 * scale:
                     midpoint[normal_axis] = target
-            offsets = np.arange(-24 * scale, 24.01 * scale, 0.5 * scale)
-            theta_grid = (
-                [round(theta / (math.pi / 2)) * (math.pi / 2)]
-                if is_axis
-                else theta + np.radians(np.arange(-20, 20.01, 0.5))
+            best = best_edge_offset(
+                along=along, gray=gray, is_axis=is_axis, midpoint=midpoint, scale=scale, theta=theta
             )
-            best = None
-            for angle in theta_grid:
-                direction = np.array([math.cos(angle), math.sin(angle)])
-                normal = np.array([-direction[1], direction[0]])
-                xy = midpoint + along[:, None, None] * direction + offsets[None, :, None] * normal
-
-                def sample(d: int) -> np.ndarray:
-                    q = xy + d * scale * normal
-                    return map_coordinates(gray, [q[:, :, 1], q[:, :, 0]], order=1, mode='constant', cval=255.0)
-
-                contrast = np.maximum(0, np.minimum(sample(-3), sample(3)) - sample(0))
-                values = np.minimum(contrast, 100).mean(axis=0)
-                coverage_by_offset = (contrast > 12).mean(axis=0)
-                quarters_by_offset = np.stack([chunk.mean(axis=0) for chunk in np.array_split(contrast > 12, 4)])
-                eligible = coverage_by_offset >= 0.25
-                if is_axis:
-                    eligible &= (
-                        ((quarters_by_offset >= 0.12).sum(axis=0) >= 2)
-                        & (quarters_by_offset[0] >= 0.12)
-                        & (quarters_by_offset[-1] >= 0.12)
-                    )
-                else:
-                    eligible &= (quarters_by_offset >= 0.12).all(axis=0)
-                if not eligible.any():
-                    continue
-                k = int(np.where(eligible, values, -np.inf).argmax())
-                good = contrast[:, k] > 12
-                coverage = float(good.mean())
-                quarters = [float(x.mean()) for x in np.array_split(good, 4)]
-                distributed = (
-                    (sum(q >= 0.12 for q in quarters) >= 2 and quarters[0] >= 0.12 and quarters[-1] >= 0.12)
-                    if is_axis
-                    else min(quarters) >= 0.12
-                )
-                if coverage < 0.25 or not distributed:
-                    continue
-                # Penalise negligible score differences, preserving the observed direction.
-                score = float(values[k]) - 0.025 * abs(offsets[k] / scale) - 0.025 * abs(math.degrees(angle - theta))
-                if best is None or score > best[0]:
-                    best = (score, normal, midpoint + offsets[k] * normal, coverage, quarters, float(angle))
             if best is None or best[0] < 12:
                 measurements.append(
                     {

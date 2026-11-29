@@ -1,5 +1,6 @@
 """Frozen style-only experiments, also usable after the integrated geometry stage."""
 
+from typing import Any
 import fcntl
 import shutil
 import threading
@@ -26,6 +27,152 @@ def heartbeat(callback):
     finally:
         stop.set()
         thread.join()
+
+
+def style_cases(
+    *,
+    items: Any,
+    opt: Any,
+    root: Path,
+    rules_only: bool,
+    runtime: Any,
+    selected: Any,
+    source: Path,
+    states: Any,
+    workspace: Any,
+) -> None:
+    """Style every selected case with the bounded worker pools and record each state."""
+    summaries = {}
+    mutex = threading.Lock()
+    renders = threading.BoundedSemaphore(opt['render_workers'])
+    pixels = threading.BoundedSemaphore(opt['pixel_workers'])
+
+    def progress(ident, stage, done, total):
+        with mutex:
+            states[ident] = {'stage': stage, 'done': done, 'total': total, 'updated_utc': now()}
+            save(
+                root / 'progress.json',
+                {
+                    'state': 'running',
+                    'cases': states,
+                    'api': runtime.slots.snapshot() if runtime else None,
+                    'updated_utc': now(),
+                },
+            )
+            print(f'STYLE {ident} {stage} {done}/{total}', flush=True)
+
+    def refresh() -> None:
+        with mutex:
+            save(
+                root / 'progress.json',
+                {
+                    'state': 'running',
+                    'cases': states,
+                    'api': runtime.slots.snapshot() if runtime else None,
+                    'updated_utc': now(),
+                },
+            )
+            report()
+
+    def report() -> None:
+        save(
+            root / 'summary.json',
+            {
+                'state': 'running'
+                if len(summaries) < len(items)
+                else 'completed_with_unresolved'
+                if any(s['state'] not in ('completed', 'rules_only') for s in summaries.values())
+                else 'rules_only'
+                if rules_only
+                else 'completed',
+                'cases': summaries,
+                'updated_utc': now(),
+                'visual_accuracy_verified': False,
+            },
+        )
+        lines = [
+            '# 样式整合实验',
+            '',
+            f'几何来源：`{source.resolve()}`。只运行样式，不重新拟合。',
+            '',
+            '| 图 | 状态 | 目标部件 | critic 接受 | 未决 |',
+            '| --- | --- | ---: | ---: | ---: |',
+        ]
+        for item in items:
+            ident = item['id']
+            r = summaries.get(ident, {})
+            lines.append(
+                f'| [{ident}](cases/{ident}/styling/{"styles.json" if opt.get("semantic_seed_root") else "REPORT.zh-CN.md"}) · [PPT](cases/{ident}/styling/styled.pptx) · [进度](cases/{ident}/styling/progress.json) | {r.get("state","running")} | {r.get("targeted_parts","—")} | {r.get("critic_accepted","—")} | {r.get("unresolved_parts","—")} |'
+            )
+        for item in items:
+            ident = item['id']
+            if (root / f'cases/{ident}/styling/comparison.png').exists():
+                lines.extend(['', f'![{ident} 原图与实际 PPT](cases/{ident}/styling/comparison.png)', ''])
+        temporary = root / 'REPORT.zh-CN.md.tmp'
+        temporary.write_text('\n'.join(lines) + '\n')
+        temporary.replace(root / 'REPORT.zh-CN.md')
+
+    report()
+    with (
+        heartbeat(refresh),
+        ThreadPoolExecutor(max_workers=opt['workers']) as pool,
+        ThreadPoolExecutor(max_workers=opt['case_workers']) as cases,
+    ):
+        jobs = {}
+        for item in items:
+            ident = item['id']
+            case = source / 'cases' / ident
+            dest = root / 'cases' / ident / 'styling'
+            dest.mkdir(parents=True, exist_ok=True)
+            original = dest / 'original.png'
+            if original.exists() and sha(original) != item['source_sha256']:
+                raise ValueError('Frozen source image changed')
+            if not original.exists():
+                shutil.copy2(workspace / item['original'], original)
+            scene = read(case / 'fitting/scene.json')
+            assets = (
+                read(case / 'dedup/image_boxes_original.json')['assets']
+                if (case / 'dedup/image_boxes_original.json').exists()
+                else []
+            )
+            objects = selected.get(ident) if selected else None
+            save(
+                dest / 'source.json',
+                {
+                    'geometry_scene': str((case / 'fitting/scene.json').resolve()),
+                    'scene_sha256': sha(case / 'fitting/scene.json'),
+                    'original': str((workspace / item['original']).resolve()),
+                    'source_sha256': item['source_sha256'],
+                },
+            )
+            future = cases.submit(
+                run_case,
+                scene,
+                original,
+                dest,
+                runtime,
+                opt,
+                pool,
+                renders,
+                assets=assets,
+                selected_objects=objects,
+                rules_only=rules_only,
+                pixel_slots=pixels,
+                progress=lambda stage, done, total, ident=ident: progress(ident, stage, done, total),
+            )
+            jobs[future] = ident
+        for future in as_completed(jobs):
+            ident = jobs[future]
+            try:
+                result = future.result()
+            except Exception as exc:
+                import traceback
+
+                result = {'state': 'failed', 'error': str(exc), 'traceback': traceback.format_exc()}
+                save(root / 'cases' / ident / 'styling/runner_error.json', result)
+            with mutex:
+                summaries[ident] = result
+                report()
 
 
 def run(workspace, root, config, items, runtime, *, source, selected=None, rules_only=False):
@@ -86,137 +233,17 @@ def run(workspace, root, config, items, runtime, *, source, selected=None, rules
                 shutil.copy2(p, dest)
             save(provenance, hashes)
         states = {}
-        summaries = {}
-        mutex = threading.Lock()
-        renders = threading.BoundedSemaphore(opt['render_workers'])
-        pixels = threading.BoundedSemaphore(opt['pixel_workers'])
-
-        def progress(ident, stage, done, total):
-            with mutex:
-                states[ident] = {'stage': stage, 'done': done, 'total': total, 'updated_utc': now()}
-                save(
-                    root / 'progress.json',
-                    {
-                        'state': 'running',
-                        'cases': states,
-                        'api': runtime.slots.snapshot() if runtime else None,
-                        'updated_utc': now(),
-                    },
-                )
-                print(f'STYLE {ident} {stage} {done}/{total}', flush=True)
-
-        def refresh() -> None:
-            with mutex:
-                save(
-                    root / 'progress.json',
-                    {
-                        'state': 'running',
-                        'cases': states,
-                        'api': runtime.slots.snapshot() if runtime else None,
-                        'updated_utc': now(),
-                    },
-                )
-                report()
-
-        def report() -> None:
-            save(
-                root / 'summary.json',
-                {
-                    'state': 'running'
-                    if len(summaries) < len(items)
-                    else 'completed_with_unresolved'
-                    if any(s['state'] not in ('completed', 'rules_only') for s in summaries.values())
-                    else 'rules_only'
-                    if rules_only
-                    else 'completed',
-                    'cases': summaries,
-                    'updated_utc': now(),
-                    'visual_accuracy_verified': False,
-                },
-            )
-            lines = [
-                '# 样式整合实验',
-                '',
-                f'几何来源：`{source.resolve()}`。只运行样式，不重新拟合。',
-                '',
-                '| 图 | 状态 | 目标部件 | critic 接受 | 未决 |',
-                '| --- | --- | ---: | ---: | ---: |',
-            ]
-            for item in items:
-                ident = item['id']
-                r = summaries.get(ident, {})
-                lines.append(
-                    f'| [{ident}](cases/{ident}/styling/{"styles.json" if opt.get("semantic_seed_root") else "REPORT.zh-CN.md"}) · [PPT](cases/{ident}/styling/styled.pptx) · [进度](cases/{ident}/styling/progress.json) | {r.get("state","running")} | {r.get("targeted_parts","—")} | {r.get("critic_accepted","—")} | {r.get("unresolved_parts","—")} |'
-                )
-            for item in items:
-                ident = item['id']
-                if (root / f'cases/{ident}/styling/comparison.png').exists():
-                    lines.extend(['', f'![{ident} 原图与实际 PPT](cases/{ident}/styling/comparison.png)', ''])
-            temporary = root / 'REPORT.zh-CN.md.tmp'
-            temporary.write_text('\n'.join(lines) + '\n')
-            temporary.replace(root / 'REPORT.zh-CN.md')
-
-        report()
-        with (
-            heartbeat(refresh),
-            ThreadPoolExecutor(max_workers=opt['workers']) as pool,
-            ThreadPoolExecutor(max_workers=opt['case_workers']) as cases,
-        ):
-            jobs = {}
-            for item in items:
-                ident = item['id']
-                case = source / 'cases' / ident
-                dest = root / 'cases' / ident / 'styling'
-                dest.mkdir(parents=True, exist_ok=True)
-                original = dest / 'original.png'
-                if original.exists() and sha(original) != item['source_sha256']:
-                    raise ValueError('Frozen source image changed')
-                if not original.exists():
-                    shutil.copy2(workspace / item['original'], original)
-                scene = read(case / 'fitting/scene.json')
-                assets = (
-                    read(case / 'dedup/image_boxes_original.json')['assets']
-                    if (case / 'dedup/image_boxes_original.json').exists()
-                    else []
-                )
-                objects = selected.get(ident) if selected else None
-                save(
-                    dest / 'source.json',
-                    {
-                        'geometry_scene': str((case / 'fitting/scene.json').resolve()),
-                        'scene_sha256': sha(case / 'fitting/scene.json'),
-                        'original': str((workspace / item['original']).resolve()),
-                        'source_sha256': item['source_sha256'],
-                    },
-                )
-                future = cases.submit(
-                    run_case,
-                    scene,
-                    original,
-                    dest,
-                    runtime,
-                    opt,
-                    pool,
-                    renders,
-                    assets=assets,
-                    selected_objects=objects,
-                    rules_only=rules_only,
-                    pixel_slots=pixels,
-                    progress=lambda stage, done, total, ident=ident: progress(ident, stage, done, total),
-                )
-                jobs[future] = ident
-            for future in as_completed(jobs):
-                ident = jobs[future]
-                try:
-                    result = future.result()
-                except Exception as exc:
-                    import traceback
-
-                    result = {'state': 'failed', 'error': str(exc), 'traceback': traceback.format_exc()}
-                    save(root / 'cases' / ident / 'styling/runner_error.json', result)
-                with mutex:
-                    summaries[ident] = result
-                    report()
+        style_cases(
+            items=items,
+            opt=opt,
+            root=root,
+            rules_only=rules_only,
+            runtime=runtime,
+            selected=selected,
+            source=source,
+            states=states,
+            workspace=workspace,
+        )
         changed = [p for p, d in manifest['files'].items() if sha(p) != d]
         save(root / 'input_validation.json', {'unchanged': not changed, 'changed': changed})
         save(root / 'usage.json', usage(root / 'cases'))

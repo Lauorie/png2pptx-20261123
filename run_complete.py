@@ -1,5 +1,6 @@
 """Compose frozen shapes, arrows, images and text into a final PPT without models."""
 
+from typing import Any
 import argparse
 import fcntl
 import shutil
@@ -14,6 +15,25 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor')]
 from shape_integration.common import read, save, sha, now
 from shape_integration.composition import PROTOCOL, base_ppt, resolve_registry, compose_case
+
+
+def lock_run_identity(*, lock: Any, manifest: Any, output: Any) -> None:
+    """Take the run lock and refuse a run whose recorded inputs differ."""
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    for name, value in [('manifest.json', manifest)]:
+        if (output / name).exists() and read(output / name) != value:
+            raise ValueError('Run input identity changed')
+        save(output / name, value)
+    code = [*ROOT.joinpath('src').rglob('*.py'), ROOT / 'run_complete.py', ROOT / 'run.py']
+    hashes = {str(p.relative_to(ROOT)): sha(p) for p in code}
+    if (output / 'code_sha256.json').exists() and read(output / 'code_sha256.json') != hashes:
+        raise ValueError('Code changed; use a new output run')
+    save(output / 'code_sha256.json', hashes)
+    for p in code:
+        dest = output / 'code_snapshot' / p.relative_to(ROOT)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if not dest.exists():
+            shutil.copy2(p, dest)
 
 
 def run(source, output, items, *, image_source=None, workers=4, render_workers=2):
@@ -58,21 +78,7 @@ def run(source, output, items, *, image_source=None, workers=4, render_workers=2
     results = {}
     slots = threading.BoundedSemaphore(render_workers)
     with (output / '.lock').open('a+') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        for name, value in [('manifest.json', manifest)]:
-            if (output / name).exists() and read(output / name) != value:
-                raise ValueError('Run input identity changed')
-            save(output / name, value)
-        code = [*ROOT.joinpath('src').rglob('*.py'), ROOT / 'run_complete.py', ROOT / 'run.py']
-        hashes = {str(p.relative_to(ROOT)): sha(p) for p in code}
-        if (output / 'code_sha256.json').exists() and read(output / 'code_sha256.json') != hashes:
-            raise ValueError('Code changed; use a new output run')
-        save(output / 'code_sha256.json', hashes)
-        for p in code:
-            dest = output / 'code_snapshot' / p.relative_to(ROOT)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            if not dest.exists():
-                shutil.copy2(p, dest)
+        lock_run_identity(lock=lock, manifest=manifest, output=output)
 
         def progress():
             stage = (

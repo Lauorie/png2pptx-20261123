@@ -189,6 +189,53 @@ def review_whole_groups(
     return answers, whole_calls, whole_choices
 
 
+def build_group_context(
+    *,
+    batch: Any,
+    context_by_group: Any,
+    contexts: Any,
+    folder: Path,
+    nodes: Any,
+    scene: Dict[str, Any],
+    shape_pptx: Any,
+    styles: Dict[str, Any],
+    table: Dict[str, Any],
+) -> None:
+    """Record the neighbouring native parts of one group and render the context pictures the reviewer sees."""
+    node_ids = {key for n in nodes for key in (*table[n].get('network_nodes', ()), *table[n].get('endpoint_nodes', ()))}
+    node_ids.update(enclosing_context_keys([table[n] for n in nodes], scene, styles))
+    selected_keys = {key for n in nodes for key in (*table[n]['keys'], table[n].get('parent_key'))}
+    context_ids = sorted(node_ids - selected_keys)
+    context_by_group[batch[0]['id']] = {
+        f'N{i+1}': {'bbox_2d': scene['parts'][key]['bbox_2d'], 'native_key': key} for i, key in enumerate(context_ids)
+    }
+    context = None
+    back_context = None
+    if context_ids:
+        back = []
+        for key in context_ids:
+            b = scene['parts'][key]['bbox_2d']
+            # Intrinsic glyphs inside a node must be visible ABOVE its
+            # fill. Between-node routes still end underneath node faces.
+            if any(
+                np.all(table[n]['points'] >= np.asarray(b[:2]) - 1)
+                and np.all(table[n]['points'] <= np.asarray(b[2:]) + 1)
+                for n in nodes
+            ):
+                back.append(key)
+        front = [k for k in context_ids if k not in back]
+        context = folder / ('context_' + batch[0]['id'] + '.pptx')
+        subset(shape_pptx, context, [scene['parts'][key]['object_id'] + '/' + json_part_id(key) for key in front])
+        if back:
+            back_context = folder / ('back_context_' + batch[0]['id'] + '.pptx')
+            subset(
+                shape_pptx,
+                back_context,
+                [scene['parts'][key]['object_id'] + '/' + json_part_id(key) for key in back],
+            )
+    contexts[batch[0]['id']] = (context, back_context, [scene['parts'][key]['bbox_2d'] for key in sorted(node_ids)])
+
+
 def review(
     scene, styles, arrows, source, shape_pptx, arrow_pptx, folder, runtime, *, selected=None, assets=(), texts=()
 ):
@@ -273,43 +320,17 @@ def review(
     contexts = {}
     context_by_group = {}
     for batch, nodes in zip(groups, members):
-        # Show the SAME native nodes above either candidate network. Otherwise
-        # visible gaps between opaque nodes look like a dashed/missing shaft.
-        node_ids = {
-            key for n in nodes for key in (*table[n].get('network_nodes', ()), *table[n].get('endpoint_nodes', ()))
-        }
-        node_ids.update(enclosing_context_keys([table[n] for n in nodes], scene, styles))
-        selected_keys = {key for n in nodes for key in (*table[n]['keys'], table[n].get('parent_key'))}
-        context_ids = sorted(node_ids - selected_keys)
-        context_by_group[batch[0]['id']] = {
-            f'N{i+1}': {'bbox_2d': scene['parts'][key]['bbox_2d'], 'native_key': key}
-            for i, key in enumerate(context_ids)
-        }
-        context = None
-        back_context = None
-        if context_ids:
-            back = []
-            for key in context_ids:
-                b = scene['parts'][key]['bbox_2d']
-                # Intrinsic glyphs inside a node must be visible ABOVE its
-                # fill. Between-node routes still end underneath node faces.
-                if any(
-                    np.all(table[n]['points'] >= np.asarray(b[:2]) - 1)
-                    and np.all(table[n]['points'] <= np.asarray(b[2:]) + 1)
-                    for n in nodes
-                ):
-                    back.append(key)
-            front = [k for k in context_ids if k not in back]
-            context = folder / ('context_' + batch[0]['id'] + '.pptx')
-            subset(shape_pptx, context, [scene['parts'][key]['object_id'] + '/' + json_part_id(key) for key in front])
-            if back:
-                back_context = folder / ('back_context_' + batch[0]['id'] + '.pptx')
-                subset(
-                    shape_pptx,
-                    back_context,
-                    [scene['parts'][key]['object_id'] + '/' + json_part_id(key) for key in back],
-                )
-        contexts[batch[0]['id']] = (context, back_context, [scene['parts'][key]['bbox_2d'] for key in sorted(node_ids)])
+        build_group_context(
+            batch=batch,
+            context_by_group=context_by_group,
+            contexts=contexts,
+            folder=folder,
+            nodes=nodes,
+            scene=scene,
+            shape_pptx=shape_pptx,
+            styles=styles,
+            table=table,
+        )
     answers, whole_calls, whole_choices = review_whole_groups(
         allowed_by_group=allowed_by_group,
         arrow_pptx=arrow_pptx,

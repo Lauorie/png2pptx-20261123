@@ -224,6 +224,24 @@ def save_branch_configs(
     save(run / 'code_manifest.json', identities)
 
 
+def copy_renderer_settings(*, args: Any, settings: Any) -> None:
+    """Copy the renderer options given on the command line into the settings."""
+    if getattr(args, 'arrow_native_renderer', None):
+        settings['arrow_native_renderer'] = str(args.arrow_native_renderer)
+    if getattr(args, 'native_renderer', None):
+        settings['native_renderer'] = str(args.native_renderer.resolve())
+    for key in (
+        'glm_profiles',
+        'glm_tp',
+        'glm_dp',
+        'glm_max_model_len',
+        'glm_ports',
+        'sam_devices',
+        'arrow_sam_device',
+    ):
+        settings.pop(key, None)
+
+
 def configure(project, args):
     run = args.run_dir.resolve()
     sam_profiles = [sam_profile(address) for address in sam_bases(args.sam_url)]
@@ -285,20 +303,7 @@ def configure(project, args):
             'concurrency': args.image_edit_concurrency,
             'timeout_seconds': 180,
         }
-    if getattr(args, 'arrow_native_renderer', None):
-        settings['arrow_native_renderer'] = str(args.arrow_native_renderer)
-    if getattr(args, 'native_renderer', None):
-        settings['native_renderer'] = str(args.native_renderer.resolve())
-    for key in (
-        'glm_profiles',
-        'glm_tp',
-        'glm_dp',
-        'glm_max_model_len',
-        'glm_ports',
-        'sam_devices',
-        'arrow_sam_device',
-    ):
-        settings.pop(key, None)
+    copy_renderer_settings(args=args, settings=settings)
     # Separate branch budgets prevent long arrow generations from occupying
     # every shape/text slot. No changes to stage-specific inference profiles.
     if not shape_only and len(staged_keys) >= 3 and args.api_concurrency >= 6:

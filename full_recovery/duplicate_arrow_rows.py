@@ -54,6 +54,39 @@ def has_matching_heads(
     return True
 
 
+def collect_fill_matches(
+    *, matches: Any, polygon: Any, represented_image_parts: Any, row: Any, scene: Dict[str, Any], styles: Dict[str, Any]
+) -> None:
+    """Append every filled part of the arrow colour that covers the arrow polygon."""
+    for key, p in {**scene['parts'], **(represented_image_parts or {})}.items():
+        cs = p.get('commands', [])
+        fill = styles.get(key, {}).get('fill')
+        color = row.get('style', {}).get('color')
+        if p.get('status') != 'ok' or not isinstance(fill, str) or not isinstance(color, str):
+            continue
+        if (
+            fill.upper() != color.upper()
+            and np.linalg.norm(
+                np.array([int(fill[i : i + 2], 16) for i in (1, 3, 5)])
+                - np.array([int(color[i : i + 2], 16) for i in (1, 3, 5)])
+            )
+            > 24
+        ):
+            continue
+        if not cs or cs[-1][0] != 'Z':
+            continue
+        paths = strokes(cs)
+        if len(paths) != 1:
+            continue
+        target = Polygon(paths[0])
+        if not target.is_valid or target.area <= 0:
+            continue
+        overlap = polygon.intersection(target).area
+        coverage = min(overlap / polygon.area, overlap / target.area)
+        if coverage >= 0.88:
+            matches.append((coverage, key, p))
+
+
 def settle_duplicate_row(
     *,
     audit: Any,
@@ -82,33 +115,14 @@ def settle_duplicate_row(
         if not polygon.is_valid or polygon.area <= 0:
             return
         matches = []
-        for key, p in {**scene['parts'], **(represented_image_parts or {})}.items():
-            cs = p.get('commands', [])
-            fill = styles.get(key, {}).get('fill')
-            color = row.get('style', {}).get('color')
-            if p.get('status') != 'ok' or not isinstance(fill, str) or not isinstance(color, str):
-                continue
-            if (
-                fill.upper() != color.upper()
-                and np.linalg.norm(
-                    np.array([int(fill[i : i + 2], 16) for i in (1, 3, 5)])
-                    - np.array([int(color[i : i + 2], 16) for i in (1, 3, 5)])
-                )
-                > 24
-            ):
-                continue
-            if not cs or cs[-1][0] != 'Z':
-                continue
-            paths = strokes(cs)
-            if len(paths) != 1:
-                continue
-            target = Polygon(paths[0])
-            if not target.is_valid or target.area <= 0:
-                continue
-            overlap = polygon.intersection(target).area
-            coverage = min(overlap / polygon.area, overlap / target.area)
-            if coverage >= 0.88:
-                matches.append((coverage, key, p))
+        collect_fill_matches(
+            matches=matches,
+            polygon=polygon,
+            represented_image_parts=represented_image_parts,
+            row=row,
+            scene=scene,
+            styles=styles,
+        )
         if len(matches) == 1:
             coverage, key, p = matches[0]
             drop.append(row['id'])

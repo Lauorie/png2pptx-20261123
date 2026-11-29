@@ -1,5 +1,6 @@
 """Carry a split of one run into two through its phases, resuming from the recorded one."""
 
+from typing import Any
 from contextlib import ExitStack
 import fcntl
 from pathlib import Path
@@ -205,6 +206,38 @@ def prepare_merge(plan):
     return run
 
 
+def advance_merge(*, cancel: Any, plan: Any, stamp: Any, state: Any) -> None:
+    """Submit the merge worker and follow it to its end."""
+    if state['phase'] == 'starting_merge':
+        job = submit_worker(plan['merge_run'], 'terra59-discovery-merge', True)
+        stamp('validating_merge', merge_job=job)
+    if state['phase'] == 'validating_merge':
+        validate_running(plan['merge_run'], cancel)
+        stamp('merging')
+    if state['phase'] == 'merging':
+        run = Path(plan['merge_run'])
+        last_cluster_check = 0
+        while True:
+            status = read(run / 'status.json')
+            stamp('merging', merge_status=status)
+            if status.get('state') == 'completed':
+                summary = read(run / 'summary.json')
+                if summary['exported'] != plan['merge_expected']:
+                    raise RuntimeError('Merge count mismatch')
+                stamp('completed', merged=summary['exported'])
+                break
+            if status.get('state') in ('failed', 'stopped', 'paused_budget'):
+                raise RuntimeError('Merge stopped; checkpoints retained')
+            if time.time() - last_cluster_check >= 60:
+                job = (run / 'jobs/job.id').read_text().strip()
+                cluster = cluster_state(job, 'ailab-intern10', run / 'jobs/monitor.log')
+                if cluster['state'] in ('Failed', 'Stopped', 'Succeeded'):
+                    raise RuntimeError('Merge cluster ended before a completion receipt')
+                last_cluster_check = time.time()
+            if cancel.wait(10):
+                raise InterruptedError('Coordinator cancelled')
+
+
 def advance_phases(*, cancel, handles, plan, previous, report, source, stamp, state):
     """Carry the split from its recorded phase to the end, recording each phase as it completes."""
     try:
@@ -329,34 +362,7 @@ def advance_phases(*, cancel, handles, plan, previous, report, source, stamp, st
                     prepare_merge(plan)
                     save(run / 'merge_prepared.json', {'at': time.time()})
                 stamp('starting_merge')
-            if state['phase'] == 'starting_merge':
-                job = submit_worker(plan['merge_run'], 'terra59-discovery-merge', True)
-                stamp('validating_merge', merge_job=job)
-            if state['phase'] == 'validating_merge':
-                validate_running(plan['merge_run'], cancel)
-                stamp('merging')
-            if state['phase'] == 'merging':
-                run = Path(plan['merge_run'])
-                last_cluster_check = 0
-                while True:
-                    status = read(run / 'status.json')
-                    stamp('merging', merge_status=status)
-                    if status.get('state') == 'completed':
-                        summary = read(run / 'summary.json')
-                        if summary['exported'] != plan['merge_expected']:
-                            raise RuntimeError('Merge count mismatch')
-                        stamp('completed', merged=summary['exported'])
-                        break
-                    if status.get('state') in ('failed', 'stopped', 'paused_budget'):
-                        raise RuntimeError('Merge stopped; checkpoints retained')
-                    if time.time() - last_cluster_check >= 60:
-                        job = (run / 'jobs/job.id').read_text().strip()
-                        cluster = cluster_state(job, 'ailab-intern10', run / 'jobs/monitor.log')
-                        if cluster['state'] in ('Failed', 'Stopped', 'Succeeded'):
-                            raise RuntimeError('Merge cluster ended before a completion receipt')
-                        last_cluster_check = time.time()
-                    if cancel.wait(10):
-                        raise InterruptedError('Coordinator cancelled')
+            advance_merge(cancel=cancel, plan=plan, stamp=stamp, state=state)
     except BaseException as exc:
         stamp(
             state['phase'],

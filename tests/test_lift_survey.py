@@ -55,3 +55,30 @@ def test_a_function_that_does_not_exist_is_an_error(tmp_path: Path) -> None:
     path.write_text(SOURCE)
     done = subprocess.run([sys.executable, str(TOOL), str(path), 'missing'], capture_output=True, text=True)
     assert done.returncode != 0
+
+
+WRAPPED = '''
+def guarded(rows, limit, log):
+    try:
+        kept = []
+        for row in rows:
+            if row > limit:
+                kept.append(row)
+        total = sum(kept)
+        log.append(total)
+    except ValueError:
+        log.append('failed')
+    return log
+'''
+
+
+def test_spans_inside_a_compound_statement_are_listed_too(tmp_path: Path) -> None:
+    path = tmp_path / 'wrapped.py'
+    path.write_text(WRAPPED)
+    done = subprocess.run(
+        [sys.executable, str(TOOL), str(path), 'guarded', '--min-lines', '3'], capture_output=True, text=True
+    )
+    assert done.returncode == 0, done.stderr
+    # The list and the loop that fills it sit inside the try block.
+    assert "4-5  4 lines  inputs ['limit', 'rows']  outputs ['kept']" in done.stdout
+    assert path.read_text() == WRAPPED

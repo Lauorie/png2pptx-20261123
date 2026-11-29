@@ -2,7 +2,7 @@
 
     python scripts/lift_survey.py FILE FUNCTION [--min-lines N] [--max-lines N] [--max-inputs N] [--max-outputs N]
 
-Every run of consecutive statements directly in the body of FUNCTION is tried on a temporary copy of FILE.
+Every run of consecutive statements in the body of FUNCTION, and in each block nested in it, is tried on a temporary copy of FILE.
 Each accepted span is printed as `FIRST-LAST  SIZE lines  inputs [...]  outputs [...]`, largest first, where
 FIRST and LAST are the line numbers to hand to `lift.py span FILE FUNCTION FIRST LAST NEW_NAME`.
 Defaults: 40 to 150 lines, at most 10 inputs and 3 outputs. A span with many inputs makes a helper that is
@@ -21,24 +21,39 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from lift_edit import find
+from lift_nested import blocks_of
 
 TOOL = Path(__file__).with_name('lift.py')
 Span = Tuple[int, int, int]
 Found = Tuple[int, int, int, List[str], List[str]]
 
 
-def candidate_spans(path: Path, function: str, least: int, most: int) -> List[Span]:
-    """Every run of body statements whose size is within the limits, as (first line, last start line, size)."""
-    node = find(ast.parse(path.read_text()), function)
-    body = [s for s in node.body if not (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant))]
+def runs_of(block: List[ast.stmt], least: int, most: int, whole_allowed: bool) -> List[Span]:
+    """Every run of consecutive statements of one block whose size is within the limits."""
     spans = []
-    for index, first in enumerate(body):
-        for last in body[index:]:
+    for index, first in enumerate(block):
+        for last in block[index:]:
             size = last.end_lineno - first.lineno + 1
-            whole = first is body[0] and last is body[-1]
-            if least <= size <= most and not whole:
+            whole = first is block[0] and last is block[-1]
+            if least <= size <= most and (whole_allowed or not whole):
                 spans.append((first.lineno, last.lineno, size))
     return spans
+
+
+def candidate_spans(path: Path, function: str, least: int, most: int) -> List[Span]:
+    """Runs of statements in the body and in every block nested in it, as (first line, last start line, size)."""
+    node = find(ast.parse(path.read_text()), function)
+    body = [s for s in node.body if not (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant))]
+    spans = runs_of(body, least, most, whole_allowed=False)
+    pending = list(body)
+    while pending:
+        statement = pending.pop()
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        for _, block in blocks_of(statement):
+            spans.extend(runs_of(block, least, most, whole_allowed=True))
+            pending.extend(block)
+    return sorted(set(spans))
 
 
 def attempt(path: Path, function: str, span: Span) -> Optional[Found]:

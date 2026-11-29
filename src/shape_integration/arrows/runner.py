@@ -1,5 +1,6 @@
 """Frozen full-suite runner and an optional append stage for the shape pipeline."""
 
+from typing import Any
 import os
 import fcntl
 import shutil
@@ -25,6 +26,60 @@ def append(workspace, folder, item, summary, runtime, config, pool, slots):
     out = {**summary, 'arrows': result}
     save(folder / 'fitting/summary.json', out)
     return out
+
+
+def adopt_previous_results(
+    *, arrow_source: Any, bases: Any, items: Any, manifest: Any, root: Path, style_source: Any
+) -> None:
+    """Check that the style or arrow source matches these images and take each case base from it."""
+    if style_source:
+        old = read(style_source / 'manifest.json')
+        olditems = {i['id']: i for i in old['images']}
+        for item in items:
+            if olditems.get(item['id']) != item:
+                raise ValueError('Style source image manifest differs')
+            folder = style_source / 'cases' / item['id'] / 'styling'
+            if read(folder / 'summary.json')['state'] not in (
+                'completed',
+                'completed_with_unresolved',
+                'rules_only',
+            ):
+                raise ValueError('Style source must be terminal')
+            if read(folder / 'scene_source.json')['source_sha256'] != item['source_sha256']:
+                raise ValueError('Base geometry source differs')
+            base = folder / 'styled.pptx'
+            digest = sha(base)
+            manifest['base_files'][str(base)] = digest
+            target = root / 'cases' / item['id'] / 'base/styled.pptx'
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.exists() and sha(target) != digest:
+                raise ValueError('Frozen base changed')
+            if not target.exists():
+                shutil.copy2(base, target)
+            bases[item['id']] = target
+    if arrow_source:
+        if read(arrow_source / 'summary.json')['state'] not in ('completed', 'completed_with_unresolved'):
+            raise ValueError('Arrow source run must be terminal')
+        olditems = {i['id']: i for i in read(arrow_source / 'manifest.json')['images']}
+        for item in items:
+            if olditems.get(item['id']) != item:
+                raise ValueError('Arrow source image manifest differs')
+            source_case = arrow_source / 'cases' / item['id']
+            scene = source_case / 'arrows/scene.json'
+            if read(scene)['source_sha256'] != item['source_sha256']:
+                raise ValueError('Arrow source geometry image differs')
+            manifest['geometry_sources'][str(scene)] = sha(scene)
+            base = source_case / 'base/styled.pptx'
+            if base.exists():
+                digest = sha(base)
+                manifest['base_files'][str(base)] = digest
+                target = root / 'cases' / item['id'] / 'base/styled.pptx'
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if target.exists() and sha(target) != digest:
+                    raise ValueError('Frozen base changed')
+                if not target.exists():
+                    shutil.copy2(base, target)
+                bases[item['id']] = target
 
 
 def run(workspace, root, config, items, runtime, *, style_source=None, arrow_source=None, retry_missing_geometry=False):
@@ -53,54 +108,9 @@ def run(workspace, root, config, items, runtime, *, style_source=None, arrow_sou
             'geometry_sources': {},
         }
         bases = {}
-        if style_source:
-            old = read(style_source / 'manifest.json')
-            olditems = {i['id']: i for i in old['images']}
-            for item in items:
-                if olditems.get(item['id']) != item:
-                    raise ValueError('Style source image manifest differs')
-                folder = style_source / 'cases' / item['id'] / 'styling'
-                if read(folder / 'summary.json')['state'] not in (
-                    'completed',
-                    'completed_with_unresolved',
-                    'rules_only',
-                ):
-                    raise ValueError('Style source must be terminal')
-                if read(folder / 'scene_source.json')['source_sha256'] != item['source_sha256']:
-                    raise ValueError('Base geometry source differs')
-                base = folder / 'styled.pptx'
-                digest = sha(base)
-                manifest['base_files'][str(base)] = digest
-                target = root / 'cases' / item['id'] / 'base/styled.pptx'
-                target.parent.mkdir(parents=True, exist_ok=True)
-                if target.exists() and sha(target) != digest:
-                    raise ValueError('Frozen base changed')
-                if not target.exists():
-                    shutil.copy2(base, target)
-                bases[item['id']] = target
-        if arrow_source:
-            if read(arrow_source / 'summary.json')['state'] not in ('completed', 'completed_with_unresolved'):
-                raise ValueError('Arrow source run must be terminal')
-            olditems = {i['id']: i for i in read(arrow_source / 'manifest.json')['images']}
-            for item in items:
-                if olditems.get(item['id']) != item:
-                    raise ValueError('Arrow source image manifest differs')
-                source_case = arrow_source / 'cases' / item['id']
-                scene = source_case / 'arrows/scene.json'
-                if read(scene)['source_sha256'] != item['source_sha256']:
-                    raise ValueError('Arrow source geometry image differs')
-                manifest['geometry_sources'][str(scene)] = sha(scene)
-                base = source_case / 'base/styled.pptx'
-                if base.exists():
-                    digest = sha(base)
-                    manifest['base_files'][str(base)] = digest
-                    target = root / 'cases' / item['id'] / 'base/styled.pptx'
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    if target.exists() and sha(target) != digest:
-                        raise ValueError('Frozen base changed')
-                    if not target.exists():
-                        shutil.copy2(base, target)
-                    bases[item['id']] = target
+        adopt_previous_results(
+            arrow_source=arrow_source, bases=bases, items=items, manifest=manifest, root=root, style_source=style_source
+        )
         for item in items:
             if sha(workspace / item['original']) != item['source_sha256']:
                 raise ValueError('Original image changed')
