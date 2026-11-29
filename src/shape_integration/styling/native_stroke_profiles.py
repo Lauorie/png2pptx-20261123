@@ -1,5 +1,6 @@
 """Measure a stroke from the pixels across it: the paint on either side, the alpha profile, the fitted width and colour."""
 
+from typing import Any
 import numpy as np
 from scipy.ndimage import map_coordinates
 from scipy.optimize import minimize_scalar
@@ -119,6 +120,60 @@ def profile_alpha(rgb, offsets, stroke):
     return alpha, valid, sides
 
 
+def select_by_modal_width(
+    *, centres: Any, mask: Any, mask_known: Any, offsets: Any, rows: Any, step: Any, width_preference: Any, widths: Any
+) -> np.ndarray:
+    """Select the profiles whose width lies near the most common width."""
+    bins = np.rint(widths / 0.2).astype(int)
+    counts = np.bincount(bins)
+    mode = float(np.argmax(counts) * 0.2)
+    # A cast shadow affects only part of a closed boundary. Prefer a narrower
+    # persistent core only when it is a competing mode with substantial support.
+    modes = []
+    for value in np.flatnonzero(counts):
+        centre = value * 0.2
+        mass = np.abs(widths - centre) <= max(0.3, 0.2 * centre)
+        if mass.sum() >= max(8, 0.25 * len(widths)):
+            modes.append((centre, int(mass.sum())))
+    if modes:
+        narrow = min(modes)[0]
+        if width_preference == 'increase':
+            mode = max(modes)[0]
+        elif width_preference == 'decrease':
+            mode = narrow
+        elif mode > 1.5 * max(narrow, 0.1):
+            mode = narrow
+        # Resolve competing RGB modes against independent, finite SAM bands.
+        # A filled silhouette touching the profile boundary is not a band.
+        mask_modes = []
+        for j, i in enumerate(rows):
+            if not mask_known[i]:
+                continue
+            spans = [
+                (a, b)
+                for a, b in lines.runs(mask[i] > 0.5)
+                if a > 0 and b < len(offsets) and abs((offsets[a] + offsets[b - 1]) / 2 - centres[j]) <= 1.5
+            ]
+            if spans:
+                a, b = min(spans, key=lambda ab: abs((offsets[ab[0]] + offsets[ab[1] - 1]) / 2 - centres[j]))
+                mask_modes.append((b - a) * step)
+        if len(mask_modes) >= 12:
+            mw = float(np.median(mask_modes))
+            agreeing = [value for value, mass in modes if abs(value - mw) <= max(0.75, 0.35 * mw)]
+            # The critic already inspected CLEAN and the actual render. A
+            # wider SAM band must not undo its explicit narrower-mode choice.
+            if width_preference == 'decrease':
+                agreeing = [v for v in agreeing if v <= mode + 1e-9]
+            elif width_preference == 'increase':
+                agreeing = [v for v in agreeing if v >= mode - 1e-9]
+            if agreeing and np.median(abs(np.asarray(mask_modes) - mw)) <= max(0.3, 0.25 * mw):
+                mode = min(agreeing, key=lambda value: abs(value - mw))
+    selected = np.abs(widths - mode) <= max(0.3, 0.25 * mode)
+    if selected.sum() < 4:
+        selected = np.ones(len(widths), bool)
+    return selected
+
+
 def fit_profiles(rgb, offsets, mask, mask_known, stroke, scale=10.5, review=False, width_preference=None):
     """Robust native-crop fit with separate RGB and SAM residuals."""
     offsets = np.asarray(offsets, float)
@@ -199,55 +254,16 @@ def fit_profiles(rgb, offsets, mask, mask_known, stroke, scale=10.5, review=Fals
         widths = widths[strong]
         centres = centres[strong]
         rows = rows[strong]
-    # Persistent shaft/border width is the mode; broad joins and filled regions
-    # must not turn the whole contour into a broad line.
-    bins = np.rint(widths / 0.2).astype(int)
-    counts = np.bincount(bins)
-    mode = float(np.argmax(counts) * 0.2)
-    # A cast shadow affects only part of a closed boundary. Prefer a narrower
-    # persistent core only when it is a competing mode with substantial support.
-    modes = []
-    for value in np.flatnonzero(counts):
-        centre = value * 0.2
-        mass = np.abs(widths - centre) <= max(0.3, 0.2 * centre)
-        if mass.sum() >= max(8, 0.25 * len(widths)):
-            modes.append((centre, int(mass.sum())))
-    if modes:
-        narrow = min(modes)[0]
-        if width_preference == 'increase':
-            mode = max(modes)[0]
-        elif width_preference == 'decrease':
-            mode = narrow
-        elif mode > 1.5 * max(narrow, 0.1):
-            mode = narrow
-        # Resolve competing RGB modes against independent, finite SAM bands.
-        # A filled silhouette touching the profile boundary is not a band.
-        mask_modes = []
-        for j, i in enumerate(rows):
-            if not mask_known[i]:
-                continue
-            spans = [
-                (a, b)
-                for a, b in lines.runs(mask[i] > 0.5)
-                if a > 0 and b < len(offsets) and abs((offsets[a] + offsets[b - 1]) / 2 - centres[j]) <= 1.5
-            ]
-            if spans:
-                a, b = min(spans, key=lambda ab: abs((offsets[ab[0]] + offsets[ab[1] - 1]) / 2 - centres[j]))
-                mask_modes.append((b - a) * step)
-        if len(mask_modes) >= 12:
-            mw = float(np.median(mask_modes))
-            agreeing = [value for value, mass in modes if abs(value - mw) <= max(0.75, 0.35 * mw)]
-            # The critic already inspected CLEAN and the actual render. A
-            # wider SAM band must not undo its explicit narrower-mode choice.
-            if width_preference == 'decrease':
-                agreeing = [v for v in agreeing if v <= mode + 1e-9]
-            elif width_preference == 'increase':
-                agreeing = [v for v in agreeing if v >= mode - 1e-9]
-            if agreeing and np.median(abs(np.asarray(mask_modes) - mw)) <= max(0.3, 0.25 * mw):
-                mode = min(agreeing, key=lambda value: abs(value - mw))
-    selected = np.abs(widths - mode) <= max(0.3, 0.25 * mode)
-    if selected.sum() < 4:
-        selected = np.ones(len(widths), bool)
+    selected = select_by_modal_width(
+        centres=centres,
+        mask=mask,
+        mask_known=mask_known,
+        offsets=offsets,
+        rows=rows,
+        step=step,
+        width_preference=width_preference,
+        widths=widths,
+    )
     keep = np.flatnonzero(selected)
     rgb_width = float(np.median(widths[selected]))
     aligned = np.asarray([np.interp(offsets + centres[j], offsets, alpha[rows[j]], left=0, right=0) for j in keep])

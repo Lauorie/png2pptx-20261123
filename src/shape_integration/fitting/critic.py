@@ -86,6 +86,90 @@ def settle_reply(
     return raw, reason
 
 
+def ask_critic(
+    *,
+    assess_revision: Any,
+    clean_paths: Any,
+    folder: Path,
+    images: Any,
+    job: Dict[str, Any],
+    mapping: Any,
+    options: Dict[str, Any],
+    preceding_review: Any,
+    prompt: Any,
+    retry_builder: Any,
+    runtime: Any,
+    sam_first: Any,
+    span_images: Any,
+    spans: Any,
+) -> Tuple[Any, Dict[str, Any], str]:
+    """Assemble the images of one candidate and ask the critic; return the independent view, the reply and its reason."""
+    locator = folder / 'overlay.png'
+    if locator.is_file():
+        label = 'TARGET OCCURRENCE: original clean crop with magenta ID locator; annotations only'
+        images.append((label, locator))
+        prompt['target_occurrence'] = {
+            'protocol': 'shared_observer_critic_occurrence.1',
+            'id': job['object_id'],
+            'locator_image': label,
+            'rule': 'This is the SAME source occurrence locator supplied to the observer, in the SAME crop coordinates. '
+            'The rectangle is a fallible location hint, never a contour or a clipping boundary. '
+            'A source-supported member of this same object or group may extend beyond the locator. '
+            'Being outside it is not extra-part evidence: establish a separate peer/image owner or actual lack of source support. '
+            'If the observation crop cuts that member, request context. '
+            'Establish the intended physical source object from CLEAN and this locator before checking fitted parts. '
+            'Previous names, colors and the fitted paths may be wrong; do not switch to a similarly named neighbor '
+            'or request other independently located rows from this crop. If identity is ambiguous, report unresolved '
+            'instead of treating a neighboring occurrence as a missing part.',
+        }
+    observation_ids = source_observation_contract(prompt, mapping)
+    prompt['output_schema'] = review_schema(mapping, observation_ids, revision=assess_revision)
+    if preceding_review and preceding_review['issues']:
+        prompt['preliminary_sam_findings'] = {
+            'issues': [
+                {k: issue[k] for k in ('kind', 'parts', 'evidence', 'action')} for issue in preceding_review['issues']
+            ],
+            'rule': 'These are fallible preliminary findings, not required edits. Verify or dismiss each '
+            'against Image 1 and the fitted paths. Report only defects supported by the source; '
+            'do not copy a SAM boundary or invent a correction to agree with the preliminary check.',
+        }
+
+    def validator(raw: Dict[str, Any]) -> Dict[str, Any]:
+        validate_review(raw, mapping, observation_ids, revision=assess_revision)
+        return raw
+
+    # A critic returns a short decision, not a second full geometry observation.
+    # Keep its inference bounded independently of the coordinate-generation budget.
+    checker = runtime.for_stage(
+        shape_schema_retries=options.get('check_retries', 1),
+        reasoning_effort=options.get('check_reasoning_effort', 'low'),
+    )
+    system = SYSTEM.replace('model sample points and fitted paths', 'fitted paths') if clean_paths else SYSTEM
+    raw = checker.call(
+        folder / 'calls',
+        'sam_check' if sam_first else 'check',
+        system,
+        prompt,
+        images,
+        validator,
+        min(options['check_max_tokens'], 16384),
+        retry_builder=retry_builder(system, prompt, images, validator),
+    )
+    independent = []
+    raw, reason = settle_reply(
+        folder=folder,
+        independent=independent,
+        options=options,
+        raw=raw,
+        runtime=runtime,
+        sam_first=sam_first,
+        span_images=span_images,
+        spans=spans,
+        validator=validator,
+    )
+    return independent, raw, reason
+
+
 def check_object(job, folder, runtime, options, *, sam_first=False, preceding_review=None):
     from .critic_retry import retry_builder
 
@@ -167,71 +251,21 @@ def check_object(job, folder, runtime, options, *, sam_first=False, preceding_re
         from .views import repeated_details
 
         images.extend(repeated_details(local, job, folder))
-    # The critic must see the same physical target locator as the observer.
-    # CLEAN plus a wrong fit does not identify which repeated source occurrence
-    # this worker owns; names and the current prediction cannot replace it.
-    locator = folder / 'overlay.png'
-    if locator.is_file():
-        label = 'TARGET OCCURRENCE: original clean crop with magenta ID locator; annotations only'
-        images.append((label, locator))
-        prompt['target_occurrence'] = {
-            'protocol': 'shared_observer_critic_occurrence.1',
-            'id': job['object_id'],
-            'locator_image': label,
-            'rule': 'This is the SAME source occurrence locator supplied to the observer, in the SAME crop coordinates. '
-            'The rectangle is a fallible location hint, never a contour or a clipping boundary. '
-            'A source-supported member of this same object or group may extend beyond the locator. '
-            'Being outside it is not extra-part evidence: establish a separate peer/image owner or actual lack of source support. '
-            'If the observation crop cuts that member, request context. '
-            'Establish the intended physical source object from CLEAN and this locator before checking fitted parts. '
-            'Previous names, colors and the fitted paths may be wrong; do not switch to a similarly named neighbor '
-            'or request other independently located rows from this crop. If identity is ambiguous, report unresolved '
-            'instead of treating a neighboring occurrence as a missing part.',
-        }
-    observation_ids = source_observation_contract(prompt, mapping)
-    prompt['output_schema'] = review_schema(mapping, observation_ids, revision=assess_revision)
-    if preceding_review and preceding_review['issues']:
-        prompt['preliminary_sam_findings'] = {
-            'issues': [
-                {k: issue[k] for k in ('kind', 'parts', 'evidence', 'action')} for issue in preceding_review['issues']
-            ],
-            'rule': 'These are fallible preliminary findings, not required edits. Verify or dismiss each '
-            'against Image 1 and the fitted paths. Report only defects supported by the source; '
-            'do not copy a SAM boundary or invent a correction to agree with the preliminary check.',
-        }
-
-    def validator(raw: Dict[str, Any]) -> Dict[str, Any]:
-        validate_review(raw, mapping, observation_ids, revision=assess_revision)
-        return raw
-
-    # A critic returns a short decision, not a second full geometry observation.
-    # Keep its inference bounded independently of the coordinate-generation budget.
-    checker = runtime.for_stage(
-        shape_schema_retries=options.get('check_retries', 1),
-        reasoning_effort=options.get('check_reasoning_effort', 'low'),
-    )
-    system = SYSTEM.replace('model sample points and fitted paths', 'fitted paths') if clean_paths else SYSTEM
-    raw = checker.call(
-        folder / 'calls',
-        'sam_check' if sam_first else 'check',
-        system,
-        prompt,
-        images,
-        validator,
-        min(options['check_max_tokens'], 16384),
-        retry_builder=retry_builder(system, prompt, images, validator),
-    )
-    independent = []
-    raw, reason = settle_reply(
+    independent, raw, reason = ask_critic(
+        assess_revision=assess_revision,
+        clean_paths=clean_paths,
         folder=folder,
-        independent=independent,
+        images=images,
+        job=job,
+        mapping=mapping,
         options=options,
-        raw=raw,
+        preceding_review=preceding_review,
+        prompt=prompt,
+        retry_builder=retry_builder,
         runtime=runtime,
         sam_first=sam_first,
         span_images=span_images,
         spans=spans,
-        validator=validator,
     )
     return {
         **raw,

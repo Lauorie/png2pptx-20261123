@@ -80,91 +80,23 @@ def expanded_region(region, size, fraction):
     return result
 
 
-def local_coverage_step(
+def review_region(
     *,
     add_context_child: Any,
     add_node: Any,
+    assigned: Any,
     call: Any,
-    checkpoint: Any,
-    folder: Path,
+    crop: Any,
     index: Any,
-    last_views: Any,
+    local_folder: Any,
     max_local_calls: Any,
     node: Any,
-    nodes: Any,
-    refresh: Any,
-    repair_rounds: Any,
     size: Any,
-    source: Path,
     stage: Any,
     state: Any,
-    view_history: Any,
+    view: Any,
 ) -> None:
-    """One pass of coverage_local_pass: ask about one node and file what the reply adds or repairs."""
-    refresh()
-    if node['status'] != 'pending':
-        return
-    if node['depth'] > repair_rounds or state['local_calls'] >= max_local_calls:
-        node['budget_exhausted'] = True
-        checkpoint()
-        return
-    assigned = [i for i in node['target_ids'] if i in state['assets']]
-    view = node.get('prepared_view') or expanded_region(node, size, 0.15)['bbox']
-    if assigned:
-        view = union_boxes([view] + [state['assets'][i]['bbox'] for i in assigned])
-    if node['kind'] == 'context':
-        latest = [last_views[i] for i in assigned if i in last_views]
-        if any(not contains(view, b) for b in latest):
-            view = expanded_region({'bbox': union_boxes([view] + latest)}, size, 0.5)['bbox']
-    repairing_elsewhere = {
-        i
-        for n in nodes.values()
-        if n['id'] != node['id'] and n.get('kind') == 'context' and n['status'] == 'pending'
-        for i in n['target_ids']
-    }
-    assigned += [
-        i
-        for i, a in state['assets'].items()
-        if i not in assigned
-        and i not in repairing_elsewhere
-        and contains(view, a['bbox'])
-        and (i in state['unrefined_ids'] or contains(node['bbox'], a['bbox']))
-    ]
-    crop, native, metadata = native_crop(source, view, size)
-    # A context retry must show new source pixels, including at image boundaries.
-    previous = [last_views[i] for i in assigned if i in last_views]
-    source_key = tuple(metadata['source_crop_half_open'])
-    if previous and any(source_key in view_history.get(i, set()) for i in assigned):
-        view = expanded_region({'bbox': union_boxes([view] + previous)}, size, 0.5)['bbox']
-        crop, native, metadata = native_crop(source, view, size)
-        source_key = tuple(metadata['source_crop_half_open'])
-        if any(source_key in view_history.get(i, set()) for i in assigned):
-            node.update(status='unresolved', failure='no_larger_distinct_source_view')
-            checkpoint()
-            return
-    parent = nodes[node['parent_id']]
-    if node['kind'] == 'zoom' and list(source_key) == parent.get('source_crop_half_open'):
-        node.update(status='unresolved', failure='zoom_did_not_change_source_view')
-        checkpoint()
-        return
-    # Partial peers remain context only; active context repairs keep their owner.
-    node.update(
-        target_ids=assigned,
-        view_bbox=view,
-        source_crop_half_open=list(source_key),
-        input_size=list(crop.input_size),
-        frame_scale=metadata['effective_crop_scale_xy'],
-    )
-    for ident in assigned:
-        if ident not in state['unrefined_ids']:
-            state['unrefined_ids'].append(ident)
-        last_views[ident] = view
-        view_history.setdefault(ident, set()).add(source_key)
-    local_folder = folder / stage / f'{index:03d}'
-    local_folder.mkdir(parents=True, exist_ok=True)
-    native.save(local_folder / 'source_native.png')
-    native.resize(crop.input_size, Image.Resampling.LANCZOS).save(local_folder / 'input_2048.png')
-    save(local_folder / 'frame.json', metadata)
+    """Save the region, ask the local coverage reviewer about it and file the reply or the failure on the node."""
     save(
         local_folder / 'region.json',
         {
@@ -271,6 +203,108 @@ def local_coverage_step(
     except Exception as exc:
         node.update(status='unresolved', failure=str(exc))
         state['issues'].append({'stage': stage, 'region': node['id'], 'error': str(exc)})
+
+
+def local_coverage_step(
+    *,
+    add_context_child: Any,
+    add_node: Any,
+    call: Any,
+    checkpoint: Any,
+    folder: Path,
+    index: Any,
+    last_views: Any,
+    max_local_calls: Any,
+    node: Any,
+    nodes: Any,
+    refresh: Any,
+    repair_rounds: Any,
+    size: Any,
+    source: Path,
+    stage: Any,
+    state: Any,
+    view_history: Any,
+) -> None:
+    """One pass of coverage_local_pass: ask about one node and file what the reply adds or repairs."""
+    refresh()
+    if node['status'] != 'pending':
+        return
+    if node['depth'] > repair_rounds or state['local_calls'] >= max_local_calls:
+        node['budget_exhausted'] = True
+        checkpoint()
+        return
+    assigned = [i for i in node['target_ids'] if i in state['assets']]
+    view = node.get('prepared_view') or expanded_region(node, size, 0.15)['bbox']
+    if assigned:
+        view = union_boxes([view] + [state['assets'][i]['bbox'] for i in assigned])
+    if node['kind'] == 'context':
+        latest = [last_views[i] for i in assigned if i in last_views]
+        if any(not contains(view, b) for b in latest):
+            view = expanded_region({'bbox': union_boxes([view] + latest)}, size, 0.5)['bbox']
+    repairing_elsewhere = {
+        i
+        for n in nodes.values()
+        if n['id'] != node['id'] and n.get('kind') == 'context' and n['status'] == 'pending'
+        for i in n['target_ids']
+    }
+    assigned += [
+        i
+        for i, a in state['assets'].items()
+        if i not in assigned
+        and i not in repairing_elsewhere
+        and contains(view, a['bbox'])
+        and (i in state['unrefined_ids'] or contains(node['bbox'], a['bbox']))
+    ]
+    crop, native, metadata = native_crop(source, view, size)
+    # A context retry must show new source pixels, including at image boundaries.
+    previous = [last_views[i] for i in assigned if i in last_views]
+    source_key = tuple(metadata['source_crop_half_open'])
+    if previous and any(source_key in view_history.get(i, set()) for i in assigned):
+        view = expanded_region({'bbox': union_boxes([view] + previous)}, size, 0.5)['bbox']
+        crop, native, metadata = native_crop(source, view, size)
+        source_key = tuple(metadata['source_crop_half_open'])
+        if any(source_key in view_history.get(i, set()) for i in assigned):
+            node.update(status='unresolved', failure='no_larger_distinct_source_view')
+            checkpoint()
+            return
+    parent = nodes[node['parent_id']]
+    if node['kind'] == 'zoom' and list(source_key) == parent.get('source_crop_half_open'):
+        node.update(status='unresolved', failure='zoom_did_not_change_source_view')
+        checkpoint()
+        return
+    # Partial peers remain context only; active context repairs keep their owner.
+    node.update(
+        target_ids=assigned,
+        view_bbox=view,
+        source_crop_half_open=list(source_key),
+        input_size=list(crop.input_size),
+        frame_scale=metadata['effective_crop_scale_xy'],
+    )
+    for ident in assigned:
+        if ident not in state['unrefined_ids']:
+            state['unrefined_ids'].append(ident)
+        last_views[ident] = view
+        view_history.setdefault(ident, set()).add(source_key)
+    local_folder = folder / stage / f'{index:03d}'
+    local_folder.mkdir(parents=True, exist_ok=True)
+    native.save(local_folder / 'source_native.png')
+    native.resize(crop.input_size, Image.Resampling.LANCZOS).save(local_folder / 'input_2048.png')
+    save(local_folder / 'frame.json', metadata)
+    review_region(
+        add_context_child=add_context_child,
+        add_node=add_node,
+        assigned=assigned,
+        call=call,
+        crop=crop,
+        index=index,
+        local_folder=local_folder,
+        max_local_calls=max_local_calls,
+        node=node,
+        size=size,
+        stage=stage,
+        state=state,
+        view=view,
+    )
     checkpoint()
 
 

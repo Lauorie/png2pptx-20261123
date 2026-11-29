@@ -96,6 +96,87 @@ def nominate_registry_parts(
     return delegated_only, incomplete, registry_parts
 
 
+def gather_reviews(
+    *,
+    delegated_only: Any,
+    folder: Path,
+    images: Any,
+    incomplete: Any,
+    one: Any,
+    preserved: Any,
+    scene: Dict[str, Any],
+    sha: Any,
+    tasks: Any,
+    transparent_exterior: Any,
+    unfitted: Any,
+) -> Dict[str, Any]:
+    """Review the image tasks four at a time and assemble the result of the texture review."""
+    results = []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        pending = [(oid, reg, pool.submit(one, oid, reg)) for oid, reg in tasks]
+        for oid, reg, future in pending:
+            try:
+                results.append(future.result())
+            except (ValueError, RuntimeError) as exc:
+                results.append(
+                    {
+                        'owner': oid,
+                        'registry_ids': [a['id'] for a in reg],
+                        'action': 'keep_native'
+                        if any(p['object_id'] == oid for p in scene['parts'].values())
+                        else 'unresolved',
+                        'reason': str(exc),
+                        'unresolved': True,
+                    }
+                )
+    assets = []
+    for a in preserved:
+        row = {
+            **a,
+            'owner': None,
+            'role': 'photo' if a['category'] == 'natural_photo' else 'icon',
+            'source_size': scene['source_size'],
+            'replace_parts': [],
+            'registry_preserved_without_rejudgment': True,
+        }
+        if a['category'] == 'complex_icon' and a.get('extraction_method') == 'source_crop':
+            # Preserve the known target pixels and original placement. Only
+            # border-connected white becomes transparent; no generative retry.
+            try:
+                with Image.open(a['path']) as im:
+                    rgba = transparent_exterior(im, tolerance=0, adaptive=False)
+                path = folder / (a['id'] + '_alpha.png')
+                rgba.save(path)
+                row.update(path=str(path.resolve()), sha256=sha(path), extraction_method='source_crop_alpha')
+            except ValueError:
+                pass
+        assets.append(row)
+    assets.extend(r['asset'] for r in results if r.get('asset'))
+    patterns = [r for r in results if r.get('action') == 'native_pattern']
+    pattern_keys = {k for r in patterns for k in r['replace_parts']}
+    dropped = pattern_keys | {k for a in assets for k in a['replace_parts']}
+    unresolved = {i for r in results if r.get('action') == 'unresolved' for i in r['registry_ids']}
+    result = {
+        'protocol': 'unified_image_scoped_ownership.9',
+        'assets': assets,
+        'native_patterns': patterns,
+        'delegated_only_owners_not_reintroduced': sorted(delegated_only),
+        'incomplete_owner_candidates': sorted(incomplete),
+        'unfitted_shape_keys': sorted(unfitted),
+        'drop_shape_keys': sorted(dropped),
+        'drop_arrow_names': sorted({n for a in assets for n in a.get('replace_arrows', [])}),
+        # Whole-owner raster replacement commits before arrow merge; only
+        # pattern strokes still require the native segment-removal path.
+        'drop_shape_names': sorted(scene['parts'][k]['object_id'] + '/' + json_part_id(k) for k in pattern_keys),
+        'reviews': results,
+        'model_calls': sum(not r.get('model_call_skipped') for r in results),
+        'registry_ids_consumed': [a['id'] for a in images if a['id'] not in unresolved],
+        'unresolved_registry_ids': sorted(unresolved),
+        'separate_legacy_image_insertion': False,
+    }
+    return result
+
+
 def review(
     scene,
     styles,
@@ -210,68 +291,18 @@ def review(
         unfitted=unfitted,
     )
 
-    results = []
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        pending = [(oid, reg, pool.submit(one, oid, reg)) for oid, reg in tasks]
-        for oid, reg, future in pending:
-            try:
-                results.append(future.result())
-            except (ValueError, RuntimeError) as exc:
-                results.append(
-                    {
-                        'owner': oid,
-                        'registry_ids': [a['id'] for a in reg],
-                        'action': 'keep_native'
-                        if any(p['object_id'] == oid for p in scene['parts'].values())
-                        else 'unresolved',
-                        'reason': str(exc),
-                        'unresolved': True,
-                    }
-                )
-    assets = []
-    for a in preserved:
-        row = {
-            **a,
-            'owner': None,
-            'role': 'photo' if a['category'] == 'natural_photo' else 'icon',
-            'source_size': scene['source_size'],
-            'replace_parts': [],
-            'registry_preserved_without_rejudgment': True,
-        }
-        if a['category'] == 'complex_icon' and a.get('extraction_method') == 'source_crop':
-            # Preserve the known target pixels and original placement. Only
-            # border-connected white becomes transparent; no generative retry.
-            try:
-                with Image.open(a['path']) as im:
-                    rgba = transparent_exterior(im, tolerance=0, adaptive=False)
-                path = folder / (a['id'] + '_alpha.png')
-                rgba.save(path)
-                row.update(path=str(path.resolve()), sha256=sha(path), extraction_method='source_crop_alpha')
-            except ValueError:
-                pass
-        assets.append(row)
-    assets.extend(r['asset'] for r in results if r.get('asset'))
-    patterns = [r for r in results if r.get('action') == 'native_pattern']
-    pattern_keys = {k for r in patterns for k in r['replace_parts']}
-    dropped = pattern_keys | {k for a in assets for k in a['replace_parts']}
-    unresolved = {i for r in results if r.get('action') == 'unresolved' for i in r['registry_ids']}
-    result = {
-        'protocol': 'unified_image_scoped_ownership.9',
-        'assets': assets,
-        'native_patterns': patterns,
-        'delegated_only_owners_not_reintroduced': sorted(delegated_only),
-        'incomplete_owner_candidates': sorted(incomplete),
-        'unfitted_shape_keys': sorted(unfitted),
-        'drop_shape_keys': sorted(dropped),
-        'drop_arrow_names': sorted({n for a in assets for n in a.get('replace_arrows', [])}),
-        # Whole-owner raster replacement commits before arrow merge; only
-        # pattern strokes still require the native segment-removal path.
-        'drop_shape_names': sorted(scene['parts'][k]['object_id'] + '/' + json_part_id(k) for k in pattern_keys),
-        'reviews': results,
-        'model_calls': sum(not r.get('model_call_skipped') for r in results),
-        'registry_ids_consumed': [a['id'] for a in images if a['id'] not in unresolved],
-        'unresolved_registry_ids': sorted(unresolved),
-        'separate_legacy_image_insertion': False,
-    }
+    result = gather_reviews(
+        delegated_only=delegated_only,
+        folder=folder,
+        images=images,
+        incomplete=incomplete,
+        one=one,
+        preserved=preserved,
+        scene=scene,
+        sha=sha,
+        tasks=tasks,
+        transparent_exterior=transparent_exterior,
+        unfitted=unfitted,
+    )
     save(folder / 'audit.json', result)
     return result

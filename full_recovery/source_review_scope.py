@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from typing import Any, Callable, Dict, Tuple
+from typing import Any, Callable, Dict, List, Tuple
 import numpy as np
 from PIL import Image, ImageDraw
 from .compose import selection_subset, subset, merge
@@ -153,50 +153,21 @@ def ask_source_mapping(
     return mapping, mapping_calls
 
 
-def review_scope(
-    region,
+def scope_aliases_and_images(
     *,
-    arrow_pptx,
-    assets,
-    clean,
-    folder,
-    image_contains,
-    punctuation,
-    render_native,
-    runtime,
-    save,
-    scene,
-    shape_pptx,
-    shared_native,
-    styles,
-):
-    """Review one region of the source: list what is drawn there, then map it to the native parts that realise it."""
-    local = folder / region['id']
-    local.mkdir(parents=True, exist_ok=True)
-    box = tuple(np.rint(region['box']).astype(int))
-    crop = clean.crop(box)
-    factor = min(3.0, 1600 / max(crop.size))
-    if max(crop.size) * factor < 900:
-        factor = 900 / max(crop.size)
-    size = tuple(max(2, round(v * factor)) for v in crop.size)
-    scale = np.array(size) / np.array(crop.size)
-    crop.resize(size, Image.Resampling.LANCZOS).save(local / 'source.png')
-    asset_meta = []
-    asset_ids, inventory_prompt = scope_inventory_prompt(
-        asset_meta=asset_meta, assets=assets, box=box, punctuation=punctuation, scale=scale, size=size
-    )
-    observer = runtime.for_stage(reasoning_effort='low') if hasattr(runtime, 'for_stage') else runtime
-    inventory = observer.call(
-        local / 'source_calls',
-        'inventory',
-        'Observe SOURCE before predictions. Return only the requested JSON.',
-        inventory_prompt,
-        [('CLEAN SOURCE: no recovered paths', local / 'source.png')],
-        lambda d: validate_inventory(d, size, asset_ids, allow_partial=True),
-        16384,
-    )
-    save(local / 'source_objects_initial.json', inventory)
-    save(local / 'source_objects.json', inventory)
+    arrow_pptx: Any,
+    box: Any,
+    local: Any,
+    region: Any,
+    render_native: Any,
+    scale: Any,
+    scene: Dict[str, Any],
+    shape_pptx: Any,
+    shared_native: Any,
+    size: Any,
+    styles: Dict[str, Any],
+) -> Tuple[Dict[str, Any], List[Any]]:
+    """Give each row of the region an alias and collect the images shown to the reviewer."""
     members = sorted(region['rows'], key=lambda r: (r['layer'], r['id']))
     aliases = {f'C{i + 1}': row for i, row in enumerate(members)}
     context_keys = [
@@ -246,6 +217,66 @@ def review_scope(
                 local / (branch + '_ids.png'),
             )
         )
+    return aliases, images
+
+
+def review_scope(
+    region,
+    *,
+    arrow_pptx,
+    assets,
+    clean,
+    folder,
+    image_contains,
+    punctuation,
+    render_native,
+    runtime,
+    save,
+    scene,
+    shape_pptx,
+    shared_native,
+    styles,
+):
+    """Review one region of the source: list what is drawn there, then map it to the native parts that realise it."""
+    local = folder / region['id']
+    local.mkdir(parents=True, exist_ok=True)
+    box = tuple(np.rint(region['box']).astype(int))
+    crop = clean.crop(box)
+    factor = min(3.0, 1600 / max(crop.size))
+    if max(crop.size) * factor < 900:
+        factor = 900 / max(crop.size)
+    size = tuple(max(2, round(v * factor)) for v in crop.size)
+    scale = np.array(size) / np.array(crop.size)
+    crop.resize(size, Image.Resampling.LANCZOS).save(local / 'source.png')
+    asset_meta = []
+    asset_ids, inventory_prompt = scope_inventory_prompt(
+        asset_meta=asset_meta, assets=assets, box=box, punctuation=punctuation, scale=scale, size=size
+    )
+    observer = runtime.for_stage(reasoning_effort='low') if hasattr(runtime, 'for_stage') else runtime
+    inventory = observer.call(
+        local / 'source_calls',
+        'inventory',
+        'Observe SOURCE before predictions. Return only the requested JSON.',
+        inventory_prompt,
+        [('CLEAN SOURCE: no recovered paths', local / 'source.png')],
+        lambda d: validate_inventory(d, size, asset_ids, allow_partial=True),
+        16384,
+    )
+    save(local / 'source_objects_initial.json', inventory)
+    save(local / 'source_objects.json', inventory)
+    aliases, images = scope_aliases_and_images(
+        arrow_pptx=arrow_pptx,
+        box=box,
+        local=local,
+        region=region,
+        render_native=render_native,
+        scale=scale,
+        scene=scene,
+        shape_pptx=shape_pptx,
+        shared_native=shared_native,
+        size=size,
+        styles=styles,
+    )
     mapping, mapping_calls = ask_source_mapping(
         aliases=aliases,
         asset_ids=asset_ids,

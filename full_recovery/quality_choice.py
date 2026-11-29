@@ -36,127 +36,23 @@ from .choice_legacy import review_legacy  # noqa: F401  older modules import the
 from .choice_check_groups import check_groups  # noqa: F401  older modules import them from here
 
 
-def review(
-    scene, styles, arrows, source, shape_pptx, arrow_pptx, folder, runtime, *, selected=None, assets=(), texts=()
-):
-    # httpcore/AnyIO can first-load the async backend from concurrent native
-    # requests. Initialize it here before starting the decision thread pool.
-    import importlib
-
-    importlib.import_module('anyio._backends._asyncio')
-    from shape_integration.common import save
-    from shape_integration.styling.export import render_native
-
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    with Image.open(source) as im:
-        clean = im.convert('RGB')
-    from .shape_duplicates import duplicates, filled_duplicates, native_paint_order
-
-    filled, filled_audit = filled_duplicates(
-        scene, styles, np.asarray(clean), paint_order=native_paint_order(shape_pptx) if shape_pptx is not None else None
-    )
-    filled_names = [scene['parts'][k]['object_id'] + '/' + json_part_id(k) for k in filled]
-    from .handoff import surviving_scene
-
-    scene = surviving_scene(scene, {'drop_shape_keys': filled})
-    rows = candidates(scene, styles, arrows)
-    if selected is not None:
-        rows = [r for r in rows if r['key'] in selected]
-    redundant, internal_audit = duplicates(rows, np.asarray(clean))
-    internal = apply_choices(rows, [{'keep': 'arrows', 'candidate_ids': sorted(redundant)}]) if redundant else {}
-    internal['drop_shape_keys'] = sorted(set(internal.get('drop_shape_keys', [])) | filled)
-    internal['drop_shape_names'] = sorted(set(internal.get('drop_shape_names', [])) | set(filled_names))
-    internal_audit.extend(filled_audit)
-    rows = [r for r in rows if r['id'] not in redundant]
-    save(folder / 'shape_duplicates.json', internal_audit)
-    pairs, parallel = protect_parallel_pairs(rows, nominate(rows, np.asarray(clean)), np.asarray(clean))
-    table = {r['id']: r for r in rows}
-    groups = comparison_groups(pairs, rows)
-    # The union is the starting product. Only directly competing routes enter
-    # the removal set; context and graph connectivity never enlarge it.
-    members = [sorted({p[k] for p in group for k in ('a', 'b')}) for group in groups]
-    # Geometry critic owns source completeness. Composition only resolves
-    # actual competitors; a second existence vote could contradict that critic
-    # and delete an otherwise useful unmatched route from the union.
-    unique = []
-    save(folder / 'source_only_candidates.json', unique)
-    allowed_by_group = {}
-    for batch, nodes in zip(groups, members):
-        allowed_by_group[batch[0]['id']] = {
-            'allow_empty': False,
-            'required': [n for n in nodes if table[n].get('immutable_border')],
-        }
-    involved = {n for group in members for n in group}
-    # Source-protected parallel pairs are final too; legacy ownership must not
-    # reinterpret them after this review.
-    accounted = involved | {p[k] for p in parallel for k in ('a', 'b')}
-    reviewed_arrows = sorted(table[n]['key'] for n in accounted if table[n]['layer'] == 'arrows')
-    save(folder / 'pairs.json', pairs)
-    save(folder / 'distinct_parallel_sources.json', parallel)
-    save(folder / 'comparison_groups.json', [[p['id'] for p in batch] for batch in groups])
-    save(folder / 'comparison_members.json', members)
-    scope_audit = {
-        'source_ridge_nomination_pairs': sum(p.get('nomination') == 'shared_original_straight_ridge' for p in pairs),
-        'ownership_completeness_scope': 'nominated_competitor_groups',
-        'unreviewed_route_count': len({r['id'] for r in rows} - accounted),
-    }
-    if not groups:
-        return {
-            **{
-                'ordinary_line_owner': 'local_competitor_groups',
-                'drop_shape_keys': [],
-                'drop_shape_names': [],
-                'drop_arrow_names': [],
-                'reviewed_arrow_names': reviewed_arrows,
-                'model_calls': 0,
-                'removed': [],
-            },
-            **internal,
-            **scope_audit,
-            'internal_duplicates': internal_audit,
-            'line_ownership_complete': True,
-        }
-    contexts = {}
-    context_by_group = {}
-    for batch, nodes in zip(groups, members):
-        # Show the SAME native nodes above either candidate network. Otherwise
-        # visible gaps between opaque nodes look like a dashed/missing shaft.
-        node_ids = {
-            key for n in nodes for key in (*table[n].get('network_nodes', ()), *table[n].get('endpoint_nodes', ()))
-        }
-        node_ids.update(enclosing_context_keys([table[n] for n in nodes], scene, styles))
-        selected_keys = {key for n in nodes for key in (*table[n]['keys'], table[n].get('parent_key'))}
-        context_ids = sorted(node_ids - selected_keys)
-        context_by_group[batch[0]['id']] = {
-            f'N{i+1}': {'bbox_2d': scene['parts'][key]['bbox_2d'], 'native_key': key}
-            for i, key in enumerate(context_ids)
-        }
-        context = None
-        back_context = None
-        if context_ids:
-            back = []
-            for key in context_ids:
-                b = scene['parts'][key]['bbox_2d']
-                # Intrinsic glyphs inside a node must be visible ABOVE its
-                # fill. Between-node routes still end underneath node faces.
-                if any(
-                    np.all(table[n]['points'] >= np.asarray(b[:2]) - 1)
-                    and np.all(table[n]['points'] <= np.asarray(b[2:]) + 1)
-                    for n in nodes
-                ):
-                    back.append(key)
-            front = [k for k in context_ids if k not in back]
-            context = folder / ('context_' + batch[0]['id'] + '.pptx')
-            subset(shape_pptx, context, [scene['parts'][key]['object_id'] + '/' + json_part_id(key) for key in front])
-            if back:
-                back_context = folder / ('back_context_' + batch[0]['id'] + '.pptx')
-                subset(
-                    shape_pptx,
-                    back_context,
-                    [scene['parts'][key]['object_id'] + '/' + json_part_id(key) for key in back],
-                )
-        contexts[batch[0]['id']] = (context, back_context, [scene['parts'][key]['bbox_2d'] for key in sorted(node_ids)])
+def review_whole_groups(
+    *,
+    allowed_by_group: Any,
+    arrow_pptx: Any,
+    clean: Any,
+    context_by_group: Any,
+    contexts: Any,
+    folder: Path,
+    groups: Any,
+    members: Any,
+    render_native: Any,
+    runtime: Any,
+    scene: Dict[str, Any],
+    shape_pptx: Any,
+    table: Dict[str, Any],
+) -> Tuple[List[Any], Any, Any]:
+    """Compare the complete line groups first, then put the remaining groups to the reviewer; return the answers, the calls and the choices made for whole groups."""
     from .line_group_choice import eligible, compare as compare_complete_groups
 
     whole_groups = [
@@ -289,6 +185,145 @@ def review(
         runtime=runtime,
         table=table,
         whole_choices=whole_choices,
+    )
+    return answers, whole_calls, whole_choices
+
+
+def review(
+    scene, styles, arrows, source, shape_pptx, arrow_pptx, folder, runtime, *, selected=None, assets=(), texts=()
+):
+    # httpcore/AnyIO can first-load the async backend from concurrent native
+    # requests. Initialize it here before starting the decision thread pool.
+    import importlib
+
+    importlib.import_module('anyio._backends._asyncio')
+    from shape_integration.common import save
+    from shape_integration.styling.export import render_native
+
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    with Image.open(source) as im:
+        clean = im.convert('RGB')
+    from .shape_duplicates import duplicates, filled_duplicates, native_paint_order
+
+    filled, filled_audit = filled_duplicates(
+        scene, styles, np.asarray(clean), paint_order=native_paint_order(shape_pptx) if shape_pptx is not None else None
+    )
+    filled_names = [scene['parts'][k]['object_id'] + '/' + json_part_id(k) for k in filled]
+    from .handoff import surviving_scene
+
+    scene = surviving_scene(scene, {'drop_shape_keys': filled})
+    rows = candidates(scene, styles, arrows)
+    if selected is not None:
+        rows = [r for r in rows if r['key'] in selected]
+    redundant, internal_audit = duplicates(rows, np.asarray(clean))
+    internal = apply_choices(rows, [{'keep': 'arrows', 'candidate_ids': sorted(redundant)}]) if redundant else {}
+    internal['drop_shape_keys'] = sorted(set(internal.get('drop_shape_keys', [])) | filled)
+    internal['drop_shape_names'] = sorted(set(internal.get('drop_shape_names', [])) | set(filled_names))
+    internal_audit.extend(filled_audit)
+    rows = [r for r in rows if r['id'] not in redundant]
+    save(folder / 'shape_duplicates.json', internal_audit)
+    pairs, parallel = protect_parallel_pairs(rows, nominate(rows, np.asarray(clean)), np.asarray(clean))
+    table = {r['id']: r for r in rows}
+    groups = comparison_groups(pairs, rows)
+    # The union is the starting product. Only directly competing routes enter
+    # the removal set; context and graph connectivity never enlarge it.
+    members = [sorted({p[k] for p in group for k in ('a', 'b')}) for group in groups]
+    # Geometry critic owns source completeness. Composition only resolves
+    # actual competitors; a second existence vote could contradict that critic
+    # and delete an otherwise useful unmatched route from the union.
+    unique = []
+    save(folder / 'source_only_candidates.json', unique)
+    allowed_by_group = {}
+    for batch, nodes in zip(groups, members):
+        allowed_by_group[batch[0]['id']] = {
+            'allow_empty': False,
+            'required': [n for n in nodes if table[n].get('immutable_border')],
+        }
+    involved = {n for group in members for n in group}
+    # Source-protected parallel pairs are final too; legacy ownership must not
+    # reinterpret them after this review.
+    accounted = involved | {p[k] for p in parallel for k in ('a', 'b')}
+    reviewed_arrows = sorted(table[n]['key'] for n in accounted if table[n]['layer'] == 'arrows')
+    save(folder / 'pairs.json', pairs)
+    save(folder / 'distinct_parallel_sources.json', parallel)
+    save(folder / 'comparison_groups.json', [[p['id'] for p in batch] for batch in groups])
+    save(folder / 'comparison_members.json', members)
+    scope_audit = {
+        'source_ridge_nomination_pairs': sum(p.get('nomination') == 'shared_original_straight_ridge' for p in pairs),
+        'ownership_completeness_scope': 'nominated_competitor_groups',
+        'unreviewed_route_count': len({r['id'] for r in rows} - accounted),
+    }
+    if not groups:
+        return {
+            **{
+                'ordinary_line_owner': 'local_competitor_groups',
+                'drop_shape_keys': [],
+                'drop_shape_names': [],
+                'drop_arrow_names': [],
+                'reviewed_arrow_names': reviewed_arrows,
+                'model_calls': 0,
+                'removed': [],
+            },
+            **internal,
+            **scope_audit,
+            'internal_duplicates': internal_audit,
+            'line_ownership_complete': True,
+        }
+    contexts = {}
+    context_by_group = {}
+    for batch, nodes in zip(groups, members):
+        # Show the SAME native nodes above either candidate network. Otherwise
+        # visible gaps between opaque nodes look like a dashed/missing shaft.
+        node_ids = {
+            key for n in nodes for key in (*table[n].get('network_nodes', ()), *table[n].get('endpoint_nodes', ()))
+        }
+        node_ids.update(enclosing_context_keys([table[n] for n in nodes], scene, styles))
+        selected_keys = {key for n in nodes for key in (*table[n]['keys'], table[n].get('parent_key'))}
+        context_ids = sorted(node_ids - selected_keys)
+        context_by_group[batch[0]['id']] = {
+            f'N{i+1}': {'bbox_2d': scene['parts'][key]['bbox_2d'], 'native_key': key}
+            for i, key in enumerate(context_ids)
+        }
+        context = None
+        back_context = None
+        if context_ids:
+            back = []
+            for key in context_ids:
+                b = scene['parts'][key]['bbox_2d']
+                # Intrinsic glyphs inside a node must be visible ABOVE its
+                # fill. Between-node routes still end underneath node faces.
+                if any(
+                    np.all(table[n]['points'] >= np.asarray(b[:2]) - 1)
+                    and np.all(table[n]['points'] <= np.asarray(b[2:]) + 1)
+                    for n in nodes
+                ):
+                    back.append(key)
+            front = [k for k in context_ids if k not in back]
+            context = folder / ('context_' + batch[0]['id'] + '.pptx')
+            subset(shape_pptx, context, [scene['parts'][key]['object_id'] + '/' + json_part_id(key) for key in front])
+            if back:
+                back_context = folder / ('back_context_' + batch[0]['id'] + '.pptx')
+                subset(
+                    shape_pptx,
+                    back_context,
+                    [scene['parts'][key]['object_id'] + '/' + json_part_id(key) for key in back],
+                )
+        contexts[batch[0]['id']] = (context, back_context, [scene['parts'][key]['bbox_2d'] for key in sorted(node_ids)])
+    answers, whole_calls, whole_choices = review_whole_groups(
+        allowed_by_group=allowed_by_group,
+        arrow_pptx=arrow_pptx,
+        clean=clean,
+        context_by_group=context_by_group,
+        contexts=contexts,
+        folder=folder,
+        groups=groups,
+        members=members,
+        render_native=render_native,
+        runtime=runtime,
+        scene=scene,
+        shape_pptx=shape_pptx,
+        table=table,
     )
     choices = [choice for choice, error in answers if choice is not None]
     failures = [error for choice, error in answers if error]

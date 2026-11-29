@@ -1,5 +1,6 @@
 """Make the picture for one owner: crop or edit the source, clean it, check it, record it."""
 
+from typing import Any, Tuple
 from pathlib import Path
 import shutil
 import numpy as np
@@ -17,43 +18,21 @@ from .image_scope import (
 ASSET_SCOPE_PROTOCOL = 'visual_unit.19'
 
 
-def make_image_asset(
+def icon_edit_request(
     *,
-    arrows,
-    cached_assets,
-    clean,
-    clear_image_copies,
-    d,
-    defer_cleanup,
-    editor,
-    frames,
-    ident,
-    image_scope,
-    keys,
-    labels,
-    local,
-    native_ellipsis,
-    oid,
-    pixel_box,
-    preserve_icon_pixels,
-    registered,
-    save,
-    scene,
-    sha,
-    styles,
-    target_box,
-    transparent_exterior,
-):
-    """Make the picture a reviewer chose for one owner; on failure keep what was valid before and say why."""
-    asset_box = image_scope(d)
-    all_keys = keys
-    keys = d['replace_parts']
-    # Sampling bounds are integer; ownership clipping retains the exact
-    # original target, including targets without a native enclosure.
-    b = pixel_box(asset_box)
-    edit_context = (
-        pixel_box(target_box) if d['method'] == 'edit' and d.get('edit_box') and registered and not all_keys else b
-    )
+    all_keys: Any,
+    arrows: Any,
+    asset_box: Any,
+    b: Any,
+    clean: Any,
+    d: Any,
+    edit_context: Any,
+    frames: Any,
+    labels: Any,
+    preserve_icon_pixels: Any,
+    registered: Any,
+) -> Tuple[Any, Any]:
+    """For a single registered icon that is to be edited, build its edit request and source enclosure; otherwise both are None."""
     edit_request = None
     source_enclosure = None
     if registered and not all_keys and len(registered) == 1 and d['role'] == 'icon' and d['method'] == 'edit':
@@ -100,6 +79,59 @@ def make_image_asset(
                     for path in paths
                     if len(path) > 1
                 )
+    return edit_request, source_enclosure
+
+
+def make_image_asset(
+    *,
+    arrows,
+    cached_assets,
+    clean,
+    clear_image_copies,
+    d,
+    defer_cleanup,
+    editor,
+    frames,
+    ident,
+    image_scope,
+    keys,
+    labels,
+    local,
+    native_ellipsis,
+    oid,
+    pixel_box,
+    preserve_icon_pixels,
+    registered,
+    save,
+    scene,
+    sha,
+    styles,
+    target_box,
+    transparent_exterior,
+):
+    """Make the picture a reviewer chose for one owner; on failure keep what was valid before and say why."""
+    asset_box = image_scope(d)
+    all_keys = keys
+    keys = d['replace_parts']
+    # Sampling bounds are integer; ownership clipping retains the exact
+    # original target, including targets without a native enclosure.
+    b = pixel_box(asset_box)
+    edit_context = (
+        pixel_box(target_box) if d['method'] == 'edit' and d.get('edit_box') and registered and not all_keys else b
+    )
+    edit_request, source_enclosure = icon_edit_request(
+        all_keys=all_keys,
+        arrows=arrows,
+        asset_box=asset_box,
+        b=b,
+        clean=clean,
+        d=d,
+        edit_context=edit_context,
+        frames=frames,
+        labels=labels,
+        preserve_icon_pixels=preserve_icon_pixels,
+        registered=registered,
+    )
     # An explicitly supplied successful asset is reusable only for the
     # same source, target, placement request, role and replacement set.
     previous_asset = None

@@ -1,10 +1,79 @@
 """Take one figure through localization, fitting, styling and export."""
 
+from typing import Any, Dict
 from pathlib import Path
 import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor
 from run_shapes_io import ROOT, read, save, sha
+
+
+def case_row(
+    *,
+    SLIDE_WIDTH_PT: Any,
+    began: Any,
+    case: Any,
+    etree: Any,
+    geometry_summary: Any,
+    ident: Any,
+    item: Dict[str, Any],
+    run: Any,
+    scene_hash: Any,
+    settings: Any,
+    style_summary: Any,
+    zipfile: Any,
+) -> Dict[str, Any]:
+    """The summary row of one finished case."""
+    styles = read(case / 'styling/styles.json')
+    widths = [
+        v['style']['width_px'] * SLIDE_WIDTH_PT / item['source_size'][0]
+        for v in styles['parts'].values()
+        if v['style'].get('stroke')
+    ]
+    maximum_width = settings.get('maximum_stroke_width_pt')
+    if maximum_width is not None and any(w > maximum_width + 1e-8 for w in widths):
+        raise AssertionError('Stroke limit exceeded')
+    pptx = case / 'styling/styled.pptx'
+    with zipfile.ZipFile(pptx) as z:
+        xml = etree.fromstring(z.read('ppt/slides/slide1.xml'))
+        native_widths = [
+            int(n.get('w')) / 12700
+            for n in xml.findall('.//{http://schemas.openxmlformats.org/drawingml/2006/main}ln')
+            if n.get('w') and n.find('{http://schemas.openxmlformats.org/drawingml/2006/main}noFill') is None
+        ]
+        if maximum_width is not None and any(w > maximum_width + 0.0001 for w in native_widths):
+            raise AssertionError('Native PPT exceeds width limit')
+    deliver = run / 'delivery' / ident
+    deliver.mkdir(exist_ok=True)
+    for src, name in (
+        (pptx, 'shapes.pptx'),
+        (case / 'styling/native.png', 'preview.png'),
+        (case / 'styling/comparison.png', 'comparison.png'),
+    ):
+        shutil.copy2(src, deliver / name)
+    quality = (
+        'completed'
+        if style_summary['state'] == 'completed' and geometry_summary['state'] == 'completed'
+        else 'completed_with_unresolved'
+    )
+    row = {
+        'id': ident,
+        'state': quality,
+        'geometry': geometry_summary['state'],
+        'styling': style_summary['state'],
+        'pptx': str(deliver / 'shapes.pptx'),
+        'pptx_sha256': sha(deliver / 'shapes.pptx'),
+        'parts': len(styles['parts']),
+        'max_width_pt': max(widths, default=0),
+        'distinct_widths': len(set(round(w, 4) for w in widths)),
+        'capped_parts': sum(
+            any(h.get('stage') == 'maximum_stroke_width' for h in v.get('history', []))
+            for v in styles['parts'].values()
+        ),
+        'geometry_sha256': scene_hash,
+        'wall_seconds': time.monotonic() - began,
+    }
+    return row
 
 
 def process_case(
@@ -169,55 +238,20 @@ def process_case(
     )
     if sha(scene_path) != scene_hash:
         raise AssertionError('Styles mutated geometry')
-    styles = read(case / 'styling/styles.json')
-    widths = [
-        v['style']['width_px'] * SLIDE_WIDTH_PT / item['source_size'][0]
-        for v in styles['parts'].values()
-        if v['style'].get('stroke')
-    ]
-    maximum_width = settings.get('maximum_stroke_width_pt')
-    if maximum_width is not None and any(w > maximum_width + 1e-8 for w in widths):
-        raise AssertionError('Stroke limit exceeded')
-    pptx = case / 'styling/styled.pptx'
-    with zipfile.ZipFile(pptx) as z:
-        xml = etree.fromstring(z.read('ppt/slides/slide1.xml'))
-        native_widths = [
-            int(n.get('w')) / 12700
-            for n in xml.findall('.//{http://schemas.openxmlformats.org/drawingml/2006/main}ln')
-            if n.get('w') and n.find('{http://schemas.openxmlformats.org/drawingml/2006/main}noFill') is None
-        ]
-        if maximum_width is not None and any(w > maximum_width + 0.0001 for w in native_widths):
-            raise AssertionError('Native PPT exceeds width limit')
-    deliver = run / 'delivery' / ident
-    deliver.mkdir(exist_ok=True)
-    for src, name in (
-        (pptx, 'shapes.pptx'),
-        (case / 'styling/native.png', 'preview.png'),
-        (case / 'styling/comparison.png', 'comparison.png'),
-    ):
-        shutil.copy2(src, deliver / name)
-    quality = (
-        'completed'
-        if style_summary['state'] == 'completed' and geometry_summary['state'] == 'completed'
-        else 'completed_with_unresolved'
+    row = case_row(
+        SLIDE_WIDTH_PT=SLIDE_WIDTH_PT,
+        began=began,
+        case=case,
+        etree=etree,
+        geometry_summary=geometry_summary,
+        ident=ident,
+        item=item,
+        run=run,
+        scene_hash=scene_hash,
+        settings=settings,
+        style_summary=style_summary,
+        zipfile=zipfile,
     )
-    row = {
-        'id': ident,
-        'state': quality,
-        'geometry': geometry_summary['state'],
-        'styling': style_summary['state'],
-        'pptx': str(deliver / 'shapes.pptx'),
-        'pptx_sha256': sha(deliver / 'shapes.pptx'),
-        'parts': len(styles['parts']),
-        'max_width_pt': max(widths, default=0),
-        'distinct_widths': len(set(round(w, 4) for w in widths)),
-        'capped_parts': sum(
-            any(h.get('stage') == 'maximum_stroke_width' for h in v.get('history', []))
-            for v in styles['parts'].values()
-        ),
-        'geometry_sha256': scene_hash,
-        'wall_seconds': time.monotonic() - began,
-    }
     save(receipt, row)
     save(case / 'stage.json', {'stage': 'completed', 'at': time.time()})
     print('CASE_COMPLETE', ident, row, flush=True)

@@ -110,48 +110,23 @@ def paint_text_and_residual(
     return residual, second
 
 
-def compose_case(
-    record,
+def choose_ownership(
     *,
-    Image,
-    ImageDraw,
-    choose_native,
-    choose_texture,
-    code,
-    command,
-    commit_assets,
-    editor,
-    extract,
-    notify,
-    reconcile,
-    run,
-    runtime,
-    settings,
-    surviving_scene,
-):
-    """Compose one figure from its finished branches: ownership, pictures, text, then the slide."""
-    item = record['item']
-    cid = item['id']
-    paths = {k: Path(p) for k, p in record['paths'].items()}
-    folder = run / 'cases' / cid
-    folder.mkdir(exist_ok=True)
-    marker = folder / 'completed.json'
-    for key, p in paths.items():
-        if sha(p) != record['sha256'][key]:
-            raise ValueError('Input product changed: ' + cid + '/' + key)
-    if marker.exists():
-        done = read(marker)
-        if done['composition_protocol'] != COMPOSITION_PROTOCOL or sha(folder / 'combined.pptx') != done['pptx_sha256']:
-            raise ValueError('Completed composition changed')
-        notify(cid, state='completed')
-        return done
-    notify(cid, state='running', stage='ownership')
-    # Stroke colour, width and dash are visible facts: read them from the source.
-    from .arrow_restyle import restyled
-    from .replay_composition import reuse_arguments
-
-    branch_paths = dict(paths)  # the branches' own files, checked again after composition
-    paths.update(restyled(paths, Path(item['original']), folder / 'arrow_style', settings, code))
+    choose_native: Any,
+    choose_texture: Any,
+    cid: Any,
+    editor: Any,
+    extract: Any,
+    folder: Path,
+    item: Dict[str, Any],
+    paths: Any,
+    reconcile: Any,
+    record: Dict[str, Any],
+    runtime: Any,
+    settings: Any,
+    surviving_scene: Any,
+) -> Tuple[Any, Any, Any]:
+    """Read the branch products of the case, choose between native shapes and images, and reconcile them into a plan."""
     scene = read(paths['shape_scene'])
     style_data = read(paths['shape_styles'])
     styles = {k: v['style'] for k, v in style_data['parts'].items()}
@@ -261,6 +236,66 @@ def compose_case(
     plan['image_source_occlusion_audit'] = image_audit
     save(folder / 'texture_fallback/audit.json', texture)
     save(folder / 'ownership.json', plan)
+    return plan, quality, texture
+
+
+def compose_case(
+    record,
+    *,
+    Image,
+    ImageDraw,
+    choose_native,
+    choose_texture,
+    code,
+    command,
+    commit_assets,
+    editor,
+    extract,
+    notify,
+    reconcile,
+    run,
+    runtime,
+    settings,
+    surviving_scene,
+):
+    """Compose one figure from its finished branches: ownership, pictures, text, then the slide."""
+    item = record['item']
+    cid = item['id']
+    paths = {k: Path(p) for k, p in record['paths'].items()}
+    folder = run / 'cases' / cid
+    folder.mkdir(exist_ok=True)
+    marker = folder / 'completed.json'
+    for key, p in paths.items():
+        if sha(p) != record['sha256'][key]:
+            raise ValueError('Input product changed: ' + cid + '/' + key)
+    if marker.exists():
+        done = read(marker)
+        if done['composition_protocol'] != COMPOSITION_PROTOCOL or sha(folder / 'combined.pptx') != done['pptx_sha256']:
+            raise ValueError('Completed composition changed')
+        notify(cid, state='completed')
+        return done
+    notify(cid, state='running', stage='ownership')
+    # Stroke colour, width and dash are visible facts: read them from the source.
+    from .arrow_restyle import restyled
+    from .replay_composition import reuse_arguments
+
+    branch_paths = dict(paths)  # the branches' own files, checked again after composition
+    paths.update(restyled(paths, Path(item['original']), folder / 'arrow_style', settings, code))
+    plan, quality, texture = choose_ownership(
+        choose_native=choose_native,
+        choose_texture=choose_texture,
+        cid=cid,
+        editor=editor,
+        extract=extract,
+        folder=folder,
+        item=item,
+        paths=paths,
+        reconcile=reconcile,
+        record=record,
+        runtime=runtime,
+        settings=settings,
+        surviving_scene=surviving_scene,
+    )
     shape_pptx = paths['shape_pptx']
     if texture.get('native_patterns'):
         from .texture_fallback import apply_patterns

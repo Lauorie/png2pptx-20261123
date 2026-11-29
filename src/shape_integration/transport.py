@@ -6,7 +6,7 @@ new chunks keep arriving. Cancellation closes the async response before releasin
 the slot; incomplete output is evidence only and never reaches a validator.
 """
 
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import asyncio
 import base64
@@ -24,6 +24,60 @@ from png2pptx.images.clients import DetectorClient
 
 class RequestTimeout(RuntimeError):
     """Terminal request failure: discard partial output and do not retry."""
+
+
+def open_detector_request(
+    *, images: Any, prompt: Any, self: Any, system: Any, tag: Any
+) -> Tuple[Path, Dict[str, Any], Dict[str, Any]]:
+    """Create the folder of one detector call and build its headers and payload."""
+    if self.max_attempts != 1:
+        raise ValueError('Streaming geometry experiments require exactly one attempt')
+    folder = self.root / tag
+    folder.mkdir(parents=True, exist_ok=False)
+    content = [{'type': 'text', 'text': json.dumps(prompt, ensure_ascii=False)}]
+    records = []
+    for label, path in images:
+        path = Path(path)
+        binary = path.read_bytes()
+        content += [
+            {'type': 'text', 'text': label},
+            {
+                'type': 'image_url',
+                'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(binary).decode()},
+            },
+        ]
+        records.append({'label': label, 'path': str(path.resolve()), 'sha256': hashlib.sha256(binary).hexdigest()})
+    parameters = self.request_parameters()
+    wire = {'stream': True, 'stream_options': {'include_usage': True}}
+    payload = {**parameters, **wire, 'messages': self.request_messages(system, content)}
+    save(
+        folder / 'request.json',
+        {
+            'system': system,
+            'prompt': prompt,
+            'images': records,
+            'parameters': parameters,
+            'wire_overrides': wire,
+            'base_url': self.base_url,
+            'transport': {
+                'connect_timeout_seconds': 15,
+                'read_timeout_seconds': self.read_timeout,
+                'request_timeout_seconds': self.request_timeout_seconds,
+                'deadline_starts': 'after_api_slot_acquired',
+                'timeout_policy': 'discard_no_retry',
+                'max_attempts': 1,
+            },
+            'auth': 'Bearer key supplied in memory; value deliberately omitted'
+            if self._key
+            else 'none; direct local endpoint',
+        },
+    )
+    save(folder / 'wire_request.json', payload)
+    headers = {'Authorization': 'Bearer ' + self._key} if self._key else {}
+    # The local relay must stop the upstream generation at the same total
+    # deadline, rather than retaining a disconnected client's request.
+    headers['X-PPT-Request-Timeout-Seconds'] = str(self.request_timeout_seconds)
+    return folder, headers, payload
 
 
 class DeadlineDetectorClient(DetectorClient):
@@ -45,53 +99,9 @@ class DeadlineDetectorClient(DetectorClient):
         images: List[Any],
         validator: Optional[Callable[..., Any]] = None,
     ) -> Dict[str, Any]:
-        if self.max_attempts != 1:
-            raise ValueError('Streaming geometry experiments require exactly one attempt')
-        folder = self.root / tag
-        folder.mkdir(parents=True, exist_ok=False)
-        content = [{'type': 'text', 'text': json.dumps(prompt, ensure_ascii=False)}]
-        records = []
-        for label, path in images:
-            path = Path(path)
-            binary = path.read_bytes()
-            content += [
-                {'type': 'text', 'text': label},
-                {
-                    'type': 'image_url',
-                    'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(binary).decode()},
-                },
-            ]
-            records.append({'label': label, 'path': str(path.resolve()), 'sha256': hashlib.sha256(binary).hexdigest()})
-        parameters = self.request_parameters()
-        wire = {'stream': True, 'stream_options': {'include_usage': True}}
-        payload = {**parameters, **wire, 'messages': self.request_messages(system, content)}
-        save(
-            folder / 'request.json',
-            {
-                'system': system,
-                'prompt': prompt,
-                'images': records,
-                'parameters': parameters,
-                'wire_overrides': wire,
-                'base_url': self.base_url,
-                'transport': {
-                    'connect_timeout_seconds': 15,
-                    'read_timeout_seconds': self.read_timeout,
-                    'request_timeout_seconds': self.request_timeout_seconds,
-                    'deadline_starts': 'after_api_slot_acquired',
-                    'timeout_policy': 'discard_no_retry',
-                    'max_attempts': 1,
-                },
-                'auth': 'Bearer key supplied in memory; value deliberately omitted'
-                if self._key
-                else 'none; direct local endpoint',
-            },
+        folder, headers, payload = open_detector_request(
+            images=images, prompt=prompt, self=self, system=system, tag=tag
         )
-        save(folder / 'wire_request.json', payload)
-        headers = {'Authorization': 'Bearer ' + self._key} if self._key else {}
-        # The local relay must stop the upstream generation at the same total
-        # deadline, rather than retaining a disconnected client's request.
-        headers['X-PPT-Request-Timeout-Seconds'] = str(self.request_timeout_seconds)
         text_parts, reasoning_parts = [], []
         timing = {
             'tag': tag,

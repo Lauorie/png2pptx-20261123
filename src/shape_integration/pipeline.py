@@ -23,6 +23,7 @@ from .fitting.scene import assemble, export
 from .fitting.coordinates import coordinate_mode, NORM1000_CONVENTION
 from .pipeline_report import append_styling, audit, case_report, report  # noqa: F401  older modules import them from here
 from .pipeline_inputs import IMPORT_FILES, import_localization, source_manifest, validate_candidates  # noqa: F401  older modules import them from here
+from .pipeline_finish import finish_case  # noqa: F401  older modules import them from here
 
 
 def run_case(
@@ -274,52 +275,19 @@ def run_case(
         )
     ):
         state = 'completed_with_unresolved'
-    scene, summary = checkpoint(state)
-    if config.get('styling_enabled') and not prepare_only:
-        summary = append_styling(
-            workspace,
-            folder,
-            item,
-            scene,
-            summary,
-            runtime,
-            config,
-            fit_pool,
-            style_render_slots or threading.BoundedSemaphore(1),
-            style_pixel_slots,
-        )
-    if config.get('arrows_enabled') and not prepare_only:
-        from .arrows.runner import append
-
-        summary = append(
-            workspace,
-            folder,
-            item,
-            summary,
-            runtime,
-            config,
-            fit_pool,
-            style_render_slots or threading.BoundedSemaphore(1),
-        )
-    if config.get('image_export_enabled') and not prepare_only:
-        from .composition import append as append_images
-
-        summary = append_images(
-            workspace, folder, item, summary, config, style_render_slots or threading.BoundedSemaphore(1)
-        )
-    if config.get('texts_enabled') and not prepare_only:
-        from .texts.runner import append as append_texts
-
-        summary = append_texts(
-            workspace,
-            folder,
-            item,
-            summary,
-            runtime,
-            config,
-            fit_pool,
-            style_render_slots or threading.BoundedSemaphore(1),
-        )
+    summary = finish_case(
+        checkpoint=checkpoint,
+        config=config,
+        fit_pool=fit_pool,
+        folder=folder,
+        item=item,
+        prepare_only=prepare_only,
+        runtime=runtime,
+        state=state,
+        style_pixel_slots=style_pixel_slots,
+        style_render_slots=style_render_slots,
+        workspace=workspace,
+    )
     return summary
 
 

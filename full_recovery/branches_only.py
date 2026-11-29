@@ -1,5 +1,6 @@
 """Resume shape/text checkpoints under one case budget, without composition."""
 
+from typing import Any
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
@@ -17,6 +18,95 @@ from .fresh_pipeline import archive_unpublished_requests
 from .json_files import read, sha
 from .atomic_json import save
 from .text_product_validation import verify
+
+
+def run_under_case_locks(
+    *,
+    cancel: Any,
+    items: Any,
+    mutex: Any,
+    run: Any,
+    settings: Any,
+    shape_branch: Any,
+    shape_ids: Any,
+    source: Path,
+    states: Any,
+    stop: Any,
+    text_branch: Any,
+    text_ids: Any,
+) -> None:
+    """Hold the writer lock of every case directory and run the continuation under them."""
+    with ExitStack() as locks:
+        # Case directories are reused in place; hold all previous writer locks
+        # for the entire continuation, including after a controller failure.
+        for relative in ('worker.lock', 'fresh_branches.lock'):
+            handle = locks.enter_context((source / relative).open('a'))
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # The shape subprocess acquires this lock itself and retains it while
+        # writing; check it before launching without locking out our child.
+        with (source / 'shape/.pipeline.lock').open('a') as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for branch in ('shape', 'text'):
+            (Path(settings['case_slot_config']['root']) / (branch + '_drained.json')).unlink(missing_ok=True)
+        for item in items:
+            if sha(item['original']) != item['source_sha256']:
+                raise ValueError('Original changed: ' + item['id'])
+        errors = {}
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(shape_branch), pool.submit(text_branch)]
+                while not all(future.done() for future in futures):
+                    completed_shape = sum(
+                        (source / 'shape/geometry/cases' / cid / 'complete.json').is_file() for cid in shape_ids
+                    )
+                    with mutex:
+                        completed_text = sum(v['state'] == 'completed' for v in states.values())
+                        failed_text = sum(v['state'] == 'failed' for v in states.values())
+                    save(
+                        run / 'progress.json',
+                        {
+                            'expected': len(shape_ids) + len(text_ids),
+                            'completed': completed_shape + completed_text,
+                            'failed': failed_text,
+                            'shape_completed_new': completed_shape,
+                            'text_completed_new': completed_text,
+                            'composition_enabled': False,
+                            'at': time.time(),
+                        },
+                    )
+                    if cancel.wait(2):
+                        raise RuntimeError('Resume cancelled')
+                for future in futures:
+                    errors.update(future.result())
+            products = []
+            for item in items:
+                cid = item['id']
+                try:
+                    text = verify(item, run / 'texts/cases' / cid)
+                    root = source / 'shape'
+                    shape = read(root / 'geometry/cases' / cid / 'complete.json')
+                    if sha(shape['pptx']) != shape['pptx_sha256']:
+                        raise ValueError('Shape PPT hash differs')
+                    products.append(
+                        {'id': cid, 'text': text, 'text_root': str(run / 'texts/cases' / cid), 'shape': shape}
+                    )
+                except Exception as exc:
+                    errors[cid] = str(exc)
+            summary = {
+                'state': 'completed' if not errors else 'completed_with_failures',
+                'expected': len(items),
+                'exported': len(products),
+                'errors': errors,
+                'composition_enabled': False,
+                'arrow_inference_enabled': False,
+                'products': products,
+                'at': time.time(),
+            }
+            save(run / 'summary.json', summary)
+            if errors:
+                raise RuntimeError('Branches retain failed/incomplete checkpoints; see summary.json')
+        finally:
+            stop()
 
 
 def execute(run, *, shape_resume_settings=None, shape_pending_ids=None):
@@ -189,77 +279,20 @@ def execute(run, *, shape_resume_settings=None, shape_pending_ids=None):
         finally:
             CaseSlots(settings['case_slot_config'], 'shape').drained()
 
-    with ExitStack() as locks:
-        # Case directories are reused in place; hold all previous writer locks
-        # for the entire continuation, including after a controller failure.
-        for relative in ('worker.lock', 'fresh_branches.lock'):
-            handle = locks.enter_context((source / relative).open('a'))
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        # The shape subprocess acquires this lock itself and retains it while
-        # writing; check it before launching without locking out our child.
-        with (source / 'shape/.pipeline.lock').open('a') as handle:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        for branch in ('shape', 'text'):
-            (Path(settings['case_slot_config']['root']) / (branch + '_drained.json')).unlink(missing_ok=True)
-        for item in items:
-            if sha(item['original']) != item['source_sha256']:
-                raise ValueError('Original changed: ' + item['id'])
-        errors = {}
-        try:
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                futures = [pool.submit(shape_branch), pool.submit(text_branch)]
-                while not all(future.done() for future in futures):
-                    completed_shape = sum(
-                        (source / 'shape/geometry/cases' / cid / 'complete.json').is_file() for cid in shape_ids
-                    )
-                    with mutex:
-                        completed_text = sum(v['state'] == 'completed' for v in states.values())
-                        failed_text = sum(v['state'] == 'failed' for v in states.values())
-                    save(
-                        run / 'progress.json',
-                        {
-                            'expected': len(shape_ids) + len(text_ids),
-                            'completed': completed_shape + completed_text,
-                            'failed': failed_text,
-                            'shape_completed_new': completed_shape,
-                            'text_completed_new': completed_text,
-                            'composition_enabled': False,
-                            'at': time.time(),
-                        },
-                    )
-                    if cancel.wait(2):
-                        raise RuntimeError('Resume cancelled')
-                for future in futures:
-                    errors.update(future.result())
-            products = []
-            for item in items:
-                cid = item['id']
-                try:
-                    text = verify(item, run / 'texts/cases' / cid)
-                    root = source / 'shape'
-                    shape = read(root / 'geometry/cases' / cid / 'complete.json')
-                    if sha(shape['pptx']) != shape['pptx_sha256']:
-                        raise ValueError('Shape PPT hash differs')
-                    products.append(
-                        {'id': cid, 'text': text, 'text_root': str(run / 'texts/cases' / cid), 'shape': shape}
-                    )
-                except Exception as exc:
-                    errors[cid] = str(exc)
-            summary = {
-                'state': 'completed' if not errors else 'completed_with_failures',
-                'expected': len(items),
-                'exported': len(products),
-                'errors': errors,
-                'composition_enabled': False,
-                'arrow_inference_enabled': False,
-                'products': products,
-                'at': time.time(),
-            }
-            save(run / 'summary.json', summary)
-            if errors:
-                raise RuntimeError('Branches retain failed/incomplete checkpoints; see summary.json')
-        finally:
-            stop()
+    run_under_case_locks(
+        cancel=cancel,
+        items=items,
+        mutex=mutex,
+        run=run,
+        settings=settings,
+        shape_branch=shape_branch,
+        shape_ids=shape_ids,
+        source=source,
+        states=states,
+        stop=stop,
+        text_branch=text_branch,
+        text_ids=text_ids,
+    )
 
 
 def main() -> None:
