@@ -125,6 +125,52 @@ def style_rechecked(
                 summaries[futures[f]] = f.result()
 
 
+def import_rechecked_cases(
+    *, items: Any, provenance: Any, root: Path, seeds: Any, source: Path, states: Any, workspace: Any
+) -> None:
+    """Check that each image is unchanged and import its localization and fitted candidates from the source run."""
+    for item in items:
+        case = item['id']
+        folder = root / 'cases' / case
+        fitted = folder / 'fitting'
+        for name, key in [('original', 'source_sha256'), ('input', 'input_sha256')]:
+            if sha(workspace / item[name]) != item[key]:
+                raise ValueError('Source image changed: ' + case)
+        upstream = import_localization(folder, source, item, provenance)
+        old = source / 'cases' / case / 'fitting'
+        candidates_path = old / 'candidates.json'
+        candidates = read(candidates_path)['objects']
+        validate_candidates(
+            {'objects': candidates, 'image_size': item['source_size'], 'coordinate_system': 'image_pixel_centers'},
+            item,
+        )
+        save(
+            fitted / 'candidates.json',
+            {'objects': candidates, 'source': str(candidates_path), 'source_sha256': sha(candidates_path)},
+        )
+        states[case] = {
+            'item': item,
+            'folder': fitted,
+            'candidates': candidates,
+            'records': {},
+            'upstream': upstream,
+            'last_checkpoint': 0.0,
+            'image_assets': read(folder / 'dedup/image_boxes_original.json')['assets'],
+        }
+        seeds[case] = {c['id']: revision_seed(old / 'objects' / c['id']) for c in candidates}
+    manifest = {
+        'source': str(source.resolve()),
+        'seeds': seeds,
+        'scope': 'All final source candidates, fresh critic plus bounded refine/recrop; '
+        'objects lacking usable geometry receive fresh observation. No new coverage scan.',
+    }
+    if (root / 'recheck_manifest.json').exists():
+        if read(root / 'recheck_manifest.json') != manifest:
+            raise ValueError('Recheck source changed; use a new run')
+    else:
+        save(root / 'recheck_manifest.json', manifest)
+
+
 def run(workspace, root, config, items, runtime, *, source, prepare_only=False):
     """Reuse selected geometry; run fresh critic and bounded refinement/recropping.
 
@@ -142,46 +188,15 @@ def run(workspace, root, config, items, runtime, *, source, prepare_only=False):
         states = {}
         seeds = {}
         pending = []
-        for item in items:
-            case = item['id']
-            folder = root / 'cases' / case
-            fitted = folder / 'fitting'
-            for name, key in [('original', 'source_sha256'), ('input', 'input_sha256')]:
-                if sha(workspace / item[name]) != item[key]:
-                    raise ValueError('Source image changed: ' + case)
-            upstream = import_localization(folder, source, item, provenance)
-            old = source / 'cases' / case / 'fitting'
-            candidates_path = old / 'candidates.json'
-            candidates = read(candidates_path)['objects']
-            validate_candidates(
-                {'objects': candidates, 'image_size': item['source_size'], 'coordinate_system': 'image_pixel_centers'},
-                item,
-            )
-            save(
-                fitted / 'candidates.json',
-                {'objects': candidates, 'source': str(candidates_path), 'source_sha256': sha(candidates_path)},
-            )
-            states[case] = {
-                'item': item,
-                'folder': fitted,
-                'candidates': candidates,
-                'records': {},
-                'upstream': upstream,
-                'last_checkpoint': 0.0,
-                'image_assets': read(folder / 'dedup/image_boxes_original.json')['assets'],
-            }
-            seeds[case] = {c['id']: revision_seed(old / 'objects' / c['id']) for c in candidates}
-        manifest = {
-            'source': str(source.resolve()),
-            'seeds': seeds,
-            'scope': 'All final source candidates, fresh critic plus bounded refine/recrop; '
-            'objects lacking usable geometry receive fresh observation. No new coverage scan.',
-        }
-        if (root / 'recheck_manifest.json').exists():
-            if read(root / 'recheck_manifest.json') != manifest:
-                raise ValueError('Recheck source changed; use a new run')
-        else:
-            save(root / 'recheck_manifest.json', manifest)
+        import_rechecked_cases(
+            items=items,
+            provenance=provenance,
+            root=root,
+            seeds=seeds,
+            source=source,
+            states=states,
+            workspace=workspace,
+        )
         # Round-robin submission avoids putting an entire large image ahead of
         # every other image. All objects share one worker pool and API limiter.
         for index in range(max(len(s['candidates']) for s in states.values())):

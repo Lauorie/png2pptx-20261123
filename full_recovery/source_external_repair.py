@@ -101,6 +101,49 @@ def match_candidates(*, assets: Any, candidates: Any, extra: Any, local_aliases:
     return matching
 
 
+def completion_prompt(*, context: Any, detail_scale: Any, focus: Any, inventory: Any, size: Any) -> Dict[str, Any]:
+    """The request that asks the reviewer to complete external connections in one region."""
+    prompt = {
+        'protocol': 'source_external_connection_completion.1',
+        'task': 'Identify actual external SOURCE connections in this original-only local crop.',
+        'coordinate_frame': {'size': list(size), 'convention': 'inclusive local pixel centers'},
+        'image_owned_regions': context,
+        'already_observed_sources': [
+            {
+                'id': obj['id'],
+                'kind': obj['kind'],
+                'description': obj['description'],
+                'bbox': ((np.asarray(obj['bbox']) - np.tile(focus[:2], 2)) * np.tile(detail_scale, 2)).tolist(),
+            }
+            for obj in inventory['objects']
+            if obj['kind'] in ('line', 'arrow', 'bundle')
+            and not (np.any(np.asarray(obj['bbox'])[:2] > focus[2:]) or np.any(np.asarray(obj['bbox'])[2:] < focus[:2]))
+        ],
+        'rules': [
+            'This is an inspection region, not proof that a new path exists. Read original pixels only; no recovered geometry is shown.',
+            'Image interiors are context. Connections that extend OUTSIDE image-owned regions are separate physical sources, even when attached to an image boundary.',
+            'Already observed source paths are context too. Define only missing source identities, not a second identity for an existing physical path.',
+            'Return each visible external physical connection as its own line/arrow ID with visible_count=1. Distinguish curved and straight routes and their actual source attachments.',
+            'Do not classify the whole crop as image content, duplicate intrinsic image strokes, infer symmetry, invent an arrow, or infer extra connections behind an opaque object.',
+            'If the original does not establish an external path, return no objects and explain uncertainty.',
+        ],
+        'output': {
+            'objects': [
+                {
+                    'id': 'S1',
+                    'kind': 'line|arrow|uncertain',
+                    'bbox': [0, 0, size[0] - 1, size[1] - 1],
+                    'visible_count': 1,
+                    'count_status': 'exact',
+                    'description': 'actual visible original external path and attachments',
+                }
+            ],
+            'uncertain': [],
+        },
+    }
+    return prompt
+
+
 def repair(inventory, mapping, aliases, assets, images, source, box, scale, folder, runtime, save, *, maximum=2):
     from .source_inventory import bounds, summary, validate_inventory
     from .source_mapping import select_mapping
@@ -202,46 +245,9 @@ def repair(inventory, mapping, aliases, assets, images, source, box, scale, fold
             )
             b *= np.tile(detail_scale, 2)
             context.append({'id': asset['id'], 'bbox': b.tolist()})
-        prompt = {
-            'protocol': 'source_external_connection_completion.1',
-            'task': 'Identify actual external SOURCE connections in this original-only local crop.',
-            'coordinate_frame': {'size': list(size), 'convention': 'inclusive local pixel centers'},
-            'image_owned_regions': context,
-            'already_observed_sources': [
-                {
-                    'id': obj['id'],
-                    'kind': obj['kind'],
-                    'description': obj['description'],
-                    'bbox': ((np.asarray(obj['bbox']) - np.tile(focus[:2], 2)) * np.tile(detail_scale, 2)).tolist(),
-                }
-                for obj in inventory['objects']
-                if obj['kind'] in ('line', 'arrow', 'bundle')
-                and not (
-                    np.any(np.asarray(obj['bbox'])[:2] > focus[2:]) or np.any(np.asarray(obj['bbox'])[2:] < focus[:2])
-                )
-            ],
-            'rules': [
-                'This is an inspection region, not proof that a new path exists. Read original pixels only; no recovered geometry is shown.',
-                'Image interiors are context. Connections that extend OUTSIDE image-owned regions are separate physical sources, even when attached to an image boundary.',
-                'Already observed source paths are context too. Define only missing source identities, not a second identity for an existing physical path.',
-                'Return each visible external physical connection as its own line/arrow ID with visible_count=1. Distinguish curved and straight routes and their actual source attachments.',
-                'Do not classify the whole crop as image content, duplicate intrinsic image strokes, infer symmetry, invent an arrow, or infer extra connections behind an opaque object.',
-                'If the original does not establish an external path, return no objects and explain uncertainty.',
-            ],
-            'output': {
-                'objects': [
-                    {
-                        'id': 'S1',
-                        'kind': 'line|arrow|uncertain',
-                        'bbox': [0, 0, size[0] - 1, size[1] - 1],
-                        'visible_count': 1,
-                        'count_status': 'exact',
-                        'description': 'actual visible original external path and attachments',
-                    }
-                ],
-                'uncertain': [],
-            },
-        }
+        prompt = completion_prompt(
+            context=context, detail_scale=detail_scale, focus=focus, inventory=inventory, size=size
+        )
 
         def validate(value: Dict[str, Any]) -> Dict[str, Any]:
             value = validate_inventory(value, size, set(), allow_partial=True)

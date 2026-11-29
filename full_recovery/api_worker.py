@@ -114,6 +114,51 @@ def run_preflight(*, merge_only: Any, run: Any, servers: Any, settings: Any, sta
     )
 
 
+def pin_arrow_renderer(
+    *,
+    branches_only: Any,
+    env: Any,
+    merge_only: Any,
+    project: Any,
+    run: Any,
+    settings: Any,
+    shape_only: Any,
+    text_only: Any,
+) -> None:
+    """For a complete run with the geometry-first arrow driver, require the validated renderer version and put it in the environment."""
+    if (
+        not shape_only
+        and not text_only
+        and not merge_only
+        and not branches_only
+        and settings.get('arrow_driver') == 'frozen_geometry_first'
+    ):
+        # The geometry-first arrow critic was validated with 26.8. Keep
+        # that renderer contract; never silently substitute the 7.x text
+        # renderer, which can alter endpoint-head evidence.
+        arrow_renderer = Path(settings.get('arrow_native_renderer', str(project / '.runtime/arrow_renderer/soffice')))
+        if not arrow_renderer.is_file():
+            raise FileNotFoundError('Arrow renderer 26.8 is absent: ' + str(arrow_renderer))
+        env['ARROW_LIBREOFFICE'] = str(arrow_renderer)
+        version = subprocess.run(
+            [str(arrow_renderer), '--headless', '--version'], capture_output=True, text=True, timeout=20, check=True
+        ).stdout.strip()
+        if not version.startswith('LibreOffice 26.8.'):
+            raise ValueError('Arrow renderer mismatch: ' + version)
+        save(run / 'arrow_renderer_validation.json', {'executable': str(arrow_renderer), 'version': version})
+        from full_recovery.renderer_probe import validate as validate_native_render
+
+        previous_env = dict(os.environ)
+        try:
+            os.environ.update(env)
+            validate_native_render(arrow_renderer, run / 'renderer_smoke' / str(time.time_ns()))
+        finally:
+            os.environ.clear()
+            os.environ.update(previous_env)
+    if shape_only:
+        env['GLM_API_RELAY_URL'] = settings['glm_url']
+
+
 def main(*, pipeline_argv=None):
     try:
         Path('/proc/self/oom_score_adj').write_text('0')
@@ -262,39 +307,16 @@ def main(*, pipeline_argv=None):
                 [str(raw), '--headless', '--version'], env=env, capture_output=True, text=True, timeout=30, check=True
             )
             save(run / 'renderer_validation.json', {'executable': str(raw), 'version': result.stdout.strip()})
-        if (
-            not shape_only
-            and not text_only
-            and not merge_only
-            and not branches_only
-            and settings.get('arrow_driver') == 'frozen_geometry_first'
-        ):
-            # The geometry-first arrow critic was validated with 26.8. Keep
-            # that renderer contract; never silently substitute the 7.x text
-            # renderer, which can alter endpoint-head evidence.
-            arrow_renderer = Path(
-                settings.get('arrow_native_renderer', str(project / '.runtime/arrow_renderer/soffice'))
-            )
-            if not arrow_renderer.is_file():
-                raise FileNotFoundError('Arrow renderer 26.8 is absent: ' + str(arrow_renderer))
-            env['ARROW_LIBREOFFICE'] = str(arrow_renderer)
-            version = subprocess.run(
-                [str(arrow_renderer), '--headless', '--version'], capture_output=True, text=True, timeout=20, check=True
-            ).stdout.strip()
-            if not version.startswith('LibreOffice 26.8.'):
-                raise ValueError('Arrow renderer mismatch: ' + version)
-            save(run / 'arrow_renderer_validation.json', {'executable': str(arrow_renderer), 'version': version})
-            from full_recovery.renderer_probe import validate as validate_native_render
-
-            previous_env = dict(os.environ)
-            try:
-                os.environ.update(env)
-                validate_native_render(arrow_renderer, run / 'renderer_smoke' / str(time.time_ns()))
-            finally:
-                os.environ.clear()
-                os.environ.update(previous_env)
-        if shape_only:
-            env['GLM_API_RELAY_URL'] = settings['glm_url']
+        pin_arrow_renderer(
+            branches_only=branches_only,
+            env=env,
+            merge_only=merge_only,
+            project=project,
+            run=run,
+            settings=settings,
+            shape_only=shape_only,
+            text_only=text_only,
+        )
         run_preflight(
             merge_only=merge_only, run=run, servers=servers, settings=settings, stamp=stamp, text_only=text_only
         )

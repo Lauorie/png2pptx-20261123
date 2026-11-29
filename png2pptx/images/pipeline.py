@@ -1,6 +1,6 @@
 """Resumable image stage using the geometry project's frames and scene exporter."""
 
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 import argparse
 from collections import Counter
 import fcntl
@@ -122,6 +122,71 @@ def build_configuration(*, args: Any, input_size: Any, root: Path, source_sha: A
     return configuration
 
 
+def load_inventory(
+    *, args: Any, input_size: Any, root: Path, source_sha: Any, source_size: Any, stage: Any
+) -> Tuple[Any, Any]:
+    """Take the image inventory from legacy assets or from a fresh detection; return the items and where they came from."""
+    if args.legacy_assets:
+        inventory = import_legacy(args.legacy_assets, source_sha, input_size, source_size)
+        origin = str(args.legacy_assets.resolve())
+    elif args.candidates:
+        payload = read(args.candidates)
+        if payload.get('source_sha256') != source_sha or payload.get('input_size') != input_size:
+            raise ValueError('Candidates must have matching source_sha256 and input_size')
+        inventory = validate_inventory(payload, input_size)
+        origin = str(args.candidates.resolve())
+    else:
+        client = make_detector(root / 'calls/detector', args.model, args.max_tokens)
+        inventory, origin = detect_with_coverage(
+            client,
+            root / 'input_2048.png',
+            input_size,
+            root / 'detection',
+            args.coverage_rounds,
+            source_path=root / 'original.png',
+            max_local_calls=args.max_local_calls,
+        )
+    if args.only and not set(args.only).issubset({a['id'] for a in inventory['assets']}):
+        raise ValueError('--only contains unknown image IDs')
+    save(
+        root / 'inventory_before_boundary_review.json',
+        {**inventory, 'source_sha256': source_sha, 'input_size': input_size, 'provenance': origin},
+    )
+    stage['status'] = 'boundary_review'
+    save(root / 'image_stage.json', stage)
+    save(root / 'status.json', {'state': 'boundary_review', 'assets': len(inventory['assets'])})
+    reviewer = (
+        make_detector(root / 'calls/boundary_review', args.model, args.boundary_max_tokens)
+        if inventory['assets'] and args.max_boundary_calls
+        else None
+    )
+    inventory = review_boundaries(
+        reviewer,
+        root / 'original.png',
+        inventory,
+        input_size,
+        root / 'boundary_review',
+        max_calls=args.max_boundary_calls,
+        calls_per_asset=args.boundary_review_rounds,
+    )
+    save(
+        root / 'inventory.json',
+        {**inventory, 'source_sha256': source_sha, 'input_size': input_size, 'provenance': origin},
+    )
+    stage['inventory_provenance'] = origin
+    stage['uncertain'] = inventory['uncertain']
+    stage['coverage_status'] = inventory.get('coverage_status', 'imported_inventory')
+    stage['boundary_review'] = inventory['boundary_review']
+    stage['status'] = 'detected' if args.detect_only else 'extracting'
+    items = inventory['assets']
+    all_ids = {a['id'] for a in items}
+    if args.only and not set(args.only).issubset(all_ids):
+        raise ValueError('--only contains unknown image IDs')
+    stage['skipped_ids'] = sorted(all_ids - set(args.only)) if args.only else []
+    items = [a for a in items if not args.only or a['id'] in args.only]
+    return items, origin
+
+
 def run_locked(args, root):
     scene = read(args.scene) if args.scene else None
     source_path = resolve_source(args, scene)
@@ -162,64 +227,9 @@ def run_locked(args, root):
     }
     save(root / 'status.json', {'state': 'detecting'})
     try:
-        if args.legacy_assets:
-            inventory = import_legacy(args.legacy_assets, source_sha, input_size, source_size)
-            origin = str(args.legacy_assets.resolve())
-        elif args.candidates:
-            payload = read(args.candidates)
-            if payload.get('source_sha256') != source_sha or payload.get('input_size') != input_size:
-                raise ValueError('Candidates must have matching source_sha256 and input_size')
-            inventory = validate_inventory(payload, input_size)
-            origin = str(args.candidates.resolve())
-        else:
-            client = make_detector(root / 'calls/detector', args.model, args.max_tokens)
-            inventory, origin = detect_with_coverage(
-                client,
-                root / 'input_2048.png',
-                input_size,
-                root / 'detection',
-                args.coverage_rounds,
-                source_path=root / 'original.png',
-                max_local_calls=args.max_local_calls,
-            )
-        if args.only and not set(args.only).issubset({a['id'] for a in inventory['assets']}):
-            raise ValueError('--only contains unknown image IDs')
-        save(
-            root / 'inventory_before_boundary_review.json',
-            {**inventory, 'source_sha256': source_sha, 'input_size': input_size, 'provenance': origin},
+        items, origin = load_inventory(
+            args=args, input_size=input_size, root=root, source_sha=source_sha, source_size=source_size, stage=stage
         )
-        stage['status'] = 'boundary_review'
-        save(root / 'image_stage.json', stage)
-        save(root / 'status.json', {'state': 'boundary_review', 'assets': len(inventory['assets'])})
-        reviewer = (
-            make_detector(root / 'calls/boundary_review', args.model, args.boundary_max_tokens)
-            if inventory['assets'] and args.max_boundary_calls
-            else None
-        )
-        inventory = review_boundaries(
-            reviewer,
-            root / 'original.png',
-            inventory,
-            input_size,
-            root / 'boundary_review',
-            max_calls=args.max_boundary_calls,
-            calls_per_asset=args.boundary_review_rounds,
-        )
-        save(
-            root / 'inventory.json',
-            {**inventory, 'source_sha256': source_sha, 'input_size': input_size, 'provenance': origin},
-        )
-        stage['inventory_provenance'] = origin
-        stage['uncertain'] = inventory['uncertain']
-        stage['coverage_status'] = inventory.get('coverage_status', 'imported_inventory')
-        stage['boundary_review'] = inventory['boundary_review']
-        stage['status'] = 'detected' if args.detect_only else 'extracting'
-        items = inventory['assets']
-        all_ids = {a['id'] for a in items}
-        if args.only and not set(args.only).issubset(all_ids):
-            raise ValueError('--only contains unknown image IDs')
-        stage['skipped_ids'] = sorted(all_ids - set(args.only)) if args.only else []
-        items = [a for a in items if not args.only or a['id'] in args.only]
         editor = SenseNovaClient(
             root / 'calls/editor',
             args.edit_endpoint,
