@@ -135,6 +135,7 @@ deploy/standalone/run_job.sh
 - **类型注解**：910 个函数缺完整注解（最早记录 1535）。总数记在允许清单里，只许减少，所以新写的函数必须带注解。
   其中 579 个是 2026-11-29 按"测试集运行时实际观察到的类型"补的：用 `sys.monitoring` 记录每个函数被调用时各参数和返回值的类型，
   只有当一个函数缺的每一处都能由观察结果唯一确定时才补，否则整个函数不动。
+  工具是 `scripts/observe_types.py` 和 `scripts/annotate_observed.py`（用法见 AGENTS.md，测试在 `tests/test_annotate_observed.py`）。
   **这些注解是下界**：写的是测试里见过的类型，函数实际能接受的可能更宽（例如标成 `int` 的参数也许接受 `float`，
   标成 `str` 的路径也许接受 `Path`）；容器只写到 `List[Any]`、`Dict[str, Any]` 这一层。发现偏窄就直接改宽。
   剩下的 910 个要么没有被调用到，要么观察到的类型不唯一。
