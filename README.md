@@ -1,5 +1,9 @@
 # PNG → 可编辑 PPTX：正向 Agent 交接版
 
+> **后端部署和上线请直接看 [部署说明](DEPLOYMENT.zh-CN.md)**，先读其中第 9 节"后端接入清单"。
+> 本文是原作者写给原集群（rjob、gpfs 挂载）的用法，第 1 到 4 节的命令在集群外不适用。
+> 改代码前另读 [代码库结构](ARCHITECTURE.zh-CN.md) 和 [开发守则](AGENTS.md)。
+
 交接给 juli，整理日期：2026-11-19。代码来源为原目录
 `/mnt/shared-storage-user/intern7shared/kouyiqun/png2pptx_geometry`。
 集群外部署见 [部署说明](DEPLOYMENT.zh-CN.md)。
