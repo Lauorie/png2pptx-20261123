@@ -1,6 +1,6 @@
 """Freeze the finished branches of an earlier run as the inputs of a new composition."""
 
-from typing import Any
+from typing import Any, List, Optional, Tuple
 from pathlib import Path
 import shutil
 import time
@@ -9,7 +9,9 @@ from .compose import sha, COMPOSITION_PROTOCOL
 from .merge_case import compose_case, read, save  # noqa: F401  older modules import them from here
 
 
-def inspect_sources(shape_run, text_run, arrow_run, ids=None):
+def inspect_sources(
+    shape_run: Path, text_run: Path, arrow_run: Path, ids: Optional[List[Any]] = None
+) -> Tuple[Any, ...]:
     """Bind all three products to the same original; never substitute another run."""
     from PIL import Image, ImageChops
 

@@ -4,7 +4,7 @@ No shape/arrow/text recognition or SAM requests are scheduled. Inputs remain
 read-only, and every case writes to its own resumable composition directory.
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, List
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import fcntl
@@ -138,7 +138,7 @@ def execute(run, *, record_stream=None):
                 },
             )
 
-    def command(cid, tag, args):
+    def command(cid: str, tag: str, args: List[Any]) -> None:
         with (run / 'logs' / (cid + '_' + tag + '.log')).open('a') as log:
             p = subprocess.run(
                 [sys.executable, '-B', str(code / 'full_recovery/text_stage.py'), *map(str, args)],
@@ -171,7 +171,7 @@ def execute(run, *, record_stream=None):
     completed = {}
     errors = {}
 
-    def tracked_one(record):
+    def tracked_one(record: Dict[str, Any]) -> Dict[str, Any]:
         # Streaming can wait a long time for the next source product. Publish
         # a failed case as soon as its own work finishes, independently of it.
         try:

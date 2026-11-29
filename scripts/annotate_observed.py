@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 AREAS = ('src/', 'full_recovery/', 'png2pptx/', 'scripts/', 'run_shapes', 'experiment/')
-TYPING = ('Any', 'Dict', 'List', 'Tuple', 'Set', 'Optional', 'Callable', 'Sequence', 'Union')
+TYPING = ('Any', 'Dict', 'List', 'Tuple', 'Set', 'Optional', 'Callable', 'Sequence', 'Union', 'Iterator')
 NUMBER = {
     'int': 'int',
     'float': 'float',
@@ -37,9 +37,22 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 Edit = Tuple[int, int, str]
 
 
+# Other spellings of one class: the per-process recorder names classes in full, and a PNG is an image.
+SAME = {
+    'other:PIL.Image.Image': 'Image.Image',
+    'other:PIL.PngImagePlugin.PngImageFile': 'Image.Image',
+    'other:PIL.JpegImagePlugin.JpegImageFile': 'Image.Image',
+    'other:concurrent.futures.thread.ThreadPoolExecutor': 'ThreadPoolExecutor',
+    'other:numpy.bool': 'bool',
+    'other:numpy.bool_': 'bool',
+}
+
+
 def settle(kinds: List[str], optional: bool = False) -> Optional[str]:
     """The one annotation a set of observed kinds stands for, or None when they do not agree."""
-    seen = set(kinds)
+    seen = {SAME.get(kind, kind) for kind in kinds}
+    if seen == {'generator'}:
+        return 'Iterator[Any]'
     if 'None' in seen:
         optional = True
         seen.discard('None')

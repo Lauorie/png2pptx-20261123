@@ -1,6 +1,6 @@
 """Geometry-only identities, exact cubic bounds, masks and fill reference frames."""
 
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Iterator, List, Tuple
 
 import math
 import json
@@ -63,7 +63,7 @@ def bounds(part: Dict[str, Any]) -> List[Any]:
     return [*p.min(axis=0).tolist(), *p.max(axis=0).tolist()]
 
 
-def subpaths(part):
+def subpaths(part: Dict[str, Any]) -> Iterator[Any]:
     current = []
     for c in part['commands']:
         if c[0] == 'M' and current:

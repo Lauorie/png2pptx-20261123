@@ -330,7 +330,7 @@ def run_shape(source_path, input_path, root, runtime):
     failures = {}
     save(root / 'status.json', {'state': 'local_review', 'regions': len(jobs), 'updated_utc': now()})
 
-    def review(job):
+    def review(job: Tuple[Any, ...]) -> Dict[str, Any]:
         rid, folder, frame, assignment, prompt, partial = job
         images = [
             ('Image 1: clean crop, authoritative pixels', folder / 'clean.png'),

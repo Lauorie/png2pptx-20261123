@@ -58,7 +58,7 @@ def plan_tiles(part: Dict[str, Any], image_size: List[Any], side: int, overlap: 
     return unique
 
 
-def tile_image(image, box, size):
+def tile_image(image: Image.Image, box: List[Any], size: int) -> Image.Image:
     """White-padded square crop resampled once to the SAM input size."""
     x0, y0, side = box
     canvas = Image.new('RGB', (side, side), 'white')

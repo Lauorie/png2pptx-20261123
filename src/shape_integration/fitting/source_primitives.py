@@ -5,6 +5,8 @@ measurements supply all exported coordinates. Extra occurrences need a unique
 existing family and owner; labels, dots, connectors and hidden shapes abstain.
 """
 
+from typing import Any, Dict, Iterator
+
 import math
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -19,7 +21,7 @@ from .source_primitive_steps import (
 )  # noqa: F401  older modules import them from here
 
 
-def groups(local, scale):
+def groups(local: Dict[str, Any], scale: float) -> Iterator[Any]:
     eligible = [
         p
         for p in local['parts']

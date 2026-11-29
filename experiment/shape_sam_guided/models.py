@@ -1,6 +1,6 @@
 """Checkpointed bounded calls; model failures never erase baseline geometry."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 import base64
 import copy
@@ -78,7 +78,7 @@ class Models:
         )
 
     @contextmanager
-    def sam_endpoint_slot(self, endpoint):
+    def sam_endpoint_slot(self, endpoint: str) -> Iterator[Any]:
         # Per-instance queues cannot serialize separate agent processes using
         # one non-queued external SAM service. The mounted lock is per endpoint.
         root = (

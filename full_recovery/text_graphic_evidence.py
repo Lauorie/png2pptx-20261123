@@ -4,12 +4,14 @@ Uses the existing local and expanded geometry calls. Ambiguity, a blank crop,
 spelling, character length, and a single model verdict never remove a target.
 """
 
+from typing import Any, Dict
+
 from copy import deepcopy
 
 PROTOCOL = 'two_view_graphic_ownership.1'
 
 
-def prompt(value):
+def prompt(value: Dict[str, Any]) -> Dict[str, Any]:
     value = deepcopy(value)
     value['protocol'] += '_' + PROTOCOL
     value['rules'].append(

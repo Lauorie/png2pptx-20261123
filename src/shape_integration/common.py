@@ -60,7 +60,7 @@ def mapped_box(b: List[Any], source_size: Sequence[Any], target_size: Sequence[A
     return [max(0, min(v, target_size[i % 2] - 1)) for i, v in enumerate(q)]
 
 
-def geometry(objects, size, uncertain=None):
+def geometry(objects: List[Any], size: List[Any], uncertain: Optional[List[Any]] = None) -> Dict[str, Any]:
     return {
         'schema_version': 'figure_elements.1',
         'task': 'shape_bbox',

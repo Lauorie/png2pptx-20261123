@@ -4,7 +4,7 @@ Prepare on the submit host; run inference, pixel fitting and rendering in rjob.
 No historical shape/image detections, fitted scenes or semantic seeds are used.
 """
 
-from typing import Any
+from typing import Any, Callable, Dict, List, Optional
 import argparse
 import fcntl
 import os
@@ -41,7 +41,9 @@ def process_cases(
 ) -> None:
     """Process every case on the fit, style and SAM pools; raise when any case failed."""
 
-    def process(item, fit_pool, style_pool, sam_pool):
+    def process(
+        item: Dict[str, Any], fit_pool: ThreadPoolExecutor, style_pool: ThreadPoolExecutor, sam_pool: ThreadPoolExecutor
+    ) -> Dict[str, Any]:
         slot_config = settings.get('case_slot_config')
         if slot_config:
             from full_recovery.case_slots import CaseSlots
@@ -170,7 +172,7 @@ def execute(run, *, resume_settings=None, selected_ids=None, report_root=None):
                 root = Path(folder)
                 base_url = owner.models.config['glm_url']
 
-                def request_parameters(self):
+                def request_parameters(self) -> Dict[str, Any]:
                     return {
                         'model': 'GLM-5.3-Flash',
                         'max_tokens': min(budget, owner.models.config['glm_max_tokens']),
@@ -182,7 +184,14 @@ def execute(run, *, resume_settings=None, selected_ids=None, report_root=None):
                         ),
                     }
 
-                def call(self, tag, system, prompt, images, validator=None):
+                def call(
+                    self,
+                    tag: str,
+                    system: str,
+                    prompt: Dict[str, Any],
+                    images: List[Any],
+                    validator: Optional[Callable[..., Any]] = None,
+                ) -> Dict[str, Any]:
                     target = self.root / tag
                     try:
                         value = owner.call(target, 'detect', system, prompt, images, validator or (lambda x: x), budget)

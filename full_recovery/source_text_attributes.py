@@ -1,11 +1,13 @@
 """Focused source reading at already located text boxes."""
 
+from typing import Any, Dict
+
 from copy import deepcopy
 
 PROTOCOL = 'locked_source_unit_attributes.5'
 
 
-def source_attributes(prompt):
+def source_attributes(prompt: Dict[str, Any]) -> Dict[str, Any]:
     if prompt.get('stage') != '2_attributes_at_locked_boxes':
         return prompt
     result = deepcopy(prompt)

@@ -13,7 +13,7 @@ import json
 import logging
 import shutil
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +83,18 @@ def install(common: Any) -> None:
     original = common.Runtime
 
     class ReusingRuntime(original):
-        def call(self, root, tag, system, prompt, images, validator, budget, *, retry_builder=None):
+        def call(
+            self,
+            root: Path,
+            tag: str,
+            system: str,
+            prompt: Dict[str, Any],
+            images: List[Any],
+            validator: Callable[..., Any],
+            budget: int,
+            *,
+            retry_builder: Optional[Callable[..., Any]] = None,
+        ) -> Dict[str, Any]:
             roots = self.config.get('reuse_request_roots') or []
             output_root = self.config.get('reuse_output_root')
             if roots and output_root:

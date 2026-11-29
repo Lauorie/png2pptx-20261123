@@ -5,7 +5,7 @@ an equal-count one-to-one assignment and bounded displacement are required.
 Ambiguous groups retain their existing output and an explicit diagnostic.
 """
 
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from copy import deepcopy
 import cv2
@@ -30,7 +30,7 @@ def refit_position(row: Dict[str, Any], fit: Callable[..., Any]) -> Dict[str, An
     return placed
 
 
-def eligible(row):
+def eligible(row: Dict[str, Any]) -> bool:
     return (
         row.get('kind', 'text') == 'text'
         and row.get('layout_mode', 'single_line') == 'single_line'
@@ -152,7 +152,7 @@ def source_matches(template: Dict[str, Any], source: Image.Image, region: np.nda
     return matches
 
 
-def groups(rows):
+def groups(rows: List[Any]) -> Iterator[Any]:
     groups = {}
     for row in rows:
         if not eligible(row) or row.get('source_coverage'):

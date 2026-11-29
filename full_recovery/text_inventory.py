@@ -4,13 +4,15 @@ OCR spelling is fallible. Spatial collisions nominate review; neither a
 collision nor uncertainty alone retires an occurrence.
 """
 
+from typing import Any, Dict, List
+
 from copy import deepcopy
 import json
 
 PROTOCOL = 'source_confirmed_inventory_occurrences.6'
 
 
-def duplicate_pairs(rows):
+def duplicate_pairs(rows: List[Any]) -> List[Any]:
     from shape_integration.texts.layout_integrity import overlap
 
     pairs = []
@@ -30,7 +32,9 @@ def duplicate_pairs(rows):
     return pairs
 
 
-def apply_reply(rows, reply, f, history, opt):
+def apply_reply(
+    rows: List[Any], reply: Dict[str, Any], f: Dict[str, Any], history: List[Any], opt: Dict[str, Any]
+) -> List[Any]:
     from shape_integration.texts.controller import mapped_box, merge
     from shape_integration.texts.layout_integrity import overlap
     from shape_integration.texts.occurrence_dedup import key
@@ -102,7 +106,9 @@ def install() -> None:
         return
     original = inventory_audit.validate_reply
 
-    def validate_reply(raw, size, opt, known, pairs):
+    def validate_reply(
+        raw: Dict[str, Any], size: List[Any], opt: Dict[str, Any], known: List[Any], pairs: List[Any]
+    ) -> Dict[str, Any]:
         value = deepcopy(raw)
         repairs = []
         if isinstance(value, dict) and isinstance(value.get('uncertain'), list):

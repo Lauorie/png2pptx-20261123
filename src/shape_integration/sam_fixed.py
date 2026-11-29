@@ -6,7 +6,7 @@ without source-image confirmation. Object checks share the normal revision
 budget and do not introduce another reconstruction loop.
 """
 
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Tuple
 
 import copy
 from pathlib import Path
@@ -52,7 +52,7 @@ class FixedSamEvidence(GuidedSamEvidence):
         self.precheck_enabled = precheck
         self.clean_fit_view = True
 
-    def _accounting(self, prompt, groups, *, formal):
+    def _accounting(self, prompt: Dict[str, Any], groups: List[Any], *, formal: bool) -> Dict[str, Any]:
         if not groups:
             return prompt
         prompt = copy.deepcopy(prompt)
@@ -74,7 +74,9 @@ class FixedSamEvidence(GuidedSamEvidence):
             )
         return prompt
 
-    def region(self, prompt, images, frame, assignment, folder):
+    def region(
+        self, prompt: Dict[str, Any], images: List[Any], frame: Dict[str, Any], assignment: Dict[str, Any], folder: Path
+    ) -> Tuple[Any, ...]:
         work = mapped_box(
             assignment['region']['bbox_2d'], frame['global_image_size_px'], frame['original_image_size_px']
         )
@@ -112,7 +114,7 @@ class FixedSamEvidence(GuidedSamEvidence):
             ('Unrepresented SAM proposals aligned to the clean crop', path),
         ]
 
-    def _unrepresented(self, region, existing):
+    def _unrepresented(self, region: List[Any], existing: List[Any]) -> Tuple[Any, ...]:
         rows = []
         for group in self.groups:
             p = group['representative']
@@ -154,7 +156,7 @@ class FixedSamEvidence(GuidedSamEvidence):
             return base
         existing_ids = {o['id'] for o in existing}
 
-        def source_box(box):
+        def source_box(box: List[Any]) -> List[Any]:
             frame = evidence.get('output_frame') or read(Path(folder) / 'frame.json')
             crop, size = frame['source_crop_half_open'], frame['actual_crop_input_size_px']
             if frame.get('coordinate_mode') == 'norm1000':
@@ -236,7 +238,16 @@ class FixedSamEvidence(GuidedSamEvidence):
 
         return validate
 
-    def coverage(self, prompt, images, item, existing, folder, *, coordinate_mode='pixel'):
+    def coverage(
+        self,
+        prompt: Dict[str, Any],
+        images: List[Any],
+        item: Dict[str, Any],
+        existing: List[Any],
+        folder: Path,
+        *,
+        coordinate_mode: str = 'pixel',
+    ) -> Tuple[Any, ...]:
         """Carry unrepresented measurements into the existing full-image review."""
         crop = [0, 0, *item['source_size']]
         groups, count = self._unrepresented(crop, existing)
@@ -293,7 +304,9 @@ class FixedSamEvidence(GuidedSamEvidence):
         )
         return prompt, [*images, ('Unrepresented SAM proposals in the same full image', target)]
 
-    def critic(self, prompt, images, job, folder, *, force=False):
+    def critic(
+        self, prompt: Dict[str, Any], images: List[Any], job: Dict[str, Any], folder: Path, *, force: bool = False
+    ) -> Tuple[Any, ...]:
         prompt, images = super().critic(prompt, images, job, folder, force=force)
         if 'bbox_local' in prompt.get('sam_auxiliary_evidence', {}).get('measurement', {}):
             fit = read(Path(folder) / 'fit_local.json')['bbox_2d']

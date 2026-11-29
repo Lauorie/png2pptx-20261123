@@ -1,6 +1,6 @@
 """Assemble immutable object revisions in original coordinates; export geometry."""
 
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 import copy
 import json
@@ -177,7 +177,7 @@ def assemble(folder, item, candidates, records, upstream, coverage):
     return scene
 
 
-def exportable(scene, accepted_only=False):
+def exportable(scene: Dict[str, Any], accepted_only: bool = False) -> Iterator[Any]:
     """Keep the selected usable geometry regardless of the review outcome."""
     for index, obj in enumerate(scene['objects'].values()):
         if accepted_only and obj['state'] != 'accepted_by_model':
@@ -231,7 +231,9 @@ def custom_geometry(shape, commands, bounds):
     sppr.replace(sppr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom'), geom)
 
 
-def paint_exportable(scene, accepted_only=False, paint_order=None):
+def paint_exportable(
+    scene: Dict[str, Any], accepted_only: bool = False, paint_order: Optional[List[Any]] = None
+) -> Iterator[Any]:
     rows = list(exportable(scene, accepted_only))
     if paint_order is None:
         yield from ((obj, parts, color, obj['id']) for obj, parts, color in rows)

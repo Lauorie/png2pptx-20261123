@@ -1,6 +1,6 @@
 """Typed least-squares geometry and interpolating cubic paths; no image-specific heuristics."""
 
-from typing import Any, List, Tuple
+from typing import Any, Iterator, List, Tuple
 
 import math
 import numpy as np
@@ -61,7 +61,7 @@ def curve_commands(points, periodic=False):
     return [[str(c[0]), *map(float, c[1:])] for c in commands]
 
 
-def command_strokes(commands, steps=16):
+def command_strokes(commands: List[Any], steps: int = 16) -> Iterator[Any]:
     """Sample separate pen strokes without drawing a line between moveto commands."""
     chunk = []
     for command in commands:

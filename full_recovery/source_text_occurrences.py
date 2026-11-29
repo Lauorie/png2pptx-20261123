@@ -4,16 +4,18 @@ This extends the reference backend's existing full-figure recovery request.
 Local ambiguity, spelling equality and spatial proximity never delete text.
 """
 
+from typing import Any, Dict, List, Set
+
 from copy import deepcopy
 
 PROTOCOL = 'verified_source_occurrence_recovery.2'
 
 
-def ordinary(row):
+def ordinary(row: Dict[str, Any]) -> bool:
     return row.get('kind', 'text') == 'text' and all(r.get('script', 'normal') == 'normal' for r in row.get('runs', []))
 
 
-def verified_occurrences(updates, completed, recovery_ids=()):
+def verified_occurrences(updates: Dict[str, Any], completed: List[Any], recovery_ids: Set[Any] = ()) -> Dict[str, Any]:
     trusted = set(completed) - set(recovery_ids)
     return {
         parent: deepcopy(parts[0])
@@ -26,11 +28,11 @@ def verified_occurrences(updates, completed, recovery_ids=()):
     }
 
 
-def context_rows(rows, verified):
+def context_rows(rows: List[Any], verified: Dict[str, Any]) -> List[Any]:
     return [verified.get(row['id'], row) for row in rows]
 
 
-def recovery_prompt(prompt, verified, targets):
+def recovery_prompt(prompt: Dict[str, Any], verified: Dict[str, Any], targets: Set[Any]) -> Dict[str, Any]:
     result = deepcopy(prompt)
     keepers = {ident for ident in verified if ident not in targets}
     result['protocol'] += '_' + PROTOCOL

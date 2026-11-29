@@ -1,6 +1,6 @@
 """Process-safe case slots shared by shape and text controllers."""
 
-from typing import Any, Dict
+from typing import Any, Dict, Iterator
 
 from contextlib import contextmanager
 import fcntl
@@ -30,7 +30,7 @@ class CaseSlots:
         return range(self.shape) if self.branch == 'shape' else range(self.shape, self.total)
 
     @contextmanager
-    def acquire(self, case_id):
+    def acquire(self, case_id: str) -> Iterator[Any]:
         handle = None
         try:
             while handle is None:

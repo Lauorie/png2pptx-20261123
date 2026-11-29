@@ -6,7 +6,7 @@ it records usage without inventing a monetary estimate or claiming a hard
 upper bound on charges not yet reported by the provider.
 """
 
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Iterator, Optional, Union
 
 from contextlib import contextmanager
 from datetime import datetime
@@ -81,7 +81,7 @@ class BudgetGuard:
             )
 
     @contextmanager
-    def transaction(self):
+    def transaction(self) -> Iterator[Any]:
         db = sqlite3.connect(self.database, timeout=60)
         try:
             db.execute('BEGIN IMMEDIATE')

@@ -1,6 +1,6 @@
 """Take one figure through localization, fitting, styling and export."""
 
-from typing import Any, Dict
+from typing import Any, Dict, List, Tuple
 from pathlib import Path
 import shutil
 import time
@@ -150,7 +150,7 @@ def process_case(
                     for r in plan['regions']
                 ]
 
-                def infer(view):
+                def infer(view: Tuple[Any, ...]) -> List[Any]:
                     name, box = view
                     png, frame = frame_crop(source, box, cache / name)
                     pred = models.sam(png, cache / name / 'masks')

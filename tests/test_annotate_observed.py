@@ -121,3 +121,51 @@ def test_the_recorder_sees_the_types_of_a_call(tmp_path: Path) -> None:
         'args': {'value': ['int'], 'label': ['None']},
         'returns': ['List[Any]'],
     }
+
+
+ALIASED = '''"""A module."""
+
+from PIL import Image
+
+
+def shrink(picture, strict):
+    return picture.size, strict
+
+
+def walk(rows):
+    for item in rows:
+        yield item
+'''
+
+
+def test_two_spellings_of_one_class_and_numpy_bool_are_one_type(tmp_path: Path) -> None:
+    kinds = ['Image.Image', 'other:PIL.Image.Image', 'other:PIL.PngImagePlugin.PngImageFile']
+    observed = {
+        'sample.py::shrink::6': row({'picture': kinds, 'strict': ['bool', 'other:numpy.bool']}, ['Tuple[Any, ...]'])
+    }
+    (tmp_path / 'observed.json').write_text(json.dumps(observed))
+    (tmp_path / 'sample.py').write_text(ALIASED)
+    done = subprocess.run(
+        [sys.executable, str(TOOL), 'observed.json', '--write', 'sample.py'],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    assert done.returncode == 0, done.stderr
+    assert 'def shrink(picture: Image.Image, strict: bool) -> Tuple[Any, ...]:' in (tmp_path / 'sample.py').read_text()
+
+
+def test_a_generator_function_returns_an_iterator(tmp_path: Path) -> None:
+    observed = {'sample.py::walk::10': row({'rows': ['List[Any]']}, ['generator'])}
+    (tmp_path / 'observed.json').write_text(json.dumps(observed))
+    (tmp_path / 'sample.py').write_text(ALIASED)
+    done = subprocess.run(
+        [sys.executable, str(TOOL), 'observed.json', '--write', 'sample.py'],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    assert done.returncode == 0, done.stderr
+    text = (tmp_path / 'sample.py').read_text()
+    assert 'def walk(rows: List[Any]) -> Iterator[Any]:' in text
+    assert 'Iterator' in text.split('def shrink')[0]

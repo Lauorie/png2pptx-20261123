@@ -8,7 +8,7 @@ only veto ink that lies outside the target's line mask (text, crossing
 connectors); it never creates ink or dash gaps. Unknown regions are not gaps.
 """
 
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Iterator, List, Tuple
 import numpy as np
 from scipy.ndimage import map_coordinates, median_filter
 
@@ -27,7 +27,7 @@ def rgb(c: str) -> np.ndarray:
     return np.array([int(c[i : i + 2], 16) for i in (1, 3, 5)], float)
 
 
-def subpaths(commands):
+def subpaths(commands: List[Any]) -> Iterator[Any]:
     current = []
     for c in commands:
         if c[0] == 'M' and current:
@@ -100,14 +100,14 @@ def arc_samples(part: Dict[str, Any], corner_radius: float) -> List[Any]:
     return rows
 
 
-def sample_rgb(image, coords):
+def sample_rgb(image: np.ndarray, coords: np.ndarray) -> np.ndarray:
     return np.stack(
         [map_coordinates(image[..., k], [coords[..., 1], coords[..., 0]], order=1, mode='nearest') for k in range(3)],
         axis=-1,
     )
 
 
-def segment_distance(x, a, b):
+def segment_distance(x: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """Distance of colours x from the RGB segment a-b (a mix of the two sides)."""
     d = b - a
     den = np.maximum(np.sum(d * d, axis=-1, keepdims=True), 1e-6)
@@ -115,7 +115,7 @@ def segment_distance(x, a, b):
     return np.linalg.norm(x - (a + t * d), axis=-1)
 
 
-def color_mode(colors):
+def color_mode(colors: np.ndarray) -> np.ndarray:
     colors = np.asarray(colors, float)
     bins = np.floor(colors / 12).astype(int)
     _, inverse, counts = np.unique(bins, axis=0, return_inverse=True, return_counts=True)

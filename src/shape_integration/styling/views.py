@@ -142,7 +142,7 @@ def stroke_reference(images, size, minimum, scale):
     }
 
 
-def component_contours(table, keys):
+def component_contours(table: Dict[str, Any], keys: List[Any]) -> List[Any]:
     """Whole-component silhouettes, without internal cell edges or part labels."""
     geometry = unary_union([footprint(table[k])[0] for k in keys])
 
@@ -262,18 +262,18 @@ def target_details(
 
 
 def prepare(
-    source,
-    table,
-    mapping,
-    folder,
-    options,
+    source: Path,
+    table: Dict[str, Any],
+    mapping: Dict[str, Any],
+    folder: Path,
+    options: Dict[str, Any],
     *,
-    native_pdf=None,
-    assets=(),
-    with_stroke_reference=False,
-    component_members=None,
-    context_keys=None,
-):
+    native_pdf: Optional[Path] = None,
+    assets: List[Any] = (),
+    with_stroke_reference: bool = False,
+    component_members: Optional[Dict[str, Any]] = None,
+    context_keys: Optional[List[Any]] = None,
+) -> Tuple[Any, ...]:
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     rendered_source = None

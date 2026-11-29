@@ -246,7 +246,7 @@ def remove_frame_copies(
     return rgba, copies
 
 
-def compact_unit(scene, oid):
+def compact_unit(scene: Dict[str, Any], oid: str) -> bool:
     """Nominate bounded composite units without a description-word classifier."""
     obj = scene['objects'][oid].get('candidate', {})
     b = obj.get('bbox_2d')

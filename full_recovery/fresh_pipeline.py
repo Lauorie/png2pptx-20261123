@@ -1,6 +1,6 @@
 """New PNG recognition in all branches, followed by the shared compositor."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import fcntl
@@ -161,7 +161,12 @@ def execute(run, *, code_root=None):
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
 
-    def command(name, argv, environment=env, completion_check=None):
+    def command(
+        name: str,
+        argv: List[Any],
+        environment: Dict[str, Any] = env,
+        completion_check: Optional[Callable[..., Any]] = None,
+    ) -> None:
         stamp(name, 'running')
         path = run / 'logs' / (name + '.log')
         with path.open('a', buffering=1) as log:
@@ -278,7 +283,7 @@ def execute(run, *, code_root=None):
         }
         save(run / 'sources.json', source_document)
 
-        def products():
+        def products() -> Iterator[Any]:
             pending = set(composition_ids)
             while pending:
                 if cancel.is_set():

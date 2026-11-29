@@ -275,7 +275,7 @@ def style_lookup(geometry, *, image):
         return None
     mask = raster(geometry, box)
 
-    def blocked(xy):
+    def blocked(xy: np.ndarray) -> np.ndarray:
         x = np.rint(xy[:, 0]).astype(int) - box[0]
         y = np.rint(xy[:, 1]).astype(int) - box[1]
         ok = (x >= 0) & (x < mask.shape[1]) & (y >= 0) & (y < mask.shape[0])

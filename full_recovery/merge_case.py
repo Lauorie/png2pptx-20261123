@@ -8,11 +8,11 @@ import time
 from .compose import merge, sha, COMPOSITION_PROTOCOL
 
 
-def read(path):
+def read(path: Path) -> Dict[str, Any]:
     return json.loads(Path(path).read_text())
 
 
-def save(path, data):
+def save(path: Path, data: Dict[str, Any]) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + '.tmp')

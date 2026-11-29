@@ -7,7 +7,7 @@ from copy import deepcopy
 PROTOCOL = 'bounded_source_text_diagnostic_repair.3'
 
 
-def formula_structure_conflicts(rows, updates):
+def formula_structure_conflicts(rows: List[Any], updates: Dict[str, Any]) -> List[Any]:
     """Compare parsed math structure and glyphs, ignoring layout/colour wrappers.
 
     Disagreement nominates the existing source reread. Neither reading is
@@ -16,7 +16,7 @@ def formula_structure_conflicts(rows, updates):
     from shape_integration.texts.omml import latex_to_omml, OMML_NS
     from lxml import etree
 
-    def fingerprint(latex):
+    def fingerprint(latex: str) -> Tuple[Any, ...]:
         root = latex_to_omml(latex)
 
         def walk(node):
@@ -43,7 +43,7 @@ def formula_structure_conflicts(rows, updates):
 
         return walk(root)
 
-    def literal_signature(row):
+    def literal_signature(row: Dict[str, Any]) -> List[Any]:
         if row.get('kind') == 'formula':
             root = latex_to_omml(row.get('latex', ''))
             tokens = []
@@ -97,7 +97,7 @@ def formula_structure_conflicts(rows, updates):
     return conflicts
 
 
-def repeated_style_diagnostics(rows):
+def repeated_style_diagnostics(rows: List[Any]) -> List[Any]:
     """Repeated source labels nominate inconsistent weight, never copy style."""
     warnings = []
     for row in rows:

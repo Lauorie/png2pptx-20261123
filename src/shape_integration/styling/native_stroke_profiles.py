@@ -1,6 +1,6 @@
 """Measure a stroke from the pixels across it: the paint on either side, the alpha profile, the fitted width and colour."""
 
-from typing import Any
+from typing import Any, Tuple
 import numpy as np
 from scipy.ndimage import map_coordinates
 from scipy.optimize import minimize_scalar
@@ -17,7 +17,7 @@ def sample(array: np.ndarray, xy: np.ndarray, order: int = 1) -> np.ndarray:
     )
 
 
-def side_backgrounds(rgb, offsets, stroke):
+def side_backgrounds(rgb: np.ndarray, offsets: np.ndarray, stroke: np.ndarray) -> np.ndarray:
     """Estimate each background over source-pixel lengths, not sample counts.
 
     At native SAM resolution four samples cover less than half a source
@@ -65,7 +65,7 @@ def side_backgrounds(rgb, offsets, stroke):
     return result
 
 
-def profile_alpha(rgb, offsets, stroke):
+def profile_alpha(rgb: np.ndarray, offsets: np.ndarray, stroke: np.ndarray) -> Tuple[Any, ...]:
     """Colour-conditioned alpha; off-colour shadow/text is unknown foreground."""
     rgb = np.asarray(rgb, np.float32)
     sides = side_backgrounds(rgb, offsets, stroke)

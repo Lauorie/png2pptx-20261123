@@ -4,7 +4,7 @@ Future backend freezes record the source occurrence recovery policy separately
 in source_provenance.json; active and historical freezes stay unchanged.
 """
 
-from typing import List, Tuple
+from typing import Any, Dict, List, Tuple
 
 import argparse
 import os
@@ -30,7 +30,7 @@ def load_backend(root):
     original = common.ExperimentDetectorClient
 
     class LocalDetector(original):
-        def request_parameters(self):
+        def request_parameters(self) -> Dict[str, Any]:
             parameters = super().request_parameters()
             parameters.pop('thinking', None)
             effort = os.environ.get('PPT_FORCE_REASONING_EFFORT') or parameters.pop('reasoning_effort', None)

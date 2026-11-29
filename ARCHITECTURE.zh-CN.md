@@ -136,6 +136,7 @@ deploy/standalone/run_job.sh
   其中 579 个是 2026-11-29 按"测试集运行时实际观察到的类型"补的：用 `sys.monitoring` 记录每个函数被调用时各参数和返回值的类型，
   只有当一个函数缺的每一处都能由观察结果唯一确定时才补，否则整个函数不动。
   工具是 `scripts/observe_types.py` 和 `scripts/annotate_observed.py`（用法见 AGENTS.md，测试在 `tests/test_annotate_observed.py`）。
+  完整任务的子进程也能记录，且不必改共享 Python 环境：在别处另建一个虚拟环境，用一个 `.pth` 文件把共享环境的 site-packages 接进来并导入记录器，再用 `PNG2PPTX_CPU_ENV` 指向它跑 `run_job.sh`。只在测试和完整任务里都没被调用过的函数不补。
   **这些注解是下界**：写的是测试里见过的类型，函数实际能接受的可能更宽（例如标成 `int` 的参数也许接受 `float`，
   标成 `str` 的路径也许接受 `Path`）；容器只写到 `List[Any]`、`Dict[str, Any]` 这一层。发现偏窄就直接改宽。
   剩下的 910 个要么没有被调用到，要么观察到的类型不唯一。

@@ -1,6 +1,6 @@
 """Pieces a line candidate is assembled from: filled shafts, arrowheads and node ports."""
 
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import numpy as np
 from shapely.geometry import Polygon, LineString
@@ -276,7 +276,7 @@ def attach_heads(rows: List[Any], scene: Dict[str, Any], styles: Dict[str, Any])
         base_dir = base[-1] - base[-2] if best[2] else base[0] - base[1]
         base_dir /= max(np.linalg.norm(base_dir), 1e-8)
 
-        def same_terminal(match):
+        def same_terminal(match: Tuple[Any, ...]) -> bool:
             _, row, side, _ = match
             points = row['points']
             end = points[-1 if side else 0]

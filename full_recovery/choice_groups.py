@@ -102,7 +102,7 @@ def allowed_branches(batch: List[Any], rows: List[Any], scene: Dict[str, Any], s
     return [branch for branch in ('shape', 'arrows') if any(r['layer'] == branch for r in rows)]
 
 
-def connection_route(row):
+def connection_route(row: Dict[str, Any]) -> bool:
     """Source-presence review is for connectors, never faces or decorations."""
     if row.get('closed') or 'segment' in row or row.get('filled_route'):
         return False

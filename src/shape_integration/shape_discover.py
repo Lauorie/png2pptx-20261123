@@ -67,7 +67,7 @@ def discover(source_path, input_path, root, runtime):
     p['kind_rule'] = 'kind is a short visual type and a localization hint, not a fitted primitive.'
     p['task'] = 'Locate schematic shapes. Return one JSON object with objects, more_pending and uncertain.'
 
-    def global_call():
+    def global_call() -> Dict[str, Any]:
         return runtime.call(
             root / 'calls',
             'global',
@@ -85,7 +85,7 @@ def discover(source_path, input_path, root, runtime):
         f'Only this image pixel centers. bbox_2d=[xmin,ymin,xmax,ymax], x=0..{gs[0]-1}, y=0..{gs[1]-1}. Width/height are not valid maximum endpoints.'
     )
 
-    def plan_call():
+    def plan_call() -> Dict[str, Any]:
         return runtime.call(
             root / 'calls',
             'layout',

@@ -5,7 +5,7 @@ the gaps between them. A continuous shaft, geometric overlap or a class label
 cannot witness deletion. No arrow product or source geometry is changed.
 """
 
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from copy import deepcopy
 
 import cv2
@@ -54,7 +54,7 @@ def replacement_refs(
 
     table = [[] for _ in points]
 
-    def same_color(color):
+    def same_color(color: Optional[str]) -> bool:
         return (
             isinstance(color, str)
             and len(color) == 7
@@ -155,7 +155,7 @@ def observe(source, native, rows, scene, styles, arrow_scene, plan, glyph_native
     return [r for r in rows if r['id'] not in considered or r['id'] in selected], receipts
 
 
-def mark_in_occurrence(part, *, box, lo):
+def mark_in_occurrence(part: Dict[str, Any], *, box: np.ndarray, lo: np.ndarray) -> bool:
     center = part['center'] + lo
     return np.all(center >= box[:2] - 1) and np.all(center <= box[2:] + 1)
 
