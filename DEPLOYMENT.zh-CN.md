@@ -39,7 +39,17 @@
 
 **打包传输请用 tar，不要用 zip**。zip 会丢掉 `.runtime/` 里的软链接和可执行权限，渲染器随后无法启动。
 
-文件放好后用清单核对：`provenance/bundle_manifest.json` 记录了每个文件的 SHA-256，`provenance/weights_manifest.json` 记录了权重。注意 `scripts/verify_bundle.py` 会对本分支改过的文件报哈希不符（清单是原作者打包时生成的），改动列表见第 8 节。
+文件放好后的核对：`provenance/weights_manifest.json` 记录了权重的 SHA-256，`provenance/bundle_manifest.json` 记录了原交接包里每个文件的 SHA-256。**`scripts/verify_bundle.py` 已经不能用来整体核对**：清单是原作者打包时生成的，结构治理之后四百多个代码文件的大小和哈希都对不上，没装 SenseNova 时它的文件也全部报缺失（2026-11-29 在全新机器上实测报了约两万条）。SAM 权重单独核对：
+
+```bash
+mkdir -p weights/sam3_best_epoch7 && cd weights/sam3_best_epoch7
+H=https://huggingface.co/Laurie/png2pptx-20261123/resolve/main/sam3_best_epoch7
+curl -fL -o best.json $H/best.json
+curl -fL -C - --retry 5 -o best.pt $H/best.pt      # 10081250502 字节
+sha256sum best.pt    # 与 weights_manifest.json 里 weights/sam3_best_epoch7/best.pt 的 sha256 比对
+```
+
+SAM 权重和 SenseNova 权重在 Hugging Face 的 [`Laurie/png2pptx-20261123`](https://huggingface.co/Laurie/png2pptx-20261123/tree/main)；`Laurie/png2pptx-runtime` 里是 `deploy/sensenova/runtime_overlay/`（只有自建 SenseNova 才需要），**不是** worker 要的 `.runtime/`。`.runtime/` 的五个目录目前的来源见第 9 节。
 
 `.runtime/sensenova/` 不需要传输，它由第 5.3 节的搭建脚本在本机生成，里面有指向本机环境的绝对路径。
 
@@ -171,7 +181,7 @@ PNG2PPTX_IMAGE_USAGE_LOG=/data/png2pptx-logs/image_usage.jsonl \
 
 **前提**：CPython 3.12；CUDA 工具包装在 `/usr/local/cuda`（SenseNova 启动时会检查 `nvcc`），或用 `CUDA_HOME` 指定；能访问 PyPI 和 `download.pytorch.org`。
 
-**搭建环境**（一次性，实测约 15 分钟，主要是下载）：
+**搭建环境**（一次性，实测 13 到 15 分钟，几乎全是下载；pip 走默认的 PyPI，2026-11-29 在新加坡的实例上一度只有约 300 kB/s）：
 
 ```bash
 PNG2PPTX_BASE_PYTHON=/path/to/python3.12 bash deploy/standalone/setup_gpu_envs.sh /data/png2pptx-envs
@@ -622,6 +632,27 @@ export PNG2PPTX_SAM_URL=http://127.0.0.1:18103,http://127.0.0.1:18104,http://127
 - 第 2 项没有在完整任务里验证过。重放复用了原任务做好的贴图，雷达图那张没有经过新代码；改为拿第二次考试保存的原始输入直接跑：51 个标签全部判为残留并抹掉，外圈的数字和类别名清干净了，数据线和数据点保持原样，内圈倾斜的数字留有几处残迹（标签的定位框是水平矩形，盖不全斜着的字）。
 - 仍然没补回的：`image-b` 里带颜色的两行（找墨迹时只认灰黑色的字）；`Query q` 被读成 `Query 9`。
 
+### 从 `main` 全新部署（2026-11-29，全新实例，RTX 5090 32GB）
+
+结构治理合入 `main` 之后，在一台没有任何历史环境的实例上从 GitHub 克隆 `main`（`75220d8`），按本文第 2 到 6 节从头做了一遍。只装 SAM3，图片用外部模型，大模型是默认的 `gpt-6-luna`。
+
+| 步骤 | 结果 | 耗时 |
+| --- | --- | --- |
+| 克隆、解开 `.runtime/` 的 tar | 通过 | 不到 1 分钟 |
+| 建 worker 环境（第 3.3 节；四个系统包镜像里已有） | 通过 | 约 2 分钟 |
+| `PNG2PPTX_SKIP_SENSENOVA=1` 建 SAM3 环境 | 通过 | 约 13 分钟 |
+| 从 Hugging Face 下载 SAM 权重（与上一步同时进行） | SHA-256 与清单一致 | 约 13 分钟 |
+| `check_prepare.py`、`check_render.py` | 通过 | 几秒 |
+| 启动 SAM3 | 25 秒就绪，占显存 5.8 GB | |
+| `run_job.sh` 转换 `aaai23_align` | 导出 1 张，评分 0.930（演练机 0.924） | 4 分 37 秒 |
+| `run_job.sh` 转换 `image3`，两次 | 各导出 1 张，评分 0.781 和 0.863 | 12 分 37 秒、12 分 38 秒 |
+
+从空机器到能跑转换约 16 分钟。三个任务 SAM 共 609 次请求，没有失败，显存峰值 8.5 GB；三个任务目录共 3.2 GB。
+
+- **`image3` 两次都低于演练机**。演练机上这张图历史是 0.873 到 0.906，同一天用同一份代码又跑了一次是 0.884。新机器两次都有一个立方体的侧面发黑、一个体块没有上色。已经核对过的：两台机器 worker 和 SAM3 环境的 `pip freeze` 逐行相同；任务目录里字体、渲染器、SAM 的校验记录和 `settings.json` 除密钥路径外逐行相同；系统包、Python、CPU 和显卡型号相同；四次任务整图 SAM 阶段的输入相同，134 张掩码逐位相同。查到的唯一系统差异是显卡驱动（新机器 595.71.05，演练机 580.76.05），而掩码逐位相同说明它没有影响 SAM 的输出。四次任务从大模型调用之后才开始不同（图形分支的部件数依次是 78、119、104、84）。判断是模型调用的波动，但每台机器只有两次，**不能排除还有没查到的环境差别**；上线前在目标环境把同一张图多跑几次再下结论。
+- **`scripts/check_suite.sh` 在全新机器上报了 29 条新增失败**，不是代码问题：渲染器的包装脚本以 `#!/usr/bin/env python3` 开头，新机器的 `PATH` 上没有 `python3`，脚本又没有把环境的 `bin` 目录加进去。演练机上一直是手工带着 `PATH` 跑的，所以没有暴露。已修：脚本自己把所用 Python 的目录放到 `PATH` 最前面。修后在新机器上不带任何环境变量运行，没有新增失败（5 条已知）。
+- `verify_bundle.py` 不能整体核对、SAM 权重的下载地址，已写进第 2 节。
+
 ## 7. 已知限制
 
 接入前请让产品方知情：
@@ -700,16 +731,16 @@ except OSError: pass
 
 | 事项 | 现状 | 要做什么 |
 | --- | --- | --- |
-| 不进 git 的大文件 | `.runtime/` 下第 2 节列的五个目录（约 1.2 GB）和 `weights/sam3_best_epoch7`（9.4 GB）只存在于演练机和原交接包里；用外部图片模型时不需要 `weights/sensenova`（33 GB）和 `runtime_overlay/` | 演练机释放前用 tar 打包转存到长期可取的位置；`.runtime/arrow_renderer/soffice` 要带上第 8 节末尾的改动 |
+| 不进 git 的大文件 | `weights/sam3_best_epoch7`（9.4 GB）在 Hugging Face 上，下载和核对见第 2 节。`.runtime/` 下第 2 节列的五个目录（约 1.2 GB）**还没有长期可取的来源**：只在演练机上，以及 2026-11-29 从演练机打的一个 tar 里（共享盘 `/autodl-fs/data/png2pptx/cc/runtime_bundle_20261129.tar`，1180579840 字节，SHA-256 `75221660f9b6a15bead1c03a898b6fc67d314a952bd39b858832e9c8659c90b3`，已带第 8 节末尾对 `soffice` 的改动，全新部署用的就是它）。用外部图片模型时不需要 `weights/sensenova`（33 GB）和 `runtime_overlay/` | 把这个 tar 转存到后端取得到的位置（例如 Hugging Face），在仓库根目录 `tar xf` 解开 |
 | 服务接口 | 只有命令行 `run_job.sh`，没有 HTTP 接口，没有队列 | 写异步接口（提交、查询、取结果）。查询读 `<任务目录>/status.json`，结果取 `<任务目录>/delivery/`。一张图一个任务 |
 | worker 隔离 | 一个容器同一时间只能跑一个 worker，且需要 root（第 1 节） | 并行靠多个容器。所有容器和 SAM3 服务要看到同一路径下的任务目录 |
 | 镜像 | `Dockerfile.worker` 没有构建过；SAM3 环境没有镜像 | 构建后用第 6 节的三步验收 |
 | 多个 worker 共用 GPU 服务 | 没有验证过。SAM3 服务内部一次只处理一个请求，多个任务同时跑会互相排队；`PNG2PPTX_SAM_URL` 可以写多个地址分流（第 6 节"多个 SAM 实例"） | 上线前按预期并发压一次，看 `/health` 的 `gpu_peak_mib` 和单任务用时 |
-| 全新机器演练 | 上一次从零搭建是 2026-11-25。之后的结构治理（2026-11-29 合入 `main`）只在演练机上验证过：全量测试、一张图的完整任务、21 张图的合成重放 | 在目标环境从 `main` 全新克隆，走一遍第 3 到 6 节 |
+| 全新机器演练 | 2026-11-29 在一台全新的 RTX 5090 实例上从 `main` 走通（第 6 节"从 `main` 全新部署"）。`image3` 一张图两次的分数都低于演练机，原因没有完全查清 | 在目标环境再走一遍第 3 到 6 节，并把 `image3` 多跑几次 |
 | 任务目录清理 | 一张图的任务目录实测 1.4 GB（含各分支的中间结果和模型回复缓存） | 定保留期限。只留 `delivery/` 的话每张图几 MB；删掉其余部分后这个任务不能再续跑 |
 | 超时 | worker 自带的总时限是 4 天（任务 `settings.json` 的 `worker_max_seconds`，345600 秒），对线上接口没有约束力。单张复杂图实测约 19 分钟，更慢的情况见第 7 节 | 接口层设总时限并按进程组结束 worker |
 | 质量把关 | `completed` 只表示流程走完。`scripts/score_delivery.py <任务目录>` 不调用模型，给出每张图的像素分，可以用来挑出明显失败的结果；它不识字 | 决定低分结果是重跑、转人工还是原样返回。同一张图重跑分数可以差 0.05 到 0.1，阈值不要定得太紧 |
 | 密钥 | 大模型密钥由 `PNG2PPTX_API_KEY_FILE` 指向的文件提供，图片转接层另读 `PNG2PPTX_IMAGE_KEY_FILE` | 生产环境用单独的密钥，文件权限 0600，不要放在多台机器共享的盘上 |
-| 自动检查 | 仓库没有配置 CI | 至少在合并前跑 `bash scripts/check_suite.sh`（不需要 GPU 和模型）。它对照 `tests/known_failures.txt` 里的 5 条已知失败，只报新增的失败 |
+| 自动检查 | 仓库没有配置 CI | 至少在合并前跑 `bash scripts/check_suite.sh`（不需要 GPU 和模型，约 4 分钟）。它对照 `tests/known_failures.txt` 里的 5 条已知失败，只报新增的失败；需要 worker 环境在 `/opt/shape-cpu` 或由 `PNG2PPTX_CPU_ENV` 指出 |
 
 改代码之前先读 `ARCHITECTURE.zh-CN.md`（代码怎么分区、一次转换怎么流过）和 `AGENTS.md`（开发守则和提交前的检查）。
