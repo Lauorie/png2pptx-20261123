@@ -62,6 +62,19 @@ def reviewed(prompt, decision='accept'):
     }
 
 
+def with_revision_effect(raw, prompt):
+    """A review reply completed with the revision effect a second-round review must state.
+
+    Every offline transport passes its check replies through here, so a field the protocol
+    adds to later rounds cannot be forgotten in one of them.
+    """
+    asked = 'revision_effect' in prompt.get('output_schema', {}).get('properties', {})
+    if not asked or not isinstance(raw, dict) or 'decision' not in raw or 'revision_effect' in raw:
+        return raw
+    effect = {'outcome': 'uncertain', 'evidence': 'Offline fixture does not assess revision progress.'}
+    return {**raw, 'revision_effect': effect}
+
+
 class FakeRuntime(Runtime):
     def __init__(self, config, responder=None):
         super().__init__(config, 'offline', 'offline')
@@ -92,18 +105,8 @@ class FakeRuntime(Runtime):
             }
         if tag == 'check' and 'source_unit' in prompt.get('output_schema', {}).get('properties', {}):
             raw = {**raw, 'source_unit': 'other', 'source_unit_evidence': 'Visible geometric cells'}
-        if (
-            tag in ('check', 'sam_check')
-            and 'revision_effect' in prompt.get('output_schema', {}).get('properties', {})
-            and 'revision_effect' not in raw
-        ):
-            raw = {
-                **raw,
-                'revision_effect': {
-                    'outcome': 'uncertain',
-                    'evidence': 'Offline fixture does not assess revision progress.',
-                },
-            }
+        if tag in ('check', 'sam_check'):
+            raw = with_revision_effect(raw, prompt)
         save(folder / 'raw.json', raw)
         return validator(raw)
 

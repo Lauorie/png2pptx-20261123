@@ -1,5 +1,6 @@
 """Normalized wire coordinates remain isolated from pixel geometry and caches."""
 
+from test_pipeline import with_revision_effect
 import copy
 from pathlib import Path
 import sys
@@ -152,7 +153,7 @@ class NormalizedCoordinateTests(unittest.TestCase):
                         ],
                     }
                 )
-            return validator({'decision': 'accept', 'issues': []})
+            return validator(with_revision_effect({'decision': 'accept', 'issues': []}, prompt))
 
         root = self.work / 'fitting/objects/G1'
         with patch.object(Runtime, 'call', call):

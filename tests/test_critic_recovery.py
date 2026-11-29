@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 import test_pipeline as fixtures
-from test_pipeline import FakeRuntime, observed, reviewed
+from test_pipeline import FakeRuntime, observed, reviewed, with_revision_effect
 from shape_integration.common import Runtime, read, save
 from shape_integration.fitting.adapter import fit_object
 from shape_integration.fitting.context import identity_context
@@ -96,6 +96,8 @@ class RecoveryTests(unittest.TestCase):
                     and 'source_unit' in prompt.get('output_schema', {}).get('properties', {})
                 ):
                     raw = {**raw, 'source_unit': 'other', 'source_unit_evidence': 'Visible geometric cells'}
+                if name.startswith('check'):
+                    raw = with_revision_effect(raw, prompt)
                 save(folder / 'raw.json', raw)
                 save(folder / 'parsed_response.json', raw)
                 (folder / 'content.txt').write_text(json.dumps(raw))

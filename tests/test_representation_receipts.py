@@ -161,7 +161,8 @@ def test_wholly_delegated_observation_survives_history_and_empty_scene(tmp_path)
     from shape_integration.fitting.scene import assemble
 
     source = Image.new('RGB', (100, 100), 'white')
-    candidate = {'id': 'owner', 'label': 'connection', 'kind': 'compound_symbol', 'bbox_2d': [20, 20, 80, 80]}
+    # Only a compound symbol keeps headless connections as its own internal lines.
+    candidate = {'id': 'owner', 'label': 'connection', 'kind': 'rectangle', 'bbox_2d': [20, 20, 80, 80]}
     folder = tmp_path / 'object'
     job = prepare_candidate(source, candidate, [100, 100], folder, padding=0.1, long_edge=100)
     raw = {

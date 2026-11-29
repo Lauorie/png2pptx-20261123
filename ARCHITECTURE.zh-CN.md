@@ -143,7 +143,7 @@ deploy/standalone/run_job.sh
 - **一处潜伏的未定义名字**：`src/shape_integration/pipeline.py` 的 `run_case` 在第二轮补漏时引用 `scene`，
   而它只在一个内层函数里赋值过（`ruff check --select F821` 报出）。已完成的任务日志里都没有触发，
   说明这条路径实际没走到。修它会改变图形分支的行为，要配一次完整任务验证，没有改。
-- **12 条已知失败的测试**：逐条原因见 `tests/KNOWN_FAILURES.zh-CN.md`。
+- **5 条已知失败的测试**：逐条原因见 `tests/KNOWN_FAILURES.zh-CN.md`。
 
 排版由 `scripts/normalize.py` 统一（一行一条语句，行宽 120）。它只在语法树不变时才写回文件；
 `python scripts/normalize.py --same-as <提交>` 可以对任何一次整理重新验证。

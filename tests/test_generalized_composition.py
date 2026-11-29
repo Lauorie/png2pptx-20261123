@@ -73,10 +73,12 @@ def test_source_visible_face_boundary_prevents_pattern_occlusion():
     styles = {k: {'fill': None if k == 'ticks' else '#EEEEEE', 'stroke': '#000000', 'width_px': 2} for k in geoms}
     scene = {'objects': {'obj': {'part_keys': list(geoms)}}}
     rel = {'object_order': ['obj'], 'internal_model_edges': []}
-    out = order_internal_by_paint(scene, {k: {} for k in geoms}, rel, styles, geoms, source=src)
+    # Inside one object the order is measured between rectangles only, so the parts state their kind.
+    table = {k: {} if k == 'ticks' else {'kind': 'rectangle'} for k in geoms}
+    out = order_internal_by_paint(scene, table, rel, styles, geoms, source=src)
     order = out['flat_order']
     assert order.index('back') < order.index('front') < order.index('ticks')
-    assert any(e['origin'] == 'source_visible_face_boundary' for e in out['internal_style_edges'])
+    assert any(e['origin'] == 'source_visible_frame_order' for e in out['internal_style_edges'])
 
 
 @pytest.mark.parametrize('axis', [0, 1])

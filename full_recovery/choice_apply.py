@@ -14,9 +14,12 @@ def apply_choices(rows: List[Any], choices: List[Any]) -> Dict[str, Any]:
     guards = []
     decisions = {}
     for choice in choices:
-        if {table[n]['layer'] for n in choice['candidate_ids']} == {'arrows'}:
+        only_arrows = {table[n]['layer'] for n in choice['candidate_ids']} == {'arrows'}
+        if only_arrows and choice.get('source_kind') != 'image_content':
             # Composition reconciles branch intersections. It has no second
             # deletion authority inside an already delivered arrow branch.
+            # A line an image keeps in its own pixels is such an intersection:
+            # the image is the competitor, although it is not a candidate row.
             retained.update(choice['candidate_ids'])
             continue
         keep = (
