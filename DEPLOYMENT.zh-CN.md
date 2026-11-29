@@ -49,7 +49,15 @@ curl -fL -C - --retry 5 -o best.pt $H/best.pt      # 10081250502 字节
 sha256sum best.pt    # 与 weights_manifest.json 里 weights/sam3_best_epoch7/best.pt 的 sha256 比对
 ```
 
-SAM 权重和 SenseNova 权重在 Hugging Face 的 [`Laurie/png2pptx-20261123`](https://huggingface.co/Laurie/png2pptx-20261123/tree/main)；`Laurie/png2pptx-runtime` 里是 `deploy/sensenova/runtime_overlay/`（只有自建 SenseNova 才需要），**不是** worker 要的 `.runtime/`。`.runtime/` 的五个目录目前的来源见第 9 节。
+SAM 权重和 SenseNova 权重在 Hugging Face 的 [`Laurie/png2pptx-20261123`](https://huggingface.co/Laurie/png2pptx-20261123/tree/main)。`.runtime/` 的五个目录在 [`Laurie/png2pptx-runtime`](https://huggingface.co/Laurie/png2pptx-runtime/tree/main) 的 `runtime_bundle_20261129.tar` 里（2026-11-29 从演练机打包，已带第 8 节末尾对 `soffice` 的改动，全新部署用的就是它），在仓库根目录下载并解开：
+
+```bash
+curl -fL -C - --retry 5 -o runtime_bundle_20261129.tar https://huggingface.co/Laurie/png2pptx-runtime/resolve/main/runtime_bundle_20261129.tar    # 1180579840 字节
+sha256sum runtime_bundle_20261129.tar    # 75221660f9b6a15bead1c03a898b6fc67d314a952bd39b858832e9c8659c90b3
+tar xf runtime_bundle_20261129.tar       # 解出 .runtime/ 下的五个目录，共 18453 个条目
+```
+
+同一个仓库里的 `runtime_overlay.tar.gz` 是 `deploy/sensenova/runtime_overlay/`，只有自建 SenseNova 才需要，worker 用不到。
 
 `.runtime/sensenova/` 不需要传输，它由第 5.3 节的搭建脚本在本机生成，里面有指向本机环境的绝对路径。
 
@@ -731,7 +739,7 @@ except OSError: pass
 
 | 事项 | 现状 | 要做什么 |
 | --- | --- | --- |
-| 不进 git 的大文件 | `weights/sam3_best_epoch7`（9.4 GB）在 Hugging Face 上，下载和核对见第 2 节。`.runtime/` 下第 2 节列的五个目录（约 1.2 GB）**还没有长期可取的来源**：只在演练机上，以及 2026-11-29 从演练机打的一个 tar 里（共享盘 `/autodl-fs/data/png2pptx/cc/runtime_bundle_20261129.tar`，1180579840 字节，SHA-256 `75221660f9b6a15bead1c03a898b6fc67d314a952bd39b858832e9c8659c90b3`，已带第 8 节末尾对 `soffice` 的改动，全新部署用的就是它）。用外部图片模型时不需要 `weights/sensenova`（33 GB）和 `runtime_overlay/` | 把这个 tar 转存到后端取得到的位置（例如 Hugging Face），在仓库根目录 `tar xf` 解开 |
+| 不进 git 的大文件 | `weights/sam3_best_epoch7`（9.4 GB）和 `.runtime/` 的五个目录（约 1.2 GB）都在 Hugging Face 上，下载和核对见第 2 节。用外部图片模型时不需要 `weights/sensenova`（33 GB）和 `runtime_overlay/` | 两个 Hugging Face 仓库是公开的；要长期依赖就在自己的存储里留一份。`.runtime/` 里有改动时重新打包上传，并更新第 2 节的文件名和哈希 |
 | 服务接口 | 只有命令行 `run_job.sh`，没有 HTTP 接口，没有队列 | 写异步接口（提交、查询、取结果）。查询读 `<任务目录>/status.json`，结果取 `<任务目录>/delivery/`。一张图一个任务 |
 | worker 隔离 | 一个容器同一时间只能跑一个 worker，且需要 root（第 1 节） | 并行靠多个容器。所有容器和 SAM3 服务要看到同一路径下的任务目录 |
 | 镜像 | `Dockerfile.worker` 没有构建过；SAM3 环境没有镜像 | 构建后用第 6 节的三步验收 |
