@@ -1,225 +1,174 @@
-# PNG → 可编辑 PPTX：正向 Agent 交接版
+# PNG → 可编辑 PPTX
 
-> **后端部署和上线请直接看 [部署说明](DEPLOYMENT.zh-CN.md)**，先读其中第 9 节"后端接入清单"。
-> 本文是原作者写给原集群（rjob、gpfs 挂载）的用法，第 1 到 4 节的命令在集群外不适用。
-> 改代码前另读 [代码库结构](ARCHITECTURE.zh-CN.md) 和 [开发守则](AGENTS.md)。
+输入一张 PNG（论文插图、流程图、示意图），输出一份可以在 PowerPoint 里逐个编辑的 PPTX：图形是原生形状，箭头是原生连接线，文字是文本框，无法还原成形状的部分保留为图片。
 
-交接给 juli，整理日期：2026-11-19。代码来源为原目录
-`/mnt/shared-storage-user/intern7shared/kouyiqun/png2pptx_geometry`。
-集群外部署见 [部署说明](DEPLOYMENT.zh-CN.md)。
-完整流程入口是 `run_ppt.py`，推荐通过下面的 `scripts/prepare_forward.py` 使用。
+系统分别恢复图形、箭头和文字，再统一处理重复、遮挡和层级。识别和推理调用外部多模态大模型，定位和轮廓由本地的 SAM3 服务提供。
 
-GLM 的模型名、thinking、分阶段 token 上限、并发、超时及本地服务历史配置见
-[GLM 运行参数说明](GLM_PARAMETERS.zh-CN.md)。
+## 现状
 
-输入原始 PNG，分别恢复图形、箭头和文字，再统一处理重复对象、遮挡、图片素材与层级，
-输出可编辑 PPTX。SenseNova 用于需要编辑或补全的图片素材，SAM3 提供定位、轮廓和 mask 证据；
-图形、箭头、文字的多模态推理使用外部兼容 API。
+- **能做的**：在一台带 GPU 的 Linux 机器上，用命令行把一个目录里的 PNG 转成 PPTX。2026-11-29 在一台全新机器上从 `main` 从零搭建并跑通，空机器到能跑转换约 16 分钟。
+- **还没有的**：HTTP 接口、任务队列、镜像、多 worker 并发的验证。作为服务上线还要做的事列在[部署说明第 9 节](DEPLOYMENT.zh-CN.md#9-后端接入清单)。
+- **质量**：结果需要人看。任务状态 `completed` 只表示流程走完，不表示还原得好；同一张图重跑结果也不完全一样。接入前请读[部署说明第 7 节](DEPLOYMENT.zh-CN.md#7-已知限制)。
 
-本目录是可继续开发的代码与模型副本。主流程、文字后端、箭头后端、SAM3 推理源码、
-LightLLM / LightX2V、渲染器、字体及实际权重均已复制。
-历史批次产物、数据集、预测缓存、密钥、运行中的锁文件没有作为运行输入打包。
-少量方法来源清单保留在 `backends/reference/arrow_method/`，仅供代码来源核对。
+## 文档
+
+| 你要做什么 | 读哪一份 |
+| --- | --- |
+| 部署、运行、上线 | [DEPLOYMENT.zh-CN.md](DEPLOYMENT.zh-CN.md)。第 2 到 6 节是搭建和验收，第 7 节是已知限制，第 9 节是上线清单 |
+| 改代码 | [ARCHITECTURE.zh-CN.md](ARCHITECTURE.zh-CN.md)（代码怎么分区、一次转换怎么流过）和 [AGENTS.md](AGENTS.md)（开发守则、提交前的检查） |
+| 看测试里已知的失败 | [tests/KNOWN_FAILURES.zh-CN.md](tests/KNOWN_FAILURES.zh-CN.md) |
+| 查原作者的交接记录 | [provenance/](provenance/)，其中 [README.original.zh-CN.md](provenance/README.original.zh-CN.md) 是原来的 README，讲的是原集群（rjob、gpfs 挂载）上的用法，集群外不适用 |
+
+`GLM_PARAMETERS.zh-CN.md` 是原作者按 GLM 整理的运行参数，现在默认的模型已经换成 `gpt-6-luna`，实际参数以部署说明第 4 节的环境变量表为准。
+
+## 系统组成
+
+一次转换由一个 CPU worker 进程驱动，它调用三个常驻服务：
+
+| 组件 | 作用 | 资源 |
+| --- | --- | --- |
+| CPU worker | 调度图形、文字、箭头三个分支，合成 PPTX | CPU |
+| 多模态大模型 | 三个分支的识别与推理 | 外部 API，OpenAI 兼容的 `/chat/completions`，默认 `openai/gpt-6-luna` |
+| SAM3 服务 | 定位、轮廓、mask | 1 张 GPU，建议 16 GB 显存 |
+| 图片编辑 | 图片素材的编辑与补全 | 外部图片模型，经仓库里的转接层调用，默认 `google/gemini-nano-banana-2.1` |
+
+三条约束（细节见部署说明第 1 节）：
+
+- worker 和 SAM3 必须能以**相同的路径**看到任务目录。
+- 一个容器同一时间只能跑一个 worker，且需要 root；并行靠多个容器。
+- 密钥只从文件读取（`PNG2PPTX_API_KEY_FILE`），仓库里没有密钥。
+
+## 快速开始
+
+下面是全新机器上实测过的最短路径：Ubuntu 22.04、Python 3.12、一张 NVIDIA GPU，图片编辑用外部模型。每一步的说明、可调的参数和踩过的坑都在部署说明里，这里只列命令。
+
+**1. 取代码和两个不进 git 的大文件**
+
+```bash
+git clone https://github.com/Lauorie/png2pptx-20261123.git png2pptx && cd png2pptx
+
+# 渲染器、字体、兼容库（1.2 GB），解出 .runtime/ 下的五个目录
+curl -fL -C - --retry 5 -o runtime_bundle_20261129.tar \
+  https://huggingface.co/Laurie/png2pptx-runtime/resolve/main/runtime_bundle_20261129.tar
+tar xf runtime_bundle_20261129.tar
+
+# SAM3 权重（9.4 GB）
+mkdir -p weights/sam3_best_epoch7
+H=https://huggingface.co/Laurie/png2pptx-20261123/resolve/main/sam3_best_epoch7
+curl -fL -o weights/sam3_best_epoch7/best.json $H/best.json
+curl -fL -C - --retry 5 -o weights/sam3_best_epoch7/best.pt $H/best.pt
+```
+
+两个文件的 SHA-256 和核对方法见部署说明第 2 节。
+
+**2. 建两个 Python 环境**
+
+```bash
+# worker 环境，约 2 分钟
+python3.12 -m venv /opt/shape-cpu
+/opt/shape-cpu/bin/pip install -r deploy/standalone/requirements.worker.txt
+apt-get install -y fontconfig libnss3 libcairo2 ca-certificates
+
+# SAM3 环境，约 13 分钟，主要是下载
+PNG2PPTX_SKIP_SENSENOVA=1 PNG2PPTX_BASE_PYTHON=$(command -v python3.12) \
+  bash deploy/standalone/setup_gpu_envs.sh /data/png2pptx-envs
+```
+
+**3. 自检**（不需要 GPU 和大模型）
+
+```bash
+export PATH=/opt/shape-cpu/bin:$PATH
+python scripts/check_prepare.py    # 输出 "passed": true
+python scripts/check_render.py     # 输出里没有失败项
+```
+
+**4. 启动两个常驻服务**（都在前台运行，交给 systemd、supervisor 或容器托管）
+
+```bash
+# SAM3，端口 18103，约半分钟到 1 分钟就绪；curl http://127.0.0.1:18103/health 查看
+PNG2PPTX_SAM_PYTHON=/data/png2pptx-envs/sam3/bin/python \
+  bash deploy/standalone/start_sam.sh /data/png2pptx-runs/sam
+
+# 图片转接层，端口 18300
+PNG2PPTX_IMAGE_UPSTREAM_BASE_URL=https://<网关>/api/v1 \
+PNG2PPTX_IMAGE_MODEL=google/gemini-nano-banana-2.1 \
+PNG2PPTX_IMAGE_KEY_FILE=/path/to/api_key \
+PNG2PPTX_IMAGE_USAGE_LOG=/data/png2pptx-logs/image_usage.jsonl \
+  bash deploy/standalone/start_image_adapter.sh
+```
+
+**5. 转换**
+
+```bash
+export PNG2PPTX_API_BASE_URL=https://<网关>/api/v1
+export PNG2PPTX_API_KEY_FILE=/path/to/api_key        # 权限 0600
+export PNG2PPTX_SAM_URL=http://127.0.0.1:18103
+export PNG2PPTX_IMAGE_EDIT_URL=http://127.0.0.1:18300/v1
+
+bash deploy/standalone/run_job.sh /data/jobs/123/images /data/jobs/123/run
+```
+
+第一个参数是放 PNG 的目录，第二个参数是任务目录，必须是不存在的新路径。退出码为 0 表示全部成功。
+
+## 结果
+
+在 `<任务目录>/delivery/` 下，每张图一个子目录：
+
+| 文件 | 内容 |
+| --- | --- |
+| `<名字>/combined.pptx` | 可编辑的 PPTX |
+| `<名字>/preview.png` | PPTX 的渲染图 |
+| `<名字>/comparison.png` | 原图与渲染图的对比，看质量先看它 |
+| `<名字>/validation.json` | 这张图的校验记录 |
+
+进度和最终状态在 `<任务目录>/status.json` 的 `state` 字段，结束后为 `completed` 或 `failed`。日志在 `<任务目录>/logs/`。
+
+给结果打分（不调用模型，只比像素，不识字）：
+
+```bash
+python scripts/score_delivery.py <任务目录>
+```
+
+## 用时和成本
+
+默认设置（`gpt-6-luna`、推理强度 `medium`）下的实测：
+
+| | 数值 |
+| --- | --- |
+| 单张图用时 | 简单的约 5 分钟，复杂的约 12 到 20 分钟 |
+| 六张图放在同一任务 | 20 分钟，$2.03 |
+| 21 张图放在同一任务 | 66 到 78 分钟，$8.70 |
+| 平均每张成本 | $0.34 到 $0.41 |
+| 一张图的任务目录 | 约 1 到 1.4 GB；只留 `delivery/` 的话每张几 MB |
+| 同一张图重跑的分数差 | 0.05 到 0.1 |
+
+用时长且波动大，接口必须做成异步。上线后建议一张图一个任务：同一任务里一张图失败会连带其他图。
 
 ## 目录
 
 | 路径 | 内容 |
 | --- | --- |
-| `run_ppt.py`、`full_recovery/` | 完整流程准备、调度、图片编辑与 PPT 合成 |
-| `run_shapes.py`、`src/`、`png2pptx/` | 图形定位、拟合、样式及原生 PPT 导出 |
-| `backends/reference/` | 完整入口需要冻结的文字实现、旧箭头方法代码及 SAM 配置来源 |
-| `third_party/arrow_geometry/` | 原目录已指定的 geometry-first 箭头实现；新任务从原图重新推理 |
-| `weights/sensenova/SenseNova-U1.5-8B-MoT/` | SenseNova 模型、8 个 safetensors 分片、索引和 tokenizer |
-| `weights/sam3_best_epoch7/` | 微调 SAM3 best epoch 7 的 `best.pt` 和 `best.json` |
-| `deploy/sam/` | SAM HTTP 服务、SAM3 推理源码、类别表与部署配置模板 |
-| `deploy/sensenova/` | SenseNova 服务、LightLLM / LightX2V 源码及定制 Python runtime overlay |
-| `.runtime/` | 两套实际渲染器、glibc 兼容库、字体和辅助 Python 包 |
-| `scripts/` | 任务准备、输入登记、CPU rjob 提交和离线校验 |
-| `tests/` | 随主流程保留的回归检查 |
-| `provenance/` | 来源、复制哈希、打包改动和验证记录 |
+| `deploy/standalone/` | 集群外的搭建和启动脚本、依赖锁、`run_job.sh` |
+| `full_recovery/` | 流程调度、模型网关、合成。新功能的默认落点 |
+| `run_shapes.py`、`src/`、`png2pptx/` | 图形分支 |
+| `backends/reference/`、`third_party/arrow_geometry/` | 文字和箭头后端，**冻结，不直接改** |
+| `deploy/sam/`、`deploy/sensenova/` | SAM3 和 SenseNova 的服务与第三方源码，**冻结** |
+| `images_edits_adapter/`、`chat_to_messages_adapter/` | 图片模型和 `/messages` 风格模型的转接层 |
+| `scripts/` | 任务准备、自检、评分、成本统计、全量测试 |
+| `tests/`、`tests_text_backend/` | 测试 |
+| `provenance/` | 原作者交接时的来源和校验记录，只读 |
+| `.runtime/`、`weights/` | 不进 git，按上面第 1 步下载 |
 
-## 权重与运行环境
+完整的分区和规则见 [ARCHITECTURE.zh-CN.md](ARCHITECTURE.zh-CN.md) 第 2 节。
 
-权重是独立文件副本，未用软链接指向原权重。合计 **45,152,405,448 字节，约 42.05 GiB**。
-逐文件源路径、大小和 SHA-256 见 [权重清单](provenance/weights_manifest.json)。
-
-- **SenseNova-U1.5-8B-MoT**：约 32.66 GiB，保持原有模型文件。
-- **SAM3 best（epoch 7）**：约 9.39 GiB；这是微调版本。checkpoint SHA-256：
-  `a9dc4a2a9752165feac412f961c6fa6e017f60fb8f178621d9caba93aa0276ed`。
-  checkpoint 按原文件复制，没有删减训练状态或重新导出。
-
-当前交接路径采用“外部多模态 API + CPU Agent + 独立 SAM / SenseNova GPU 服务”。
-未打包本地 GLM 大模型权重。API 模型名默认沿用 `glm-5.3-flash`，可传 `--api-model` 指定；
-模型提示词、阶段预算和原有 thinking 配置保留，打包没有额外指定 reasoning effort。
-
-**基础 Conda 环境、CUDA 和容器镜像仍按集群既有资产挂载，未整份复制。**
-SAM 的基础环境来自 `gpfs1/dongdaozhu/conda/envs/sam3`；
-CPU 基础环境来自 `gpfs1/kouyiqun/conda/envs/SVG`；
-SenseNova 基础环境来自 `gpfs1/yinjinhui/H-conda/anaconda3/envs/openrlhf`。
-可通过部署脚本的环境变量换成有访问权限的等价环境。
-SenseNova 原服务中相对于基础环境新增或覆盖的包已复制到 `runtime_overlay/`，
-重建脚本会连接基础包并恢复覆盖内容，不需要旧实验目录。
-
-## 1. 准备 CPU Python 环境
-
-在 Linux 上使用 Python 3.12，与本次验证的锁定依赖保持一致。示例：
+## 开发
 
 ```bash
-cd /path/to/png2pptx_forward_agent_clean_20261119
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.cpu-validated.txt
+bash scripts/check_suite.sh    # 全量测试，约 4 分钟，不需要 GPU 和模型
 ```
 
-这里的锁定版本来自本次 Python 3.12 离线验证环境；原来的宽松依赖清单也保留在
-`requirements.txt`。pip 环境用于准备任务和离线检查。
-集群 CPU worker 仍通过挂载 `/opt/shape-cpu` 启动，并使用随包提供的 LibreOffice、
-兼容库和字体。跨机器自建环境需要系统 fontconfig；依赖安装成功本身不代表原生渲染已通过。
+返回 0 才算通过。它对照 `tests/known_failures.txt` 里的 5 条已知失败，只报新增的失败。仓库没有配置 CI，合并前请手工跑一次。
 
-## 2. 部署 SAM3 best epoch 7
+## 来源
 
-准备新的部署目录，然后提交单卡任务：
-
-```bash
-python deploy/prepare.py sam --run-dir runtime_runs/sam_juli
-bash deploy/submit.sh runtime_runs/sam_juli --dry-run
-bash deploy/submit.sh runtime_runs/sam_juli
-```
-
-复用的资源配置：`ailab-llmmultimodal / llmmultimodal_gpu_pool`，1 GPU、
-8 CPU、49152 MiB，端口 `18103`；模型代码要求单卡可见及 BF16 支持。
-如需换基础环境挂载，设置 `SAM_ENV_MOUNT=gpfs://gpfs1/你的路径`。
-
-加载完成后查看 `runtime_runs/sam_juli/endpoint.json`，并检查：
-
-```bash
-curl --noproxy '*' http://SAM_POD_IP:18103/health
-```
-
-应确认 `warmup_passed=true`、`checkpoint_hash_verified=true` 及 `checkpoint.epoch=7`。
-分割接口为 `POST /v1/segment`，请求中的图片和输出目录必须对服务所在 worker 可见：
-
-```json
-{
-  "image": "/absolute/shared/path/example.png",
-  "output": "/absolute/shared/path/new_sam_output",
-  "categories": ["line", "block_arrow"],
-  "threshold": 0.5
-}
-```
-
-输出目录每次使用新路径。服务支持类别表中的全部类别；
-上面的类别仅为请求示例，Agent 会按自己的阶段配置选择类别和阈值。
-
-## 3. 部署 SenseNova
-
-先用原服务相同的 CPython 3.12 基础环境重建 overlay，输出放在共享目录：
-
-```bash
-python deploy/sensenova/setup_runtime.py \
-  --base-python /mnt/shared-storage-user/yinjinhui/H-conda/anaconda3/envs/openrlhf/bin/python \
-  --output "$PWD/.runtime/sensenova"
-python deploy/prepare.py sensenova --run-dir runtime_runs/sensenova_juli
-bash deploy/submit.sh runtime_runs/sensenova_juli --dry-run
-bash deploy/submit.sh runtime_runs/sensenova_juli
-```
-
-更换基础环境时，重建 overlay 使用对应的 `--base-python`，
-部署准备增加 `--base-environment /新环境路径`；
-提交前设置 `SENSENOVA_BASE_ENV_MOUNT=gpfs://gpfs1/对应环境路径`。
-运行时目录变更用 `--sensenova-python /共享路径/bin/python` 指定。
-
-复用的配置为 2 GPU、16 CPU、131072 MiB、CUDA 12.8，端口 `8091`：
-理解 TP=1、图像生成 GPU=1、CFG parallel size=1、PyTorch SDPA、
-`max_req_total_len=65536`、`max_total_token_num=69632`。
-GPU 任务统一使用原已验证的容器镜像 digest，见 `deploy/submit.sh`。
-这是原运行配置，未宣称为最小硬件需求。
-
-从 rjob 状态中取得当前 Pod IP，检查：
-
-```bash
-curl --noproxy '*' http://SENSENOVA_POD_IP:8091/health
-curl --noproxy '*' http://SENSENOVA_POD_IP:8091/v1/models
-```
-
-模型 ID 为 `SenseNova-U1.5-8B-MoT`。
-图片编辑使用 `POST /v1/images/edits`；Agent 传入的基址是 `http://SENSENOVA_POD_IP:8091/v1`。
-请求格式由 `full_recovery/image_edit.py` 对接。
-健康检查、模型列表与真正返回可解码图片分别验证；本次交接没有新做 GPU 推理验收。
-
-两个服务都保留请求优先的功率保活：
-无推理请求且实测功率连续低于 enforced power limit 的 40% 达 600 秒后，
-才启动以 60% 功率为目标的空闲负载；有请求立即让出并重新观察。
-健康 GET 不算推理请求，不修改 GPU 硬件功率上限。
-
-## 4. 准备输入并运行完整 Agent
-
-支持 PPTBench 的 `taskset.txt + tasks/<id>/reference.png`，也支持 `catalog.json`。
-普通 PNG 文件夹可先登记，原图原地引用：
-
-```bash
-python scripts/make_input_catalog.py --images /absolute/shared/my_pngs --output inputs/my_pngs
-```
-
-准备 API key 文件，一行一把 key，权限 `0600`。该文件由接手人自行提供，包内没有密钥。
-使用实际服务地址准备一个全新任务：
-
-```bash
-python scripts/prepare_forward.py \
-  --input-root inputs/my_pngs \
-  --run-dir runs/juli_first \
-  --api-base-url "$API_BASE_URL" \
-  --api-model glm-5.3-flash \
-  --api-key-file /protected/api_key_file \
-  --api-concurrency 48 \
-  --case-workers 2 \
-  --text-workers 2 \
-  --critic-profile full \
-  --sam-url http://SAM_POD_IP:18103 \
-  --image-edit-url http://SENSENOVA_POD_IP:8091/v1
-bash scripts/submit_ppt_api_cpu.sh runs/juli_first
-```
-
-`--api-key-file` 可重复传入多份文件；`--ids id1 id2` 可选择子集。
-不传 `--image-edit-url` 会关闭生成式图片编辑。
-准备时会检查 SAM 的实际健康与模型身份；`--prepare` 只冻结代码、登记源图，不调用恢复模型。
-CPU worker 使用 `ailab-intern10 / intern10_proxy`，默认 16 CPU / 65536 MiB / 0 GPU。
-换 CPU 环境挂载可设置 `CPU_ENV_MOUNT=gpfs://gpfs1/对应环境路径`。
-
-原图数据和权重应位于 worker 可见的共享盘。任务目录必须是新目录；
-不要给运行中的任务启动第二个 writer，也不要在冻结之后修改任务内代码或配置。
-搬迁本交接包后重新准备任务与服务；已准备任务含绝对路径，不直接搬迁续跑。
-
-## 5. 产物与排查
-
-- `runs/juli_first/delivery/<id>/combined.pptx`：最终 PPTX。
-- `runs/juli_first/delivery/<id>/preview.png`：实际原生渲染。
-- `runs/juli_first/shape/`、`fresh_arrows/`、`texts/`：各分支状态、请求与中间证据。
-- `source_manifest.json`、`provenance.json`、`glm_profiles.json`：本次输入与实现来源。
-- `status.json`、`progress.json`、`logs/`：作业状态、逐图进度和失败原因。
-
-提交后从 `jobs/job.id` 取得 metadata job ID，使用
-`rjob get --namespace <namespace> <metadata-id>`、`rjob events` 和日志检查排队、加载及实际进度。
-`created_rjob_name`、`Running`、健康检查和最终视觉正确各自代表不同检查层级。
-模型仍可能留下 unresolved；以实际原图 / PPT 渲染和阶段证据判断质量。
-
-## 6. 离线检查与交接记录
-
-```bash
-python scripts/verify_bundle.py
-python scripts/verify_bundle.py --weights
-python scripts/check_prepare.py
-python scripts/check_render.py
-```
-
-第一项核对非权重内容哈希及所有文件大小；第二项会完整读取约 42 GiB 权重。
-第三项使用临时 PNG、临时占位凭据和本地模拟 SAM health，
-真实执行完整任务准备，并禁止读取原代码 / 实验目录；不调用真实模型。
-第四项用一个临时原生 PPT 核验两套渲染器和字体，不代表重建质量验收。
-具体交接验证结果见 [验证记录](provenance/VALIDATION.md)。
-
-[原文件来源](provenance/source_files.json)、
-[打包适配记录](provenance/adaptations.json) 和
-[最终内容清单](provenance/bundle_manifest.json)
-用于追踪来源与交接后的修改。
-只调整了打包路径、显式凭据入口和部署配置；原多阶段算法与预算未在整理时重写。
+代码由原作者于 2026-11-19 交接，原目录为集群上的 `png2pptx_geometry`。之后为了在原集群之外部署所做的改动列在部署说明第 8 节；2026-11-29 合入 `main` 的结构治理（拆分长文件和长函数、补类型注解）记录在 ARCHITECTURE.zh-CN.md。
