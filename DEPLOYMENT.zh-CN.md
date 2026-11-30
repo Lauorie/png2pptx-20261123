@@ -4,7 +4,7 @@
 
 2026-11-29 更新：代码已合入 `main`。把它作为服务上线还要做的事列在第 9 节，请先看那一节。
 
-原作者的 `README.md` 描述的是原集群（rjob、gpfs 挂载）上的用法，本文不依赖那些设施。
+原作者的 README（现存于 `provenance/README.original.zh-CN.md`）描述的是原集群（rjob、gpfs 挂载）上的用法，本文不依赖那些设施。
 
 ## 1. 系统组成
 
@@ -185,7 +185,7 @@ PNG2PPTX_IMAGE_USAGE_LOG=/data/png2pptx-logs/image_usage.jsonl \
 
 只用外部图片模型时，下面只需要 SAM3 的部分：搭建环境时加上 `PNG2PPTX_SKIP_SENSENOVA=1`，脚本只建 SAM3 环境；启动时只需要 `start_sam.sh`。
 
-原 `README.md` 第 2、3 节描述的是原集群的做法（挂载现成的 conda 环境、用 `deploy/submit.sh` 提交），集群外不适用。下面的脚本替代它们，都在 `deploy/standalone/` 下。
+原 README（`provenance/README.original.zh-CN.md`）第 2、3 节描述的是原集群的做法（挂载现成的 conda 环境、用 `deploy/submit.sh` 提交），集群外不适用。下面的脚本替代它们，都在 `deploy/standalone/` 下。
 
 **前提**：CPython 3.12；CUDA 工具包装在 `/usr/local/cuda`（SenseNova 启动时会检查 `nvcc`），或用 `CUDA_HOME` 指定；能访问 PyPI 和 `download.pytorch.org`。
 

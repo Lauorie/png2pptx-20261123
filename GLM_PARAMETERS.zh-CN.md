@@ -6,7 +6,7 @@
 ## 当前使用方式
 
 当前交接流程通过兼容 OpenAI Chat Completions 的外部 API 调用 GLM，CPU worker 不加载 GLM 权重。
-SenseNova 与 SAM 使用各自的 GPU 服务，部署方法见 [README](README.md)。
+SenseNova 与 SAM 使用各自的 GPU 服务，集群外的部署方法见 [部署说明](DEPLOYMENT.zh-CN.md)，原集群的做法见 [原 README](provenance/README.original.zh-CN.md)。
 
 完整命令如下，先替换 API 地址、凭据路径以及两个服务地址：
 
