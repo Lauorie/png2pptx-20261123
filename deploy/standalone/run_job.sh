@@ -25,10 +25,12 @@
 #   PNG2PPTX_CASE_WORKERS      images the shape and arrow branches each work on at once; default 6
 #   PNG2PPTX_TEXT_WORKERS      images the text branch works on at once; default 6
 #   PNG2PPTX_CPU_ENV           Python environment prefix; default /opt/shape-cpu
+#   PNG2PPTX_GATEWAY_PORT     first of three local ports for the worker's model relay; default 18188.
+#                              Workers sharing a network namespace each need their own
 set -euo pipefail
 
 if [ "$#" -ne 2 ]; then
-  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 fi
 : "${PNG2PPTX_API_BASE_URL:?set PNG2PPTX_API_BASE_URL}"

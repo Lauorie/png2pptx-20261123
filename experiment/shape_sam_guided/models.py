@@ -15,7 +15,7 @@ import time
 import urllib.request
 from contextlib import contextmanager
 from core import read, save, sha
-from request_io import ModelTransportError, request_json
+from request_io import ModelTransportError, request_json, retry_finished
 
 
 class Models:
@@ -226,18 +226,22 @@ class Models:
                             if p['name'] not in {'line', 'block_arrow'}
                         ]
                     )
+                    request = {
+                        'image': str(image),
+                        'output': str(output),
+                        'categories': categories,
+                        'threshold': self.config['sam_threshold'],
+                    }
                     with self.sam_endpoint_slot(port):
-                        result = self.post(
-                            str(port).rstrip('/') + '/',
-                            {
-                                'image': str(image),
-                                'output': str(output),
-                                'categories': categories,
-                                'threshold': self.config['sam_threshold'],
-                            },
-                            attempts=120,
-                            busy_only=True,
-                            trace_path=folder / 'transport.json',
+                        result = retry_finished(
+                            lambda: self.post(
+                                str(port).rstrip('/') + '/',
+                                request,
+                                attempts=120,
+                                busy_only=True,
+                                trace_path=folder / 'transport.json',
+                            ),
+                            output,
                         )
                 result = self.verify_external_sam(result)
                 save(folder / 'predictions.json', result)

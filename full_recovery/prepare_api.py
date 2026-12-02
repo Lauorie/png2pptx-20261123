@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import time
 import urllib.request
+from . import api_relay_ports
 from .json_files import read, save, sha
 from .service_endpoints import sam_base, image_edit_base, sam_bases, same_sam_model
 
@@ -256,7 +257,8 @@ def configure(project, args):
             raise ValueError('Positive ' + name + ' required')
     staged_keys = stage_credentials(run, key_files)
     staged = Path(staged_keys[0])
-    base = 'http://127.0.0.1:18188/v1'
+    relay_ports = api_relay_ports.from_environ(os.environ)
+    base = relay_ports.base_url
     checkpoint = selected_sam['sha256']
     settings = read(run / 'settings.json')
     shape_only = getattr(args, 'shape_only', False)
@@ -274,7 +276,7 @@ def configure(project, args):
         api_key_file=str(staged),
         api_key_files=staged_keys,
         api_credential_source_files=[str(p.resolve()) for p in key_files],
-        api_gateway_port=18188,
+        api_gateway_port=relay_ports.shape,
         api_global_concurrency=args.api_concurrency,
         api_request_timeout_seconds=3600,
         glm_request_timeout_seconds=3600,
@@ -310,7 +312,7 @@ def configure(project, args):
         roles = ('shape', 'text') if external_arrows else ('shape', 'arrow', 'text')
         limits = [args.api_concurrency // len(roles)] * len(roles)
         limits[-1] += args.api_concurrency - sum(limits)
-        ports = {'shape': 18188, 'arrow': 18189, 'text': 18190}
+        ports = relay_ports.by_role()
         settings['api_relays'] = [
             {
                 'role': role,
@@ -332,7 +334,7 @@ def configure(project, args):
     save(run / 'settings.json', settings)
     save(run / 'shape/settings.json', settings)
     text = read(run / 'backends/text/config.json')
-    text['expected_boyue_base_url'] = 'http://127.0.0.1:18190/v1' if settings.get('api_relays') else base
+    text['expected_boyue_base_url'] = relay_ports.url('text') if settings.get('api_relays') else base
     from .text_parallel import with_request_limit
 
     text = with_request_limit(text)
@@ -352,7 +354,7 @@ def configure(project, args):
     )
     arrow = read(run / 'arrows/config.json')
     arrow.update(
-        base_url=arrow_base_url('http://127.0.0.1:18189/v1' if settings.get('api_relays') else base),
+        base_url=arrow_base_url(relay_ports.url('arrow') if settings.get('api_relays') else base),
         sam_url=sam_url,
         case_workers=8,
     )
